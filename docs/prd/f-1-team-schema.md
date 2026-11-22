@@ -98,7 +98,7 @@
 
 ## 7. 기술적 고려
 
-- **테스트 규칙(진성 2026-11-22)**: 사람과 교회를 만드는 준비 코드(픽스처, 헬퍼)는 고쳐도 된다. 단언(기대값)은 바꾸지 않는다. 격리 테스트는 "다른 팀" 경우를 더해 넓히기만 한다. 단언을 바꿔야 하는 테스트가 나오면 멈추고 보고한다.
+- **테스트 규칙(진성 2026-11-22, 2차 게이트에서 문구 정정)**: **요청 입력과 데이터를 만드는 코드는 고쳐도 된다** — 픽스처 · 헬퍼뿐 아니라 테스트 본문 안에서 키 · id 를 조립하는 줄도 포함한다(예: `test_week_copy.py:155-158` 의 `f"scores/{church_id}/…"`). **바꾸지 않는 것은 기대값(단언 리터럴)이다.** 테스트 diff 를 줄이려고 운영 구조(id 규칙 등)를 테스트 모양에 맞추지 않는다. 격리 테스트는 "다른 팀" 경우를 더해 넓히기만 한다. 단언을 바꿔야 하는 테스트가 나오면 멈추고 보고한다.
 - **기존 테스트 기준선**: 백엔드 `pytest` 582 passed, 프론트 `pnpm test` 524 passed(핸드오프 실측 2026-11-19).
 - **구버전 앱 고정(M4)**: 앱은 로그인 없이 `GET /scores` 하나만 부른다. `week_of`로 주차를 묶고(`conti_tab.dart:54`), 이미지는 캐시한다(`score_image_cache_service.dart`). 파일 URL이 바뀌면 태블릿은 이미지를 한 번 다시 받는다.
 - **앱의 서버 주소** `https://staging.score-hymn.com/api`는 그대로 둔다(핸드오프 66행).
@@ -129,6 +129,12 @@
 - D9 **SetItem 행을 읽던 테스트의 관찰 코드를 Score 칸(order_no · starts_new_page · conti)으로 바꾸고 기대값 리터럴은 그대로 두는 것은 "단언 유지" 로 인정한다**
 - D10 **"한 곡 사용에 SetItem 2행" · "다른 주차의 SetItem" 을 전제한 테스트 4개는 스키마상 불가능해진 경우로 보고 삭제한다** — `test_conti_pdf_route.py` 의 `test_a_score_with_two_set_items_should_still_appear_once` · `test_an_order_without_the_flag_should_keep_each_set_item_rows_own_value`, `test_score_list_scope.py` 의 `test_listing_should_ignore_a_set_item_filed_under_another_week` · `test_listing_should_list_a_score_with_two_set_items_once`. 운영에도 그런 행은 0건(실측 2026-11-20). 삭제는 별도 커밋으로 분리한다
 - D11 **`test_set_item_unmapped_columns.py` 는 "옛 테이블 · 칸 전체를 코드가 매핑하지 않는다" 가드로 다시 쓴다**
+
+### 2차 설계 게이트 — 진성 2026-11-22 (`.claude/pipeline-archive/f-1-team-schema-round2/DESIGN.md` D:420-422)
+
+- D12 **새로 가입해 만드는 교회의 기본 팀 id 는 교회 id 와 별개로 새로 발급한다.** 팀 id = 교회 id 는 **기존 운영 교회 하나**(D6 — 운영 키 49행 · compose 유지)에만 쓴다. 이유: 두 값이 같으면 `church_id` 로 잘못 거르는 코드가 기본 팀에서는 똑같이 동작해 테스트를 통과하고, 두 번째 팀이 생길 때에야 격리가 샌다. `/auth/me`(와 로그인 · 가입 응답의 user)에 **`team_id` 필드를 추가**한다 — 필드 추가라 웹(`frontend/src/api/session.ts:29-34`) · 앱(`hymn_app/lib/models/score_item.dart`)은 모르는 필드를 무시해 깨지지 않는다(코드 확인). 키를 `church_id` 로 조립하던 테스트는 §7 규칙대로 입력 코드를 `team_id` 로 바꾼다
+- D13 **곡 사용 행(`scores`)에도 `team_id` 를 두고 `(conti_id, team_id) → contis(id, team_id)` 복합 FK 로 콘티의 팀과 같음을 DB 가 강제한다** — 주차 없는 옛 곡 사용 행(`conti_id` NULL)도 팀을 가진다
+- D14 **downgrade 는 `set_items` 를 전부 지우고 `scores` 의 순서 칸으로 다시 만든다** — upgrade 뒤 바뀐 순서가 옛 이미지에서도 보존된다. 옛 행의 id · created_at 은 바뀌고 한 곡 2행은 1행으로 접힌다(운영 0건)
 
 ## 10. 결정 필요
 
