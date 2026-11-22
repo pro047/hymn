@@ -6,6 +6,7 @@ every protected route, so it belongs beside the session dependency instead.
 """
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
 from fastapi import Depends, Header, HTTPException
 from jose import JWTError
@@ -22,11 +23,26 @@ from app.utils.s3 import get_object_bytes, object_exists
 SESSION_EXPIRED_MESSAGE = "로그인이 만료되었습니다. 다시 로그인해 주세요."
 
 
-def get_current_user(
+@dataclass(frozen=True)
+class Caller:
+    """Who is asking, and the team every data query is scoped to.
+
+    The team comes from the membership row, not from the token: a token's
+    claim is only checked for presence, so moving an account between teams
+    takes effect on the next request.
+    """
+
+    user: User
+    team_id: str
+    church_id: str
+    role: str  # "leader" | "member"
+
+
+def get_current_caller(
     authorization: str | None = Header(default=None, alias="Authorization"),
     session: Session = Depends(get_session),
-) -> User:
-    """The signed-in user, or 401. Attach with Depends() to protect a route."""
+) -> Caller:
+    """The signed-in caller with their team, or 401. Attach with Depends()."""
     try:
         token = parse_bearer_token(authorization)
         claims = decode_token(token)
@@ -52,7 +68,25 @@ def get_current_user(
     # deploy.
     if claims.get("tv", 0) != user.token_version:
         raise HTTPException(status_code=401, detail=SESSION_EXPIRED_MESSAGE)
-    return user
+
+    # Tokens minted before teams existed carry no team_id; refusing them is what
+    # sends a pre-deploy session back through login once.
+    if "team_id" not in claims:
+        raise HTTPException(status_code=401, detail=SESSION_EXPIRED_MESSAGE)
+    membership = user.membership
+    if membership is None:
+        raise HTTPException(status_code=401, detail=SESSION_EXPIRED_MESSAGE)
+    return Caller(
+        user=user,
+        team_id=membership.team_id,
+        church_id=membership.team.church_id,
+        role=membership.role,
+    )
+
+
+def get_current_user(caller: Caller = Depends(get_current_caller)) -> User:
+    """The signed-in user, or 401 (same checks as get_current_caller)."""
+    return caller.user
 
 
 # One wording for every leader-only route, for the same reason as above: the
@@ -61,8 +95,8 @@ def get_current_user(
 LEADER_ONLY_MESSAGE = "인도자만 할 수 있는 작업입니다."
 
 
-def require_leader(user: User = Depends(get_current_user)) -> User:
-    """The signed-in user if they lead their church, or 403.
+def require_leader(caller: Caller = Depends(get_current_caller)) -> Caller:
+    """The signed-in caller if they lead their team, or 403.
 
     A member account exists so that a person belongs to a church and can open
     its scores; uploading, placing, editing and arranging are the leader's.
@@ -70,16 +104,16 @@ def require_leader(user: User = Depends(get_current_user)) -> User:
     whether or not the id in the path names something — the refusal says
     nothing about what exists.
     """
-    if user.role != "leader":
+    if caller.role != "leader":
         raise HTTPException(status_code=403, detail=LEADER_ONLY_MESSAGE)
-    return user
+    return caller
 
 
-def get_optional_user(
+def get_optional_caller(
     authorization: str | None = Header(default=None, alias="Authorization"),
     session: Session = Depends(get_session),
-) -> User | None:
-    """None when no Authorization header was sent; otherwise get_current_user.
+) -> Caller | None:
+    """None when no Authorization header was sent; otherwise get_current_caller.
 
     For the one route that still answers anonymous callers (GET /scores, which
     the tablets call without a login). The split is on the header's presence,
@@ -90,7 +124,7 @@ def get_optional_user(
     """
     if authorization is None:
         return None
-    return get_current_user(authorization=authorization, session=session)
+    return get_current_caller(authorization=authorization, session=session)
 
 
 ObjectReader = Callable[[str], bytes]

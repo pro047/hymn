@@ -1,4 +1,4 @@
-"""The library: every song of the caller's church.
+"""The library: every song of the caller's team.
 
 Uploading files a song and nothing else; a Sunday gets a song only by placing
 one from here. The songs table already held one row per church and title with
@@ -13,8 +13,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.deps import ObjectProbe, get_object_probe, require_leader
-from app.models import Song, User
+from app.deps import Caller, ObjectProbe, get_object_probe, require_leader
+from app.models import Song
 from app.routes.score import _reject_foreign_object_key
 from app.schemas.score import ScoreFileUploadRequest, ScoreFileUploadResponse
 from app.schemas.song import (
@@ -42,9 +42,9 @@ from app.utils.s3 import object_url, presign_get, presign_put, presign_score_dow
 router = APIRouter(prefix="/songs", tags=["songs"])
 
 
-def _church_song_or_404(session: Session, user: User, song_id: str) -> Song:
+def _church_song_or_404(session: Session, caller: Caller, song_id: str) -> Song:
     song = session.get(Song, song_id)
-    if not song or song.church_id != user.church_id:
+    if not song or song.team_id != caller.team_id:
         raise HTTPException(status_code=404, detail="Song not found")
     return song
 
@@ -65,10 +65,10 @@ def _library_item(song: Song, use_count: int, last_week_of: dt.date | None) -> S
 @router.get("", response_model=list[SongLibraryItem])
 def list_songs(
     session: Session = Depends(get_session),
-    user: User = Depends(require_leader),
+    caller: Caller = Depends(require_leader),
 ):
     # "Used" means filed on a Sunday, however it got there; see library_rows.
-    rows = library_rows(session, church_id=user.church_id)
+    rows = library_rows(session, team_id=caller.team_id)
     return [_library_item(*row) for row in rows]
 
 
@@ -77,15 +77,15 @@ def update_song(
     song_id: str,
     payload: SongUpdate,
     session: Session = Depends(get_session),
-    user: User = Depends(require_leader),
+    caller: Caller = Depends(require_leader),
 ):
-    song = _church_song_or_404(session, user, song_id)
+    song = _church_song_or_404(session, caller, song_id)
 
     # Every check runs before any assignment: the title is changed in memory
     # first, so a 400 raised after it would leave a half-edited song visible to
     # whatever shares this session.
     if payload.file_uri is not None:
-        _reject_foreign_object_key(payload.file_uri, song.church_id)
+        _reject_foreign_object_key(payload.file_uri, song.team_id)
     if payload.title is not None:
         try:
             rename_song(session, song, payload.title)
@@ -100,7 +100,7 @@ def update_song(
     # clears the edit of the one usage it replaces the file of.
     session.commit()
 
-    [row] = library_rows(session, church_id=user.church_id, song_id=song.id)
+    [row] = library_rows(session, team_id=caller.team_id, song_id=song.id)
     return _library_item(*row)
 
 
@@ -108,9 +108,9 @@ def update_song(
 def delete_song(
     song_id: str,
     session: Session = Depends(get_session),
-    user: User = Depends(require_leader),
+    caller: Caller = Depends(require_leader),
 ) -> None:
-    song = _church_song_or_404(session, user, song_id)
+    song = _church_song_or_404(session, caller, song_id)
     # Hard delete of the song only: the FK empties song_id on the Sundays that
     # placed it, and the S3 object stays because those rows share its key.
     session.delete(song)
@@ -122,12 +122,12 @@ def sign_song_file_upload(
     song_id: str,
     payload: ScoreFileUploadRequest,
     session: Session = Depends(get_session),
-    user: User = Depends(require_leader),
+    caller: Caller = Depends(require_leader),
 ):
-    song = _church_song_or_404(session, user, song_id)
+    song = _church_song_or_404(session, caller, song_id)
     # Signing only; the song points at the new file once the client PATCHes it.
     ext = extension_from_input(payload.filename, payload.content_type)
-    key = f"scores/{song.church_id}/{uuid4()}.{ext}"
+    key = f"scores/{song.team_id}/{uuid4()}.{ext}"
     return {"upload_url": presign_put(key, 900), "s3_key": key}
 
 
@@ -135,17 +135,17 @@ def sign_song_file_upload(
 def upload_song(
     payload: SongUploadRequest,
     session: Session = Depends(get_session),
-    user: User = Depends(require_leader),
+    caller: Caller = Depends(require_leader),
     object_exists: ObjectProbe = Depends(get_object_probe),
 ):
     ext = extension_from_input(payload.filename, payload.content_type)
-    key = f"scores/{user.church_id}/{uuid4()}.{ext}"
+    key = f"scores/{caller.team_id}/{uuid4()}.{ext}"
 
     song, created = get_or_reuse_song(
         session,
-        church_id=user.church_id,
+        team_id=caller.team_id,
         title=payload.title,
-        uploader_id=user.id,
+        uploader_id=caller.user.id,
         file_url=object_url(key),
         file_uri=key,
     )
@@ -155,7 +155,7 @@ def upload_song(
         # the same title again is how that song gets its file; only keys this
         # route mints are probed, since legacy keys ("a.pdf") were never in the
         # bucket to begin with.
-        if song.file_uri and song.file_uri.startswith(f"scores/{user.church_id}/") and not object_exists(song.file_uri):
+        if song.file_uri and song.file_uri.startswith(f"scores/{caller.team_id}/") and not object_exists(song.file_uri):
             heal_song_file(session, song, file_url=object_url(key), file_uri=key)
         else:
             # Otherwise a same-titled upload is refused rather than reused: the
@@ -180,20 +180,22 @@ def place_song(
     song_id: str,
     payload: SongUsageRequest,
     session: Session = Depends(get_session),
-    user: User = Depends(require_leader),
+    caller: Caller = Depends(require_leader),
 ):
-    song = _church_song_or_404(session, user, song_id)
+    song = _church_song_or_404(session, caller, song_id)
 
     # One song, many Sundays: a new usage is filed and the Sundays the song is
     # already on keep it.
     week_of = normalize_week_date(payload.week_of)
-    if has_usage_in_week(session, song_id=song.id, week_of=week_of):
+    if has_usage_in_week(
+        session, song_id=song.id, team_id=caller.team_id, week_of=week_of
+    ):
         raise HTTPException(status_code=409, detail="이 곡은 이미 그 주차에 등록되어 있습니다.")
     score = add_usage(
         session,
         song,
-        church_id=user.church_id,
-        uploader_id=user.id,
+        team_id=caller.team_id,
+        uploader_id=caller.user.id,
         week_of=week_of,
     )
     session.commit()

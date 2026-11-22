@@ -1,31 +1,46 @@
-"""Guards the release-N half of dropping `set_items.key` and `set_items.memo`.
+"""Guards the release-N half of moving people and data off the church (F-1).
 
 Deploy runs `alembic upgrade head` and only then swaps containers
 (.github/workflows/deploy.yml), so a column can be dropped safely only once no
-deployed image names it -- otherwise the still-running old image SELECTs a
-column that is gone, and a rollback to that image 500s for good.
-
-The mappings came off first; migration a9c4e2f7b1d6 dropped the columns a
-release later. Before the drop nothing else in the suite noticed a restored
-mapping. Now that the test database is at head, a restored one breaks every
-test that reads set_items -- and these two are the ones that say why.
+deployed image names it. F-1 keeps the old columns and tables in the database
+(F-1b drops them) but takes every mapping off them now, so the image that ships
+with F-1 never reads or writes them. These tests are what notices a mapping
+that comes back.
 """
 
 from sqlalchemy import select
 
-from app.models import SetItem
+from app.models import Base, Score, Song, User
 
-DROPPED_COLUMNS = ("key", "memo")
+UNMAPPED_TABLES = ("set_items", "weeks", "score_assets")
+UNMAPPED_COLUMNS = {
+    User: ("church_id", "role"),
+    Song: ("church_id",),
+    Score: ("church_id", "week_of", "status"),
+}
 
 
-def test_set_item_should_not_map_the_columns_a_later_release_drops():
-    mapped = set(SetItem.__mapper__.columns.keys())
-    assert mapped.isdisjoint(DROPPED_COLUMNS)
+# AC-4
+def test_metadata_should_not_declare_the_tables_f1b_drops_AC_4():
+    declared = set(Base.metadata.tables)
+
+    for table in UNMAPPED_TABLES:
+        assert table not in declared
 
 
-def test_reading_set_items_should_not_name_the_columns_a_later_release_drops():
+# AC-4
+def test_models_should_not_map_the_columns_f1b_drops_AC_4():
+    for model, columns in UNMAPPED_COLUMNS.items():
+        mapped = set(model.__mapper__.columns.keys())
+        assert mapped.isdisjoint(columns), (model.__name__, sorted(mapped & set(columns)))
+
+
+# AC-4
+def test_reading_a_model_should_not_name_the_columns_f1b_drops_AC_4():
     # The mapper check above is about the declaration; this is about the SQL an
-    # old image would actually send after the drop migration has run.
-    compiled = str(select(SetItem).compile())
-    for column in DROPPED_COLUMNS:
-        assert f"set_items.{column}" not in compiled
+    # image would actually send once F-1b has dropped the columns.
+    for model, columns in UNMAPPED_COLUMNS.items():
+        compiled = str(select(model).compile())
+        table = model.__tablename__
+        for column in columns:
+            assert f"{table}.{column}" not in compiled, (table, column)

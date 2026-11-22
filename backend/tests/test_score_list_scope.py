@@ -25,7 +25,7 @@ import pytest
 from jose import jwt
 
 from app.deps import SESSION_EXPIRED_MESSAGE
-from app.models import Score, SetItem, User
+from app.models import Score, User
 from app.services.auth import JWT_ALGORITHM, _encode_token, decode_token
 from song_helpers import file_usage
 
@@ -111,13 +111,20 @@ def _reorder(client, account: dict, score_ids: list[str], week: date = THIS_WEEK
     assert response.status_code == 200, response.text
 
 
-def _drop_set_items(db_session, score_id: str) -> None:
-    db_session.query(SetItem).filter(SetItem.score_id == score_id).delete()
+def _clear_order_no(db_session, score_id: str) -> None:
+    """A usage on a Sunday that holds no place in its conti (order_no NULL)."""
+    db_session.query(Score).filter(Score.id == score_id).update({"order_no": None})
     db_session.expire_all()
 
 
 def _set_order_no(db_session, score_id: str, order_no: int) -> None:
-    db_session.query(SetItem).filter(SetItem.score_id == score_id).update({"order_no": order_no})
+    db_session.query(Score).filter(Score.id == score_id).update({"order_no": order_no})
+    db_session.expire_all()
+
+
+def _unfile(db_session, score_id: str) -> None:
+    """Takes a usage off its Sunday: no conti, so no week and no place."""
+    db_session.query(Score).filter(Score.id == score_id).update({"conti_id": None, "order_no": None})
     db_session.expire_all()
 
 
@@ -181,7 +188,7 @@ def test_listing_without_a_header_should_return_only_the_named_churchs_scores_in
     for item in listed:
         assert set(item) == SCORE_KEYS
         assert item["week_of"] == THIS_WEEK.isoformat()
-        assert item["file_uri"].startswith(f"scores/{item['church_id']}/")
+        assert item["file_uri"].startswith(f"scores/{a['user']['team_id']}/")
 
 
 def test_listing_without_a_header_should_follow_the_named_church_not_the_first_one(client, monkeypatch):
@@ -339,8 +346,7 @@ def test_listing_with_a_token_should_still_leave_out_scores_with_no_week(client,
     a = _signup(client, CHURCH_A_PAYLOAD)
     kept = _place(client, a, "Amazing Grace")
     draft = _place(client, a, "Be Thou My Vision")
-    db_session.query(Score).filter(Score.id == draft).update({"week_of": None})
-    db_session.expire_all()
+    _unfile(db_session, draft)
 
     # Act
     response = client.get("/scores", headers=_headers(a))
@@ -452,8 +458,8 @@ def test_listing_should_follow_placement_order_when_nobody_reordered(client, db_
     assert _ids(response) == [newer, older]
 
 
-# AC-4 ① a score with no SetItem goes to the end of its week
-def test_listing_should_put_a_score_with_no_set_item_last_in_its_week(client, db_session):
+# order ① a usage with no order_no goes to the end of its week
+def test_listing_should_put_a_score_with_no_order_no_last_in_its_week(client, db_session):
     # Arrange — the orphan is the oldest, so created_at alone would put it first.
     a = _signup(client, CHURCH_A_PAYLOAD)
     orphan = _place(client, a, "Amazing Grace")
@@ -464,7 +470,7 @@ def test_listing_should_put_a_score_with_no_set_item_last_in_its_week(client, db
     _stamp(db_session, orphan, minute=5)
     _stamp(db_session, z, minute=10)
     _stamp(db_session, y, minute=20)
-    _drop_set_items(db_session, orphan)
+    _clear_order_no(db_session, orphan)
 
     # Act
     response = client.get("/scores", headers=_headers(a))
@@ -473,7 +479,7 @@ def test_listing_should_put_a_score_with_no_set_item_last_in_its_week(client, db
     assert _ids(response) == [y, z, orphan, later]
 
 
-# AC-4 ② equal order_no falls back to created_at
+# order ② equal order_no falls back to created_at
 def test_listing_should_break_an_order_no_tie_by_created_at(client, db_session):
     # Arrange — lead has the lowest number and the latest stamp; the tied pair
     # is stamped against insertion order.
@@ -495,7 +501,7 @@ def test_listing_should_break_an_order_no_tie_by_created_at(client, db_session):
     assert _ids(response) == [lead, y, x]
 
 
-# AC-4 ③ equal order_no and created_at fall back to id
+# order ③ equal order_no and created_at fall back to id
 def test_listing_should_break_a_full_tie_by_id(client, db_session):
     # Arrange
     a = _signup(client, CHURCH_A_PAYLOAD)
@@ -516,6 +522,27 @@ def test_listing_should_break_a_full_tie_by_id(client, db_session):
     assert _ids(response) == [lead, *sorted([x, y])]
 
 
+def test_listing_should_put_a_song_placed_after_a_reorder_at_the_end_of_its_week(client, db_session):
+    # Arrange — y, x reordered, then z placed: it takes the next number in that
+    # week's conti rather than slotting in by created_at.
+    a = _signup(client, CHURCH_A_PAYLOAD)
+    x = _place(client, a, "Amazing Grace")
+    y = _place(client, a, "Be Thou My Vision")
+    _reorder(client, a, [y, x])
+    z = _place(client, a, "Come Thou Fount")
+    _stamp(db_session, z, minute=1)
+    _stamp(db_session, x, minute=20)
+    _stamp(db_session, y, minute=30)
+
+    # Act
+    response = client.get("/scores", headers=_headers(a))
+
+    # Assert
+    assert _ids(response) == [y, x, z]
+    stored = {score.id: score.order_no for score in db_session.query(Score).filter(Score.id.in_([x, y, z]))}
+    assert stored == {y: 1, x: 2, z: 3}
+
+
 # AC-5
 def test_listing_in_the_new_order_should_keep_the_shape_and_the_rows(client, db_session):
     # Arrange — two weeks rearranged, a draft with no week, another church.
@@ -527,8 +554,7 @@ def test_listing_in_the_new_order_should_keep_the_shape_and_the_rows(client, db_
     draft = _place(client, a, "It Is Well")
     _place(client, b, "How Great Thou Art")
     _reorder(client, a, [draft, q, p])
-    db_session.query(Score).filter(Score.id == draft).update({"week_of": None})
-    db_session.expire_all()
+    _unfile(db_session, draft)
 
     # Act
     response = client.get("/scores", headers=_headers(a))
@@ -563,7 +589,7 @@ def test_listing_with_an_expired_token_should_return_401(client):
     a, *_ = _two_churches_with_one_score_each(client)
     claims = decode_token(a["tokens"]["access_token"])
     expired = _encode_token(
-        {key: claims[key] for key in ("sub", "church_id", "role", "type", "tv")},
+        {key: claims[key] for key in ("sub", "team_id", "church_id", "role", "type", "tv")},
         expires_in=-60,
     )
 
@@ -633,7 +659,14 @@ def test_listing_with_a_token_for_a_user_that_does_not_exist_should_return_401(c
     # Arrange — well signed and unexpired, naming nobody.
     a, *_ = _two_churches_with_one_score_each(client)
     orphan = _encode_token(
-        {"sub": str(uuid4()), "church_id": a["user"]["church_id"], "role": "leader", "type": "access", "tv": 0},
+        {
+            "sub": str(uuid4()),
+            "team_id": a["user"]["team_id"],
+            "church_id": a["user"]["church_id"],
+            "role": "leader",
+            "type": "access",
+            "tv": 0,
+        },
         expires_in=600,
     )
 
@@ -649,7 +682,13 @@ def test_listing_with_a_token_that_names_no_user_should_return_401(client):
     # Arrange — no sub claim at all.
     a, *_ = _two_churches_with_one_score_each(client)
     nameless = _encode_token(
-        {"church_id": a["user"]["church_id"], "role": "leader", "type": "access", "tv": 0},
+        {
+            "team_id": a["user"]["team_id"],
+            "church_id": a["user"]["church_id"],
+            "role": "leader",
+            "type": "access",
+            "tv": 0,
+        },
         expires_in=600,
     )
 

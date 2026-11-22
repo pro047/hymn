@@ -26,7 +26,7 @@ from PIL import Image
 
 from app.deps import get_object_reader
 from app.main import app
-from app.models import Score, SetItem
+from app.models import Score
 from app.services.song import attach_usage
 from app.utils.s3 import ObjectNotReadable
 from song_helpers import library_song, serve_anonymous_scores
@@ -194,7 +194,7 @@ def _assert_song_order(pdf: bytes, songs: list[dict]) -> None:
 
 
 def _set_order_no(db_session, score_id: str, order_no: int) -> None:
-    db_session.query(SetItem).filter(SetItem.score_id == score_id).update({"order_no": order_no})
+    db_session.query(Score).filter(Score.id == score_id).update({"order_no": order_no})
 
 
 def _set_created_at(db_session, score_id: str, when) -> None:
@@ -377,13 +377,13 @@ def test_a_tie_in_order_no_should_be_broken_by_created_at(client, reader, db_ses
     _assert_song_order(response.content, [late, early])
 
 
-def test_a_song_with_no_set_item_should_come_last(client, reader, db_session):
+def test_a_song_with_no_order_no_should_come_last(client, reader, db_session):
     """NULLS LAST. A join instead of the correlated subquery would drop this
     song from the PDF entirely, which is the silent failure decision 4 refuses."""
-    # Arrange — song 0 loses its set item, songs 1 and 2 keep order 2 and 3
+    # Arrange — song 0 loses its place (order_no NULL), songs 1 and 2 keep 2 and 3
     headers = _register(client)
     orphan, second, third = _seed_week(client, reader, headers, _week(0), 3)
-    db_session.query(SetItem).filter(SetItem.score_id == orphan["score_id"]).delete()
+    db_session.query(Score).filter(Score.id == orphan["score_id"]).update({"order_no": None})
 
     # Act
     response = _get_pdf(client, headers, _week(0))
@@ -1081,7 +1081,7 @@ def _ids_only(score_ids: list[str]) -> list[dict]:
 
 def _stored_flags(db_session, score_id: str) -> list[bool]:
     db_session.expire_all()
-    return sorted(row.starts_new_page for row in db_session.query(SetItem).filter(SetItem.score_id == score_id))
+    return [db_session.get(Score, score_id).starts_new_page]
 
 
 def _break_second_of_three(client, reader, headers: dict) -> list[str]:
@@ -1098,13 +1098,13 @@ def _break_second_of_three(client, reader, headers: dict) -> list[str]:
 
 # AC-6
 def test_get_scores_should_list_a_week_in_the_conti_order(client, reader, db_session):
-    # Arrange — shuffled, then one song stripped of its SetItem, plus a song
+    # Arrange — shuffled, then one song stripped of its place, plus a song
     # in another week that the filter must drop.
     headers = _register(client)
     s0, s1, s2, s3 = (song["score_id"] for song in _seed_week(client, reader, headers, _week(0), 4))
     _add_song(client, reader, headers, title="다음주곡", week=_week(1))
     assert _patch_order(client, headers, _week(0), _ids_only([s2, s0, s3, s1])).status_code == 200
-    db_session.query(SetItem).filter(SetItem.score_id == s3).delete()
+    db_session.query(Score).filter(Score.id == s3).update({"order_no": None})
     db_session.expire_all()
 
     # Act
@@ -1170,10 +1170,10 @@ def test_an_order_without_the_flag_should_clear_a_break_moved_to_the_front(clien
 
 # AC-9
 def test_an_order_without_the_flag_should_file_a_new_set_item_without_a_break(client, reader, db_session):
-    # Arrange — the third song loses its SetItem (a row from before set items)
+    # Arrange — the third song loses its place (order_no NULL, a row with no number)
     headers = _register(client)
     first, second, third = (song["score_id"] for song in _seed_week(client, reader, headers, _week(0), 3))
-    db_session.query(SetItem).filter(SetItem.score_id == third).delete()
+    db_session.query(Score).filter(Score.id == third).update({"order_no": None, "starts_new_page": False})
     db_session.expire_all()
 
     # Act — it goes to position 2
@@ -1182,7 +1182,7 @@ def test_an_order_without_the_flag_should_file_a_new_set_item_without_a_break(cl
     # Assert
     assert response.status_code == 200, response.text
     db_session.expire_all()
-    rows = db_session.query(SetItem).filter(SetItem.score_id == third).all()
+    rows = [db_session.get(Score, third)]
     assert [(row.order_no, row.starts_new_page) for row in rows] == [(2, False)]
     assert [i["score_id"] for i in _conti_items(response)] == [first, third, second]
 
@@ -1247,8 +1247,8 @@ def test_moving_a_score_to_another_week_should_not_carry_its_page_break(client, 
     assert len(moved) == 1
     assert moved[0]["starts_new_page"] is False
     assert (
-        db_session.query(SetItem)
-        .filter(SetItem.score_id == second["score_id"], SetItem.starts_new_page.is_(True))
+        db_session.query(Score)
+        .filter(Score.id == second["score_id"], Score.starts_new_page.is_(True))
         .count()
         == 0
     )
@@ -1309,7 +1309,7 @@ def test_the_pdf_filename_header_should_be_readable_cross_origin(client, reader)
 def _edit_sheet(db_session, reader, score_id: str, color) -> str:
     """Points one usage at a freshly served object, the way an editor would."""
     score = db_session.get(Score, score_id)
-    key = f"scores/{score.church_id}/edited-{score_id}.png"
+    key = f"scores/{score.team_id}/edited-{score_id}.png"
     reader.serve(key, _png(color))
     score.edited_file_uri = key
     db_session.commit()

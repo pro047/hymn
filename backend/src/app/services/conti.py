@@ -1,4 +1,4 @@
-"""Weekly conti PDF: query the church's songs for a week, read their files,
+"""Weekly conti PDF: query the team's songs for a week, read their files,
 and hand the images to conti_pdf.render_conti_pdf.
 
 A read failure is never skipped — a song silently missing from the PDF has no
@@ -14,14 +14,12 @@ from datetime import date
 from io import BytesIO
 
 from PIL import Image, ImageOps, UnidentifiedImageError  # type: ignore[import-not-found]
-from sqlalchemy import false as sa_false
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.deps import ObjectReader
-from app.models import Score, SetItem
+from app.models import Conti, Score
 from app.services.conti_pdf import chunk_pages, render_conti_pdf
-from app.services.song import ensure_week
 from app.utils.s3 import ObjectNotReadable
 
 logger = logging.getLogger(__name__)
@@ -45,7 +43,7 @@ class ContiEntry:
 
 
 class ContiEmpty(Exception):
-    """No score is filed for this church in this week."""
+    """No score is filed for this team in this week."""
 
 
 class ContiFileUnreadable(Exception):
@@ -93,35 +91,25 @@ def _flatten_onto_white(image: Image.Image) -> Image.Image:
     return image.convert("RGB")
 
 
-def running_order_no(week_date):
-    """min(SetItem.order_no) of the enclosing query's Score in `week_date`.
-
-    `week_date` is a date value (conti: one week) or the column Score.week_of
-    (GET /scores: every week). One expression keeps the two orders from
-    drifting apart, which is what the home card relies on: what the leader
-    drags is what the conti screen and the PDF show.
-    """
-    return (
-        select(func.min(SetItem.order_no))
-        .where(SetItem.score_id == Score.id, SetItem.week_date == week_date)
-        .scalar_subquery()
-    )
-
-
-def list_filed_scores(session: Session, *, church_id: str) -> list[Score]:
-    """This church's scores with week_of set, in conti order within each week.
+def list_filed_scores(session: Session, *, team_id: str) -> list[Score]:
+    """This team's scores filed on a conti, in conti order within each week.
 
     Weeks ascending first so the list stays grouped by Sunday; a Score with no
-    SetItem for its week goes last in that week, then the old created_at order
-    and id as the final tie-break so the answer never depends on the planner.
+    order_no goes last in its week, then created_at and id as the final
+    tie-break so the answer never depends on the planner.
     """
     return (
         session.query(Score)
-        .options(joinedload(Score.song))
-        .filter(Score.week_of.is_not(None), Score.church_id == church_id)
+        .join(Conti, Score.conti_id == Conti.id)
+        .options(
+            contains_eager(Score.conti),
+            joinedload(Score.team),
+            joinedload(Score.song),
+        )
+        .filter(Score.team_id == team_id)
         .order_by(
-            Score.week_of.asc(),
-            running_order_no(Score.week_of).asc().nulls_last(),
+            Conti.week_of.asc(),
+            Score.order_no.asc().nulls_last(),
             Score.created_at.asc(),
             Score.id.asc(),
         )
@@ -129,26 +117,8 @@ def list_filed_scores(session: Session, *, church_id: str) -> list[Score]:
     )
 
 
-def list_week_entries(session: Session, *, church_id: str, week_of: date) -> list[ContiEntry]:
-    """This church's songs for this week, ordered for a stable set list.
-
-    Score is the driving table and SetItem is a correlated scalar subquery
-    rather than a join: a join would duplicate rows for a Score with more
-    than one SetItem (attach_usage can move every existing SetItem onto a new
-    week) and would drop a Score that has none at all, which is still a song
-    filed for this week.
-    """
-    order_no = running_order_no(week_of)
-    # bool_or, not the flag of whichever row min(order_no) came from: a Score
-    # can carry more than one SetItem for a week (attach_usage moves every
-    # existing item onto the new week), and picking "a row" would make the
-    # answer depend on which one the planner returned. One item asking for a
-    # break is enough. NULL (no SetItem at all) folds to False.
-    starts_new_page = (
-        select(func.coalesce(func.bool_or(SetItem.starts_new_page), sa_false()))
-        .where(SetItem.score_id == Score.id, SetItem.week_date == week_of)
-        .scalar_subquery()
-    )
+def list_week_entries(session: Session, *, team_id: str, week_of: date) -> list[ContiEntry]:
+    """This team's songs for this week, ordered for a stable set list."""
     # This week's edit first, then this week's own copy of the song's file: a
     # Sunday already held must not change when the library is fixed later, so
     # neither title nor file is read off the song row.
@@ -158,11 +128,11 @@ def list_week_entries(session: Session, *, church_id: str, week_of: date) -> lis
             Score.id,
             Score.title,
             file_uri.label("file_uri"),
-            order_no.label("order_no"),
-            starts_new_page.label("starts_new_page"),
+            Score.starts_new_page.label("starts_new_page"),
         )
-        .where(Score.church_id == church_id, Score.week_of == week_of)
-        .order_by(order_no.asc().nulls_last(), Score.created_at.asc(), Score.id.asc())
+        .join(Conti, Score.conti_id == Conti.id)
+        .where(Conti.team_id == team_id, Conti.week_of == week_of)
+        .order_by(Score.order_no.asc().nulls_last(), Score.created_at.asc(), Score.id.asc())
     ).all()
 
     if not rows:
@@ -179,27 +149,27 @@ def list_week_entries(session: Session, *, church_id: str, week_of: date) -> lis
 
 
 def build_week_conti_pdf(
-    session: Session, *, church_id: str, week_of: date, read_object: ObjectReader
+    session: Session, *, team_id: str, week_of: date, read_object: ObjectReader
 ) -> bytes:
-    entries = list_week_entries(session, church_id=church_id, week_of=week_of)
+    entries = list_week_entries(session, team_id=team_id, week_of=week_of)
 
     images: list[Image.Image] = []
     for entry in entries:
         key = entry.file_uri
         # Same prefix presign_score_download signs on read (utils/s3.py).
-        # Not the tighter scores/{church_id}/ that writes use: 60 of the 85
+        # Not the tighter scores/{team_id}/ that writes use: 60 of the 85
         # production songs still carry keys minted before ece1e92, whose
         # literal placeholder segment makes them scores/.../{uuid}.{ext}.
-        # Requiring the church segment here would 502 27 of 32 weeks
-        # (measured 2026-09-06). Church scoping is enforced by the query
+        # Requiring the team segment here would 502 27 of 32 weeks
+        # (measured 2026-09-06). Team scoping is enforced by the query
         # above; this gate only keeps a NULL or off-bucket path out of
         # read_object.
         if not key or not key.startswith("scores/"):
             logger.warning(
-                "conti pdf: refusing to read key week_of=%s church_id=%s score_id=%s "
+                "conti pdf: refusing to read key week_of=%s team_id=%s score_id=%s "
                 "key=%s reason=missing_or_unexpected_prefix",
                 week_of,
-                church_id,
+                team_id,
                 entry.score_id,
                 key,
             )
@@ -209,9 +179,9 @@ def build_week_conti_pdf(
             raw = read_object(key)
         except ObjectNotReadable as exc:
             logger.warning(
-                "conti pdf: object read failed week_of=%s church_id=%s score_id=%s key=%s cause=%s",
+                "conti pdf: object read failed week_of=%s team_id=%s score_id=%s key=%s cause=%s",
                 week_of,
-                church_id,
+                team_id,
                 entry.score_id,
                 key,
                 exc.__cause__,
@@ -231,10 +201,10 @@ def build_week_conti_pdf(
 
         if image.width * image.height > MAX_IMAGE_PIXELS:
             logger.warning(
-                "conti pdf: image too large to decode week_of=%s church_id=%s score_id=%s "
+                "conti pdf: image too large to decode week_of=%s team_id=%s score_id=%s "
                 "key=%s pixels=%d",
                 week_of,
-                church_id,
+                team_id,
                 entry.score_id,
                 key,
                 image.width * image.height,
@@ -251,9 +221,9 @@ def build_week_conti_pdf(
             # valid image. That is "fetch it again", not "your file is wrong",
             # so it takes the 502 path rather than the 409 one.
             logger.warning(
-                "conti pdf: image decode failed week_of=%s church_id=%s score_id=%s key=%s cause=%s",
+                "conti pdf: image decode failed week_of=%s team_id=%s score_id=%s key=%s cause=%s",
                 week_of,
-                church_id,
+                team_id,
                 entry.score_id,
                 key,
                 exc,
@@ -270,67 +240,42 @@ class ContiOrderItem:
 
 
 def set_week_order(
-    session: Session, *, church_id: str, week_of: date, items: Sequence[ContiOrderItem]
+    session: Session, *, team_id: str, week_of: date, items: Sequence[ContiOrderItem]
 ) -> None:
     """Rewrite this week's running order and page breaks.
 
     The submitted list must name this week's songs exactly once each — see
     ContiOrderMismatch. order_no is renumbered 1..N from the list's own
     order, so the client sends a sequence, not numbers it had to compute.
-
-    A Score filed for the week with no SetItem row (rows predating
-    8e6c1cda8a6b were never backfilled) gets one here, otherwise its position
-    would have nowhere to live.
     """
-    rows = session.execute(
-        select(Score.id).where(Score.church_id == church_id, Score.week_of == week_of)
-    ).all()
-    week_score_ids = {row.id for row in rows}
+    scores = (
+        session.query(Score)
+        .join(Conti, Score.conti_id == Conti.id)
+        .filter(Conti.team_id == team_id, Conti.week_of == week_of)
+        .all()
+    )
+    by_id = {score.id: score for score in scores}
     submitted = [item.score_id for item in items]
-    if len(submitted) != len(set(submitted)) or set(submitted) != week_score_ids:
+    if len(submitted) != len(set(submitted)) or set(submitted) != set(by_id):
         raise ContiOrderMismatch()
 
-    week = ensure_week(session, week_of)
-    existing: dict[str, list[SetItem]] = {}
-    for set_item in (
-        session.query(SetItem)
-        .filter(SetItem.week_date == week_of, SetItem.score_id.in_(week_score_ids))
-        .all()
-    ):
-        existing.setdefault(set_item.score_id, []).append(set_item)
-
     for position, item in enumerate(items, start=1):
-        # Every row for the score, not just one: attach_usage moves all of a
-        # score's SetItems onto a week, and the read path folds duplicates
-        # with min(order_no)/bool_or(starts_new_page). Updating one would let
-        # min() keep a stale number, so a reorder appears not to take, and
-        # bool_or() keep a page break the leader just cleared.
-        rows = existing.get(item.score_id)
-        if not rows:
-            rows = [SetItem(week_id=week.id, week_date=week.date, score_id=item.score_id, order_no=position)]
-            session.add(rows[0])
-        for set_item in rows:
-            set_item.week_id = week.id
-            set_item.week_date = week.date
-            set_item.order_no = position
-            # An omitted flag keeps what this very row stored: the home card
-            # reorders without knowing the page breaks, and sending False for
-            # it would wipe the ones set on the conti screen. Per row, not per
-            # score, so the bool_or read above stays consistent.
-            if item.starts_new_page is None:
-                wanted = bool(set_item.starts_new_page)
-            else:
-                wanted = item.starts_new_page
-            # The first song's flag is forced off, not stored as sent:
-            # chunk_pages ignores a break there (it already starts a page), so
-            # keeping it would leave a value that changes nothing, is invisible
-            # on screen, and cannot be cleared — moving a broken-before song to
-            # the front is exactly how a leader lands in that state.
-            set_item.starts_new_page = wanted and position > 1
+        score = by_id[item.score_id]
+        score.order_no = position
+        # An omitted flag keeps what this row stored: the home card reorders
+        # without knowing the page breaks, and sending False for it would wipe
+        # the ones set on the conti screen.
+        wanted = bool(score.starts_new_page) if item.starts_new_page is None else item.starts_new_page
+        # The first song's flag is forced off, not stored as sent:
+        # chunk_pages ignores a break there (it already starts a page), so
+        # keeping it would leave a value that changes nothing, is invisible
+        # on screen, and cannot be cleared — moving a broken-before song to
+        # the front is exactly how a leader lands in that state.
+        score.starts_new_page = wanted and position > 1
 
 
 def list_week_pages(
-    session: Session, *, church_id: str, week_of: date
+    session: Session, *, team_id: str, week_of: date
 ) -> list[list[ContiEntry]]:
     """This week's songs already grouped into the pages the PDF will make.
 
@@ -341,7 +286,7 @@ def list_week_pages(
     render "nothing filed yet".
     """
     try:
-        entries = list_week_entries(session, church_id=church_id, week_of=week_of)
+        entries = list_week_entries(session, team_id=team_id, week_of=week_of)
     except ContiEmpty:
         return []
     return chunk_pages(entries, [entry.starts_new_page for entry in entries])

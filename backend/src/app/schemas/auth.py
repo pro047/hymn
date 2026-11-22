@@ -231,6 +231,7 @@ class LogoutRequest(BaseModel):
 class AuthUser(BaseModel):
     id: str
     church_id: str
+    team_id: str
     email: str
     name: str
     role: str

@@ -16,7 +16,7 @@ week's use of it. The properties fixed here are the ones the design bought:
 
 from datetime import date, timedelta
 
-from app.models import Score, SetItem, Song
+from app.models import Score, Song
 from song_helpers import file_usage, serve_anonymous_scores
 
 
@@ -156,7 +156,7 @@ def test_replacing_the_file_should_change_only_that_week(client, db_session):
     headers = _register(client)
     usage1 = _post_score(client, headers, title="은혜", week=_week(0)).json()["score_id"]
     usage2 = _post_score(client, headers, title="은혜", week=_week(1)).json()["score_id"]
-    church_id = db_session.get(Score, usage1).church_id
+    church_id = db_session.get(Score, usage1).team_id
     new_key = f"scores/{church_id}/replacement.png"
     snapshot_before = db_session.get(Score, usage2).file_uri
 
@@ -269,11 +269,15 @@ def test_deleting_one_usage_should_keep_the_song_and_the_other_weeks(client, db_
     assert len(_songs(db_session)) == 1
 
 
-# --- case 6-a: attach_usage creates the missing SetItem (D11) ----------------
+# --- case 6-a: attach_usage files a weekless row into the Sunday (D11) -------
 
 
-def _set_items_of(db_session, score_id: str) -> list[SetItem]:
-    return db_session.query(SetItem).filter(SetItem.score_id == score_id).all()
+def _set_items_of(db_session, score_id: str) -> list:
+    """The Sunday sets (contis) this row is filed in — at most one now that the
+    order lives on the score itself (D9)."""
+    db_session.expire_all()
+    score = db_session.get(Score, score_id)
+    return [score.conti] if score.conti is not None else []
 
 
 def test_patching_a_week_onto_a_weekless_row_should_create_its_set_item(client, db_session):
@@ -284,8 +288,9 @@ def test_patching_a_week_onto_a_weekless_row_should_create_its_set_item(client, 
     # Arrange — a week_of NULL usage with no SetItem, as legacy library rows are
     headers = _register(client)
     score_id = _post_score(client, headers, title="주차없음", week=_week(0)).json()["score_id"]
-    db_session.query(SetItem).filter(SetItem.score_id == score_id).delete()
-    db_session.get(Score, score_id).week_of = None
+    weekless = db_session.get(Score, score_id)
+    weekless.conti_id = None
+    weekless.order_no = None
     db_session.commit()
     assert _set_items_of(db_session, score_id) == []
 
@@ -298,7 +303,7 @@ def test_patching_a_week_onto_a_weekless_row_should_create_its_set_item(client, 
     assert response.status_code == 200, response.text
     items = _set_items_of(db_session, score_id)
     assert len(items) == 1
-    assert items[0].week_date.isoformat() == _week(1)
+    assert items[0].week_of.isoformat() == _week(1)
 
 
 # --- case 7: the GET /scores contract ----------------------------------------
@@ -349,7 +354,7 @@ def test_get_one_score_should_serve_that_weeks_own_copy(client, db_session):
     headers = _register(client)
     usage1 = _post_score(client, headers, title="은혜", week=_week(0)).json()["score_id"]
     usage2 = _post_score(client, headers, title="은혜", week=_week(1)).json()["score_id"]
-    church_id = db_session.get(Score, usage1).church_id
+    church_id = db_session.get(Score, usage1).team_id
     old_key = db_session.get(Score, usage2).file_uri
     new_key = f"scores/{church_id}/replacement.png"
     patched = client.patch(f"/scores/{usage1}", json={"file_uri": new_key}, headers=headers)
@@ -417,7 +422,7 @@ def test_the_library_should_not_follow_a_weeks_rename_or_file_swap(client, db_se
     library_id = uploaded["song_id"]
     original_key = uploaded["s3_key"]
     usage_id = _post_score(client, headers, title="보관곡", week=_week(0)).json()["score_id"]
-    church_id = db_session.get(Score, usage_id).church_id
+    church_id = db_session.get(Score, usage_id).team_id
     new_key = f"scores/{church_id}/renamed.png"
 
     # Act — patch the week's usage; the library itself is never touched

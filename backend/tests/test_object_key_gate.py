@@ -91,7 +91,7 @@ def _own_score_and_a_foreign_church(client) -> tuple[dict, str, str, str]:
     b = _signup(client, CHURCH_B_PAYLOAD)
     headers = _headers(a)
     score_id = file_usage(client, headers, title="Amazing Grace", week=THIS_WEEK).json()["score_id"]
-    return headers, score_id, a["user"]["church_id"], b["user"]["church_id"]
+    return headers, score_id, a["user"]["team_id"], b["user"]["team_id"]
 
 
 def _malformed_keys(own: str, foreign: str) -> dict[str, str]:

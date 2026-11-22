@@ -6,7 +6,7 @@ from jose import JWTError
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.deps import get_current_user
+from app.deps import Caller, get_current_caller, get_current_user
 from app.login_guard import ACCOUNT_LOCKED_MESSAGE
 from app.models import Church, User
 from app.rate_limit import (
@@ -128,6 +128,7 @@ def _auth_response(model: type[LoginResponse], result: AuthResult) -> LoginRespo
         user=AuthUser(
             id=result.user_id,
             church_id=result.church_id,
+            team_id=result.team_id,
             email=result.email,
             name=result.name,
             role=result.role,
@@ -201,7 +202,7 @@ def signup(request: Request, payload: SignupRequest, session: Session = Depends(
 @limiter.limit(ROTATE_JOIN_CODE_LIMIT)
 def rotate_church_join_code(
     request: Request,
-    user: User = Depends(get_current_user),
+    caller: Caller = Depends(get_current_caller),
     session: Session = Depends(get_session),
 ):
     """Replaces the caller's church invite code. Leader only.
@@ -211,7 +212,7 @@ def rotate_church_join_code(
     later, and losing it here would mean rotating again to find out.
     """
     try:
-        code = rotate_join_code(session, user=user)
+        code = rotate_join_code(session, caller=caller)
     except NotChurchLeaderError:
         raise HTTPException(status_code=403, detail=NOT_CHURCH_LEADER_MESSAGE) from None
     except ChurchMissingError:
@@ -345,7 +346,7 @@ def me(
         raise HTTPException(status_code=401, detail=SESSION_EXPIRED_MESSAGE)
 
     user_id = claims.get("sub")
-    if not user_id or not claims.get("church_id"):
+    if not user_id or not claims.get("team_id"):
         raise HTTPException(status_code=401, detail=SESSION_EXPIRED_MESSAGE)
 
     user = session.get(User, user_id)
@@ -357,21 +358,23 @@ def me(
     if claims.get("tv", 0) != user.token_version:
         raise HTTPException(status_code=401, detail=SESSION_EXPIRED_MESSAGE)
 
-    # The row's church, not the token's: every other route scopes by
-    # user.church_id, and answering with the claim here would name one church
+    # The membership row's team and church, not the token's: every other route
+    # scopes by the row, and answering with the claim here would name one team
     # while the data routes serve another.
-    church = session.get(Church, user.church_id)
-    if church is None:
+    membership = user.membership
+    church = session.get(Church, membership.team.church_id) if membership is not None else None
+    if membership is None or church is None:
         raise HTTPException(status_code=404, detail=CHURCH_MISSING_MESSAGE)
 
     return SessionResponse(
         user=AuthUser(
             id=user.id,
-            church_id=user.church_id,
+            church_id=church.id,
+            team_id=membership.team_id,
             email=user.email,
             name=user.name,
-            role=user.role,
+            role=membership.role,
         ),
-        church=AuthChurch(id=church.id, name=church.name, code=visible_join_code(user, church)),
+        church=AuthChurch(id=church.id, name=church.name, code=visible_join_code(membership.role, church)),
         issued_at=datetime.fromtimestamp(int(claims.get("iat", 0)), tz=UTC),
     )

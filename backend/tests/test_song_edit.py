@@ -7,6 +7,7 @@ of the title and file, and never loses an edit drawn on it.
 """
 
 import re
+from datetime import date
 from uuid import uuid4
 
 import pytest
@@ -52,8 +53,8 @@ def _listed(client, headers, song_id: str) -> dict:
     return item
 
 
-def _church_id(client, headers) -> str:
-    return client.get("/auth/me", headers=headers).json()["user"]["church_id"]
+def _team_id(client, headers) -> str:
+    return client.get("/auth/me", headers=headers).json()["user"]["team_id"]
 
 
 def _scores(client, headers) -> dict[str, dict]:
@@ -156,7 +157,8 @@ def test_a_weekless_legacy_usage_should_not_count_in_the_patch_answer_AC_2(clien
     legacy_id = _place(client, headers, song_id, _week(0))
     _place(client, headers, song_id, _week(1))
     legacy = db_session.get(Score, legacy_id)
-    legacy.week_of = None
+    legacy.conti_id = None
+    legacy.order_no = None
     db_session.commit()
 
     # Act
@@ -171,13 +173,19 @@ def test_another_churchs_usage_should_not_count_in_the_patch_answer_AC_2(client,
     # Arrange — a usage row of the same song filed under another church id
     # must not leak into the count (AC-2 boundary: the church filter on usages)
     other = _register(client, OTHER_CHURCH)
-    other_church = _church_id(client, other)
+    other_team = _team_id(client, other)
     headers = _register(client)
     song_id = _upload(client, headers, "격리곡")
     score_id = _place(client, headers, song_id, _week(0))
     _place(client, headers, song_id, _week(1))
     stray = db_session.get(Score, score_id)
-    stray.church_id = other_church
+    # The composite FK (conti_id, team_id) moves both together: the row goes to
+    # the other team's Sunday, not just to its team id.
+    from app.services.song import ensure_conti
+
+    stray_conti = ensure_conti(db_session, team_id=other_team, week_of=date.fromisoformat(_week(0)))
+    stray.team_id = other_team
+    stray.conti_id = stray_conti.id
     db_session.commit()
 
     # Act
@@ -267,7 +275,7 @@ def test_renaming_to_another_songs_title_should_return_409_and_keep_both_AC_4(cl
 def test_a_taken_title_should_also_leave_the_file_alone_AC_4(client, db_session):
     # Arrange — title and a valid file in one request; the 409 must win whole
     headers = _register(client)
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     _upload(client, headers, "라마바")
     song_id = _upload(client, headers, "다른 곡")
     before = _song_state(db_session, song_id)
@@ -380,9 +388,9 @@ def test_a_library_rename_should_not_show_on_sundays_already_placed_AC_6(client,
 def test_a_key_outside_the_churchs_folder_should_return_400_AC_7(client, db_session, make_key):
     # Arrange (AC-7)
     other = _register(client, OTHER_CHURCH)
-    other_church = _church_id(client, other)
+    other_church = _team_id(client, other)
     headers = _register(client)
-    own_church = _church_id(client, headers)
+    own_church = _team_id(client, headers)
     song_id = _upload(client, headers, "키 검사곡")
     before = _song_state(db_session, song_id)
 
@@ -398,7 +406,7 @@ def test_a_key_outside_the_churchs_folder_should_return_400_AC_7(client, db_sess
 def test_a_bad_key_should_leave_the_title_alone_too_AC_7(client, db_session):
     # Arrange — the title is valid on its own; the key check must run before it
     other = _register(client, OTHER_CHURCH)
-    other_church = _church_id(client, other)
+    other_church = _team_id(client, other)
     headers = _register(client)
     song_id = _upload(client, headers, "원래 제목")
     before = _song_state(db_session, song_id)
@@ -424,7 +432,7 @@ def test_a_bad_key_should_leave_the_title_alone_too_AC_7(client, db_session):
 def test_replacing_the_file_should_not_show_on_sundays_already_placed_AC_8(client, db_session):
     # Arrange (AC-8)
     headers = _register(client)
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     song_id = _upload(client, headers, "파일 교체곡")
     first = _place(client, headers, song_id, _week(0))
     second = _place(client, headers, song_id, _week(1))
@@ -456,7 +464,7 @@ def test_replacing_the_file_should_not_show_on_sundays_already_placed_AC_8(clien
 def test_title_and_file_in_one_request_should_both_change_AC_8(client):
     # Arrange — both fields at once (AC-8 / AC-1 together)
     headers = _register(client)
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     song_id = _upload(client, headers, "둘 다 고칠 곡")
     key = f"scores/{church_id}/both.png"
 
@@ -486,7 +494,7 @@ def test_a_title_only_patch_should_keep_the_file_AC_8(client, db_session):
 def test_a_file_only_patch_should_keep_the_title_AC_8(client, db_session):
     # Arrange — an absent title means "leave it"
     headers = _register(client)
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     song_id = _upload(client, headers, "제목 유지곡")
 
     # Act
@@ -504,7 +512,7 @@ def test_a_file_only_patch_should_keep_the_title_AC_8(client, db_session):
 def test_replacing_the_file_should_keep_the_edit_drawn_on_one_sunday_AC_9(client, db_session):
     # Arrange — two Sundays, only the first one edited (AC-9)
     headers = _register(client)
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     song_id = _upload(client, headers, "편집된 곡")
     edited_id = _place(client, headers, song_id, _week(0))
     plain_id = _place(client, headers, song_id, _week(1))
@@ -548,7 +556,7 @@ def test_replacing_the_file_should_keep_the_edit_drawn_on_one_sunday_AC_9(client
 def test_signing_a_file_upload_should_mint_a_fresh_key_and_change_nothing_AC_10(client, db_session):
     # Arrange — placed once, so a stray usage write would show in the count (AC-10)
     headers = _register(client)
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     song_id = _upload(client, headers, "다시 스캔할 곡")
     _place(client, headers, song_id, _week(0))
     before = _song_state(db_session, song_id)
@@ -574,7 +582,7 @@ def test_signing_a_file_upload_should_mint_a_fresh_key_and_change_nothing_AC_10(
 def test_signing_should_follow_the_files_extension_AC_10(client):
     # Arrange — the extension comes from the filename, as for POST /scores/{id}/file
     headers = _register(client)
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     song_id = _upload(client, headers, "JPG 곡")
 
     # Act
