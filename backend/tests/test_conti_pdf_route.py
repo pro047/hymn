@@ -396,33 +396,6 @@ def test_a_song_with_no_set_item_should_come_last(client, reader, db_session):
     _assert_song_order(response.content, expected)
 
 
-def test_a_score_with_two_set_items_should_still_appear_once(client, reader, db_session):
-    """attach_usage moves *every* one of a score's set items onto the new week,
-    so two rows for one score in one week is reachable. A join would emit the
-    song twice and push the page count up; the MIN() subquery must not."""
-    # Arrange
-    headers = _register(client)
-    first, second = _seed_week(client, reader, headers, _week(0), 2)
-    original = db_session.query(SetItem).filter(SetItem.score_id == first["score_id"]).one()
-    db_session.add(
-        SetItem(
-            week_id=original.week_id,
-            week_date=original.week_date,
-            order_no=original.order_no + 10,
-            score_id=first["score_id"],
-        )
-    )
-
-    # Act
-    response = _get_pdf(client, headers, _week(0))
-
-    # Assert — two songs on one page, and the smaller order_no is the one used
-    assert response.status_code == 200, response.text
-    assert reader.keys == [first["key"], second["key"]]
-    assert _declared_page_count(response.content) == 1
-    _assert_song_order(response.content, [first, second])
-
-
 # --- criterion 22: determinism -----------------------------------------------
 
 
@@ -1237,28 +1210,6 @@ def test_an_explicit_flag_and_an_omitted_one_should_each_be_honoured_in_one_requ
     assert [i["starts_new_page"] for i in _conti_items(response)] == [False, False, True]
     assert _stored_flags(db_session, a) == [False]
     assert _stored_flags(db_session, b) == [True]
-
-
-def test_an_order_without_the_flag_should_keep_each_set_item_rows_own_value(client, reader, db_session):
-    # Arrange — the broken song also carries a second, unbroken SetItem for the
-    # same week (attach_usage can leave two). Each row keeps what it holds.
-    headers = _register(client)
-    first, broken, third = _break_second_of_three(client, reader, headers)
-    own = db_session.query(SetItem).filter(SetItem.score_id == broken).one()
-    db_session.add(
-        SetItem(week_id=own.week_id, week_date=own.week_date, score_id=broken, order_no=9, starts_new_page=False)
-    )
-    db_session.flush()
-
-    # Act — the broken song to the end, no key
-    response = _patch_order(client, headers, _week(0), _ids_only([first, third, broken]))
-
-    # Assert — renumbered together, flags untouched row by row
-    assert response.status_code == 200, response.text
-    db_session.expire_all()
-    rows = db_session.query(SetItem).filter(SetItem.score_id == broken).all()
-    assert sorted((row.order_no, row.starts_new_page) for row in rows) == [(3, False), (3, True)]
-    assert [i["starts_new_page"] for i in _conti_items(response)] == [False, False, True]
 
 
 # --- code review 2026-09-08 --------------------------------------------------

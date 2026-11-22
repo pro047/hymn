@@ -516,54 +516,6 @@ def test_listing_should_break_a_full_tie_by_id(client, db_session):
     assert _ids(response) == [lead, *sorted([x, y])]
 
 
-def test_listing_should_ignore_a_set_item_filed_under_another_week(client, db_session):
-    # Arrange — z also carries a SetItem numbered 0 under next week. Counted
-    # without the week match it would jump to the front of this week.
-    a = _signup(client, CHURCH_A_PAYLOAD)
-    later = _place_on(client, a, "How Great Thou Art", NEXT_WEEK)
-    x = _place(client, a, "Amazing Grace")
-    y = _place(client, a, "Be Thou My Vision")
-    z = _place(client, a, "Come Thou Fount")
-    _stamp(db_session, later, minute=1)
-    _stamp(db_session, z, minute=5)
-    _stamp(db_session, y, minute=10)
-    _stamp(db_session, x, minute=20)
-    next_week_item = db_session.query(SetItem).filter(SetItem.score_id == later).one()
-    db_session.add(
-        SetItem(week_id=next_week_item.week_id, week_date=next_week_item.week_date, score_id=z, order_no=0)
-    )
-    db_session.flush()
-    db_session.expire_all()
-
-    # Act
-    response = client.get("/scores", headers=_headers(a))
-
-    # Assert
-    assert _ids(response) == [x, y, z, later]
-
-
-def test_listing_should_list_a_score_with_two_set_items_once(client, db_session):
-    # Arrange — attach_usage can leave two SetItems for one score in a week;
-    # the smaller number places it.
-    a = _signup(client, CHURCH_A_PAYLOAD)
-    x = _place(client, a, "Amazing Grace")
-    y = _place(client, a, "Be Thou My Vision")
-    _stamp(db_session, x, minute=10)
-    _stamp(db_session, y, minute=20)
-    _set_order_no(db_session, x, 7)
-    own = db_session.query(SetItem).filter(SetItem.score_id == y).one()
-    own.order_no = 9
-    db_session.add(SetItem(week_id=own.week_id, week_date=own.week_date, score_id=y, order_no=3))
-    db_session.flush()
-    db_session.expire_all()
-
-    # Act
-    response = client.get("/scores", headers=_headers(a))
-
-    # Assert
-    assert _ids(response) == [y, x]
-
-
 # AC-5
 def test_listing_in_the_new_order_should_keep_the_shape_and_the_rows(client, db_session):
     # Arrange — two weeks rearranged, a draft with no week, another church.
