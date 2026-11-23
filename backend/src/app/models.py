@@ -65,17 +65,83 @@ class Church(Base):
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="Asia/Seoul")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
 
-    users: Mapped[list["User"]] = relationship(back_populates="church", cascade="all, delete-orphan")
-    scores: Mapped[list["Score"]] = relationship(back_populates="church", cascade="all, delete-orphan")
-    songs: Mapped[list["Song"]] = relationship(back_populates="church", cascade="all, delete-orphan")
+    teams: Mapped[list["Team"]] = relationship(
+        back_populates="church", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class Team(Base):
+    """The unit that owns songs, contis and scores; a church groups teams.
+
+    Accounts belong to a team through `Membership`, not to the church, so a
+    church delete removes the data but leaves the people (users.church_id is
+    SET NULL).
+    """
+
+    __tablename__ = "teams"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    church_id: Mapped[str] = mapped_column(
+        ForeignKey("churches.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_default: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
+
+    church: Mapped["Church"] = relationship(back_populates="teams")
+    memberships: Mapped[list["Membership"]] = relationship(
+        back_populates="team", cascade="all, delete-orphan", passive_deletes=True
+    )
+    songs: Mapped[list["Song"]] = relationship(
+        back_populates="team", cascade="all, delete-orphan", passive_deletes=True
+    )
+    contis: Mapped[list["Conti"]] = relationship(
+        back_populates="team", cascade="all, delete-orphan", passive_deletes=True
+    )
+    scores: Mapped[list["Score"]] = relationship(
+        back_populates="team", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class Membership(Base):
+    __tablename__ = "memberships"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    team_id: Mapped[str] = mapped_column(
+        ForeignKey("teams.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    role: Mapped[str] = mapped_column(Enum("leader", "member", name="membership_role"), nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
+
+    user: Mapped["User"] = relationship(back_populates="membership")
+    team: Mapped["Team"] = relationship(back_populates="memberships")
+
+
+class Conti(Base):
+    __tablename__ = "contis"
+    __table_args__ = (
+        UniqueConstraint("team_id", "week_of", name="uq_contis_team_week_of"),
+        # Target of scores' composite FK, so a usage cannot sit on another team's conti.
+        UniqueConstraint("id", "team_id", name="uq_contis_id_team_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    team_id: Mapped[str] = mapped_column(ForeignKey("teams.id", ondelete="CASCADE"), nullable=False)
+    week_of: Mapped[dt.date] = mapped_column(Date, nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
+
+    team: Mapped["Team"] = relationship(back_populates="contis")
 
 
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (UniqueConstraint("church_id", "email", name="uq_user_church_email"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    church_id: Mapped[str] = mapped_column(ForeignKey("churches.id", ondelete="CASCADE"), nullable=False)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -85,10 +151,11 @@ class User(Base):
     # minted under; get_current_user rejects any that no longer match, which is
     # what lets a stateless 1-hour JWT be killed before it expires.
     token_version: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
-    role: Mapped[str] = mapped_column(Enum("leader", "member", name="user_role"), nullable=False, default="member")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
 
-    church: Mapped["Church"] = relationship(back_populates="users")
+    membership: Mapped["Membership | None"] = relationship(
+        back_populates="user", uselist=False, cascade="all, delete-orphan", passive_deletes=True
+    )
     uploaded_scores: Mapped[list["Score"]] = relationship(back_populates="uploader")
 
 
@@ -147,11 +214,11 @@ class Song(Base):
     """
 
     __tablename__ = "songs"
-    __table_args__ = (UniqueConstraint("church_id", "title_key", name="uq_songs_church_title_key"),)
+    __table_args__ = (UniqueConstraint("team_id", "title_key", name="uq_songs_team_title_key"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    church_id: Mapped[str] = mapped_column(
-        ForeignKey("churches.id", ondelete="CASCADE"), nullable=False, index=True
+    team_id: Mapped[str] = mapped_column(
+        ForeignKey("teams.id", ondelete="CASCADE", name="fk_songs_team_id_teams"), nullable=False, index=True
     )
     uploader_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -166,15 +233,34 @@ class Song(Base):
         DateTime, default=dt.datetime.utcnow, onupdate=dt.datetime.utcnow, nullable=False
     )
 
-    church: Mapped["Church"] = relationship(back_populates="songs")
+    team: Mapped["Team"] = relationship(back_populates="songs")
     usages: Mapped[list["Score"]] = relationship(back_populates="song", passive_deletes=True)
 
 
 class Score(Base):
     __tablename__ = "scores"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["conti_id", "team_id"],
+            ["contis.id", "contis.team_id"],
+            ondelete="CASCADE",
+            name="fk_scores_conti_team",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    church_id: Mapped[str] = mapped_column(ForeignKey("churches.id", ondelete="CASCADE"), nullable=False)
+    team_id: Mapped[str] = mapped_column(
+        ForeignKey("teams.id", ondelete="CASCADE", name="fk_scores_team_id_teams"), nullable=False, index=True
+    )
+    # Written directly; `conti` below is read-only because it shares team_id
+    # with the team relationship.
+    conti_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    # Position inside the conti. order_no is the only source of sequence;
+    # starts_new_page is a mark on top of it, so the two cannot disagree.
+    order_no: Mapped[int | None] = mapped_column(nullable=True)
+    starts_new_page: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     uploader_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     # Emptied, not cascaded, when the song is deleted: the row keeps its own
     # copy of title, file and edits, so the Sunday still reads without it.
@@ -183,7 +269,6 @@ class Score(Base):
     # canonical values GET /scores now serves; these stay so a reupload can be
     # traced and so downgrading the split migration loses nothing.
     title: Mapped[str] = mapped_column(String(255), nullable=False)
-    week_of: Mapped[dt.date | None] = mapped_column(Date, nullable=True)
     file_url: Mapped[str] = mapped_column(String(1024), nullable=False)
     file_uri: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     # Not part of that snapshot: what this one week *displays*, once a leader
@@ -203,64 +288,20 @@ class Score(Base):
     # against, the moment any other week replaced it. NULL means "the song's
     # own file", which is true of every edit made before this column existed.
     edit_source_uri: Mapped[str | None] = mapped_column(String(1024), nullable=True)
-    status: Mapped[str] = mapped_column(
-        Enum("draft", "published", "archived", name="score_status"), nullable=False, default="draft"
-    )
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
     updated_at: Mapped[dt.datetime] = mapped_column(
         DateTime, default=dt.datetime.utcnow, onupdate=dt.datetime.utcnow, nullable=False
     )
 
-    church: Mapped["Church"] = relationship(back_populates="scores")
+    team: Mapped["Team"] = relationship(back_populates="scores", foreign_keys=[team_id])
     uploader: Mapped["User"] = relationship(back_populates="uploaded_scores")
     song: Mapped["Song | None"] = relationship(back_populates="usages")
-    assets: Mapped[list["ScoreAsset"]] = relationship(back_populates="score", cascade="all, delete-orphan")
-    set_items: Mapped[list["SetItem"]] = relationship(back_populates="score", cascade="all, delete-orphan")
-
-class ScoreAsset(Base):
-    __tablename__ = "score_assets"
-
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    score_id: Mapped[str] = mapped_column(ForeignKey("scores.id", ondelete="CASCADE"), nullable=False)
-    variant: Mapped[str] = mapped_column(String(64), nullable=False)  # e.g., pdf, chords, vocal, piano
-    file_url: Mapped[str] = mapped_column(String(1024), nullable=False)
-    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
-
-    score: Mapped["Score"] = relationship(back_populates="assets")
-
-class Week(Base):
-    __tablename__ = "weeks"
-
-    # Composite PK includes partition key (date) for RANGE partitioning
-    date: Mapped[dt.date] = mapped_column(Date, primary_key=True)
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    title: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
-
-    set_items: Mapped[list["SetItem"]] = relationship(back_populates="week", cascade="all, delete-orphan")
-
-
-class SetItem(Base):
-    __tablename__ = "set_items"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["week_id", "week_date"],
-            ["weeks.id", "weeks.date"],
-            ondelete="CASCADE",
-        ),
+    conti: Mapped["Conti | None"] = relationship(
+        primaryjoin="Score.conti_id == Conti.id",
+        foreign_keys=[conti_id],
+        viewonly=True,
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    week_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    week_date: Mapped[dt.date] = mapped_column(Date, nullable=False)
-    order_no: Mapped[int] = mapped_column(nullable=False)
-    score_id: Mapped[str] = mapped_column(ForeignKey("scores.id", ondelete="CASCADE"), nullable=False)
-    # Where the conti PDF cuts a page. order_no stays the only source of
-    # sequence; this is a mark on top of it, so the two cannot disagree.
-    starts_new_page: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=False, server_default=false()
-    )
-    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
-
-    week: Mapped["Week"] = relationship(back_populates="set_items")
-    score: Mapped["Score"] = relationship(back_populates="set_items")
+    @property
+    def week_of(self) -> dt.date | None:
+        return self.conti.week_of if self.conti is not None else None

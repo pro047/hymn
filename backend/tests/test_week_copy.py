@@ -58,8 +58,8 @@ def _png(color: tuple[int, int, int]) -> bytes:
     return buffer.getvalue()
 
 
-def _church_id(client, headers) -> str:
-    return client.get("/auth/me", headers=headers).json()["user"]["church_id"]
+def _team_id(client, headers) -> str:
+    return client.get("/auth/me", headers=headers).json()["user"]["team_id"]
 
 
 def _upload(client, headers, title: str) -> dict:
@@ -152,7 +152,7 @@ def _sign_week_file(client, headers, score_id: str) -> str:
 def test_a_library_fix_should_leave_placed_weeks_and_reach_new_placements_AC_1(client):
     # Arrange — placed once, then the library song gets a new title and file (AC-1)
     headers = _register(client)
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     song = _upload(client, headers, "옛 제목")
     placed = _place(client, headers, song["song_id"], _week(0))
     new_key = f"scores/{church_id}/fixed.png"
@@ -188,7 +188,7 @@ def test_a_library_fix_should_leave_placed_weeks_and_reach_new_placements_AC_1(c
 
 def _edited_and_plain(client, db_session, headers) -> dict:
     """One song on two weeks, the first edited, then the song row drifted."""
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     song = _upload(client, headers, "복사본 곡")
     edited = _place(client, headers, song["song_id"], _week(0))
     plain = _place(client, headers, song["song_id"], _week(1))
@@ -276,7 +276,7 @@ def test_get_one_score_should_serve_the_weeks_copy_and_its_edit_first_AC_3(clien
 def _drifted_week(client, db_session, reader, headers) -> dict:
     """Two songs on one week, the second edited, then both song rows drifted.
     Every key involved is readable, so a wrong read shows as a wrong key."""
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     plain_song = _upload(client, headers, "첫 곡")
     edited_song = _upload(client, headers, "둘째 곡")
     plain = _place(client, headers, plain_song["song_id"], _week(0))
@@ -420,7 +420,7 @@ def test_replacing_a_weeks_file_should_change_only_that_week_AC_8(client, db_ses
 def test_a_foreign_key_with_a_title_should_400_and_change_nothing_AC_9(client, db_session):
     # Arrange — the title is valid on its own; the key check must run first (AC-9)
     other = _register(client, OTHER_CHURCH)
-    other_church = _church_id(client, other)
+    other_church = _team_id(client, other)
     headers = _register(client)
     song = _upload(client, headers, "원래 제목")
     target = _place(client, headers, song["song_id"], _week(0))
@@ -465,7 +465,7 @@ def test_renaming_an_edited_week_should_answer_with_its_edit_AC_10(client):
 def test_the_editor_should_open_on_the_weeks_copy_AC_11(client, db_session):
     # Arrange — never edited, then the song row drifted (AC-11)
     headers = _register(client)
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     song = _upload(client, headers, "편집기 곡")
     target = _place(client, headers, song["song_id"], _week(0))
     drift_key = f"scores/{church_id}/drifted.png"
@@ -484,7 +484,7 @@ def test_the_editor_should_open_on_the_weeks_copy_AC_11(client, db_session):
 def test_saving_an_edit_should_record_the_weeks_copy_as_its_source_AC_12(client, db_session):
     # Arrange — the song row drifted before the edit was saved (AC-12)
     headers = _register(client)
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     song = _upload(client, headers, "기록할 곡")
     target = _place(client, headers, song["song_id"], _week(0))
     drift_key = f"scores/{church_id}/drifted.png"
@@ -595,7 +595,7 @@ def test_healing_should_report_the_rows_it_moved_and_skip_a_song_with_no_key_AC_
     from app.services.song import heal_song_file
 
     headers = _register(client)
-    church_id = _church_id(client, headers)
+    church_id = _team_id(client, headers)
     first = _upload(client, headers, "직접 치유")
     for n in range(2):
         _place(client, headers, first["song_id"], _week(n))

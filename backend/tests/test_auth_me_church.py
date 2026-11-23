@@ -10,7 +10,7 @@ minted.
 """
 
 from app.deps import SESSION_EXPIRED_MESSAGE
-from app.models import User
+from app.models import Membership, Team
 from app.services.auth import _encode_token
 
 CHURCH_A_PAYLOAD = {
@@ -42,13 +42,16 @@ def _headers(account: dict) -> dict:
 
 
 def test_me_should_report_the_church_on_the_user_row_not_the_one_in_the_token(client, db_session):
-    # Arrange — A's row moves to church B; token_version is left alone, so the
+    # Arrange — A's membership moves to church B's team; token_version is left alone, so the
     # token minted under church A is still accepted.
     a = _signup(client, CHURCH_A_PAYLOAD)
     b = _signup(client, CHURCH_B_PAYLOAD)
     b_church_id = b["user"]["church_id"]
     assert b_church_id != a["user"]["church_id"]
-    db_session.query(User).filter(User.id == a["user"]["id"]).update({"church_id": b_church_id})
+    b_team = db_session.query(Team).filter(Team.church_id == b_church_id, Team.is_default.is_(True)).one()
+    db_session.query(Membership).filter(Membership.user_id == a["user"]["id"]).update(
+        {"team_id": b_team.id}
+    )
     db_session.expire_all()
 
     # Act

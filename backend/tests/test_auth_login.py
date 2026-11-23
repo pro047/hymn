@@ -2,9 +2,10 @@
 assertions that were pinning bugs on purpose (see the timing test at the end)."""
 
 import time
+from uuid import uuid4
 
 from app import login_guard
-from app.models import Church, User
+from app.models import Church, Membership, Team, User
 from app.routes.auth import INVALID_CREDENTIALS_MESSAGE
 from app.services.auth import hash_password
 
@@ -22,6 +23,16 @@ SIGNUP_PAYLOAD = {
 def _login(client, **overrides):
     body = {"email": SIGNUP_PAYLOAD["email"], "password": SIGNUP_PAYLOAD["password"]}
     return client.post("/auth/login", json={**body, **overrides})
+
+
+def _add_legacy_account(db_session, *, password_hash):
+    """A member account built directly rather than through signup: a church,
+    its default team, the user row and the membership that places it there."""
+    church = Church(name="Legacy Church", address="Seoul")
+    team = Team(id=str(uuid4()), church=church, name="찬양팀", is_default=True)
+    user = User(email="legacy@example.com", name="legacy", password_hash=password_hash)
+    db_session.add_all([church, team, user, Membership(id=str(uuid4()), user=user, team=team, role="member")])
+    db_session.flush()
 
 
 def test_login_with_valid_credentials_should_return_token_pair(client):
@@ -65,18 +76,7 @@ def test_login_with_wrong_password_should_return_401(client):
 
 
 def test_login_for_user_without_password_hash_should_return_401(client, db_session):
-    church = Church(name="Legacy Church", address="Seoul")
-    db_session.add(church)
-    db_session.flush()
-    db_session.add(
-        User(
-            church_id=church.id,
-            email="legacy@example.com",
-            name="legacy",
-            password_hash=None,
-            role="member",
-        )
-    )
+    _add_legacy_account(db_session, password_hash=None)
     db_session.commit()
 
     response = _login(client, email="legacy@example.com")
@@ -88,18 +88,7 @@ def test_login_password_longer_than_16_should_reach_the_hash_check(client, db_se
     """LoginRequest keeps max_length=128 on purpose: accounts predating the 16-char
     policy must still be able to sign in. M2 must not tighten this alongside signup."""
     long_password = "PasswordPassword1"
-    church = Church(name="Legacy Church", address="Seoul")
-    db_session.add(church)
-    db_session.flush()
-    db_session.add(
-        User(
-            church_id=church.id,
-            email="legacy@example.com",
-            name="legacy",
-            password_hash=hash_password(long_password),
-            role="member",
-        )
-    )
+    _add_legacy_account(db_session, password_hash=hash_password(long_password))
     db_session.commit()
 
     response = _login(client, email="legacy@example.com", password=long_password)
@@ -116,18 +105,7 @@ def test_a_legacy_account_whose_password_holds_a_newline_should_still_sign_in(cl
     The account has to be built directly: signup now refuses this password.
     """
     legacy_password = "Passwo\nrd1"
-    church = Church(name="Legacy Church", address="Seoul")
-    db_session.add(church)
-    db_session.flush()
-    db_session.add(
-        User(
-            church_id=church.id,
-            email="legacy@example.com",
-            name="legacy",
-            password_hash=hash_password(legacy_password),
-            role="member",
-        )
-    )
+    _add_legacy_account(db_session, password_hash=hash_password(legacy_password))
     db_session.commit()
 
     response = _login(client, email="legacy@example.com", password=legacy_password)
@@ -138,18 +116,7 @@ def test_a_legacy_account_whose_password_holds_a_newline_should_still_sign_in(cl
 def test_a_legacy_newline_password_typed_without_the_newline_should_not_sign_in(client, db_session):
     """The flip side, and the reason such an account is stranded on the web:
     <input type="password"> strips CR/LF, so the form can only ever send this."""
-    church = Church(name="Legacy Church", address="Seoul")
-    db_session.add(church)
-    db_session.flush()
-    db_session.add(
-        User(
-            church_id=church.id,
-            email="legacy@example.com",
-            name="legacy",
-            password_hash=hash_password("Passwo\nrd1"),
-            role="member",
-        )
-    )
+    _add_legacy_account(db_session, password_hash=hash_password("Passwo\nrd1"))
     db_session.commit()
 
     response = _login(client, email="legacy@example.com", password="Password1")

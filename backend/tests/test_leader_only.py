@@ -60,7 +60,7 @@ class Church:
         assert joined.json()["user"]["role"] == "member"
 
         self.client = client
-        self.church_id = founded.json()["user"]["church_id"]
+        self.team_id = founded.json()["user"]["team_id"]
         self.leader = self._headers(founded.json())
         self.member = self._headers(joined.json())
         placed = file_usage(client, self.leader, title=SONG_TITLE, week=THIS_WEEK).json()
@@ -106,7 +106,7 @@ LEADER_ONLY = {
     ("POST", "/scores/{score_id}/edited-file"): lambda c: (f"/scores/{c.score_id}/edited-file", {}),
     ("PUT", "/scores/{score_id}/edit"): lambda c: (
         f"/scores/{c.score_id}/edit",
-        {"json": {"edited_file_uri": f"scores/{c.church_id}/edited.png", "edit_doc": {}}},
+        {"json": {"edited_file_uri": f"scores/{c.team_id}/edited.png", "edit_doc": {}}},
     ),
     ("DELETE", "/scores/{score_id}/edit"): lambda c: (f"/scores/{c.score_id}/edit", {}),
     ("PATCH", "/scores/{score_id}"): lambda c: (f"/scores/{c.score_id}", {"json": {"title": "renamed"}}),

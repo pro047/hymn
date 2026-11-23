@@ -159,7 +159,7 @@ def test_placing_should_leave_the_edit_on_the_sunday_it_was_drawn_for(client, db
     song_id = _upload(client, headers, "편집곡")["song_id"]
     score_id = _place(client, headers, song_id, _week(0)).json()["score_id"]
     original = db_session.get(Score, score_id)
-    original.edited_file_uri = f"scores/{original.church_id}/edits/drawn.png"
+    original.edited_file_uri = f"scores/{original.team_id}/edits/drawn.png"
     original.edit_doc = {"objects": []}
     original.edit_source_uri = original.file_uri
     db_session.commit()
@@ -210,7 +210,8 @@ def test_a_weekless_legacy_usage_should_not_count_as_a_use(client, db_session):
     song_id = _upload(client, headers, "옛 보관곡")["song_id"]
     score_id = _place(client, headers, song_id, _week(0)).json()["score_id"]
     legacy = db_session.get(Score, score_id)
-    legacy.week_of = None
+    legacy.conti_id = None
+    legacy.order_no = None
     db_session.commit()
 
     # Act

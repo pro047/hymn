@@ -1,9 +1,10 @@
-"""Every data route, called by a leader of another church.
+"""Every data route, called by a leader of another team.
 
-One church files a song on this week's Sunday; a leader of a second church
-then calls each route in the score, song and conti routers with a valid token
-of their own. None of them may show, change or confirm the first church's
-data.
+One team files a song on this week's Sunday; a stranger then calls each route
+in the score, song and conti routers with a valid token of their own. None of
+them may show, change or confirm the first team's data. The stranger comes in
+two kinds: the leader of another church, and the leader of another team in the
+same church — the boundary is the team (D4), so sharing a church buys nothing.
 
 The table below is keyed by (method, path template) and checked against the
 routes the app actually serves. A route added without a row here fails that
@@ -17,6 +18,7 @@ from uuid import uuid4
 import pytest
 
 from app.main import app
+from app.models import Membership, Team
 from song_helpers import file_usage
 
 
@@ -68,26 +70,56 @@ OUTSIDER_PAYLOAD = {
     "church": "Isolation Church B",
 }
 
+# Joins church A with its invite code; the test then moves this account to a
+# second team of church A and makes it that team's leader.
+TEAMMATE_PAYLOAD = {
+    **OWNER_PAYLOAD,
+    "name": "other team",
+    "email": "other-team@example.com",
+}
+
+OTHER_CHURCH = "other church"
+SAME_CHURCH_OTHER_TEAM = "same church, other team"
+STRANGERS = (OTHER_CHURCH, SAME_CHURCH_OTHER_TEAM)
+
 SONG_TITLE = "Amazing Grace"
 
 SCORE_NOT_FOUND = {"detail": "악보를 찾을 수 없습니다."}
 
 
 class World:
-    """Church A with one song on this week, and a leader of church B."""
+    """Church A's default team with one song on this week, and a stranger: the
+    leader of church B, or the leader of a second team of church A."""
 
-    def __init__(self, client):
+    def __init__(self, client, db_session=None, stranger: str = OTHER_CHURCH):
         owner = self._signup(client, OWNER_PAYLOAD)
-        outsider = self._signup(client, OUTSIDER_PAYLOAD)
         self.client = client
         self.owner = self._headers(owner)
-        self.outsider = self._headers(outsider)
         self.owner_church_id = owner["user"]["church_id"]
-        self.outsider_church_id = outsider["user"]["church_id"]
+        if stranger == OTHER_CHURCH:
+            outsider = self._signup(client, OUTSIDER_PAYLOAD)
+            self.outsider_team_id = outsider["user"]["team_id"]
+        else:
+            outsider = self._signup(client, {**TEAMMATE_PAYLOAD, "join_code": owner["church"]["code"]})
+            assert outsider["user"]["church_id"] == self.owner_church_id
+            self.outsider_team_id = self._move_to_a_second_team(db_session, outsider["user"]["id"])
+        self.outsider = self._headers(outsider)
         placed = file_usage(client, self.owner, title=SONG_TITLE, week=THIS_WEEK).json()
         self.song_id = placed["song_id"]
         self.score_id = placed["score_id"]
         self.file_uri = client.get(f"/scores/{self.score_id}", headers=self.owner).json()["file_uri"]
+
+    def _move_to_a_second_team(self, db_session, user_id: str) -> str:
+        """Gives church A a second team and makes this account its leader."""
+        team = Team(id=str(uuid4()), church_id=self.owner_church_id, name="두 번째 팀", is_default=False)
+        db_session.add(team)
+        db_session.flush()
+        db_session.query(Membership).filter(Membership.user_id == user_id).update(
+            {"team_id": team.id, "role": "leader"}
+        )
+        db_session.commit()
+        db_session.expire_all()
+        return team.id
 
     @staticmethod
     def _signup(client, payload: dict) -> dict:
@@ -150,7 +182,7 @@ def _save_edit(world: World):
         world,
         "PUT",
         "/edit",
-        json={"edited_file_uri": f"scores/{world.outsider_church_id}/x.png", "edit_doc": {}},
+        json={"edited_file_uri": f"scores/{world.outsider_team_id}/x.png", "edit_doc": {}},
     )
 
 
@@ -181,7 +213,7 @@ def _upload_song(world: World):
 
     assert response.status_code == 201, response.text
     assert response.json()["song_id"] != world.song_id
-    assert response.json()["s3_key"].startswith(f"scores/{world.outsider_church_id}/")
+    assert response.json()["s3_key"].startswith(f"scores/{world.outsider_team_id}/")
     listed = world.as_outsider("GET", "/songs").json()
     assert [song["song_id"] for song in listed] == [response.json()["song_id"]]
 
@@ -319,10 +351,13 @@ def test_every_mounted_data_route_should_have_an_isolation_case():
     )
 
 
+# AC-9: every route, once per kind of stranger — a leader of another church,
+# and a leader of another team in the same church.
+@pytest.mark.parametrize("stranger", STRANGERS)
 @pytest.mark.parametrize("route", sorted(CASES), ids=lambda route: f"{route[0]} {route[1]}")
-def test_another_churchs_leader_should_not_reach_this_churchs_data(client, route):
+def test_another_teams_leader_should_not_reach_this_teams_data_AC_9(client, db_session, route, stranger):
     # Arrange
-    world = World(client)
+    world = World(client, db_session, stranger)
 
     # Act & Assert — each case calls its route as the outsider and judges the answer.
     CASES[route](world)
