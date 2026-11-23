@@ -102,7 +102,7 @@
 - **기존 테스트 기준선**: 백엔드 `pytest` 582 passed, 프론트 `pnpm test` 524 passed(핸드오프 실측 2026-11-19).
 - **구버전 앱 고정(M4)**: 앱은 로그인 없이 `GET /scores` 하나만 부른다. `week_of`로 주차를 묶고(`conti_tab.dart:54`), 이미지는 캐시한다(`score_image_cache_service.dart`). 파일 URL이 바뀌면 태블릿은 이미지를 한 번 다시 받는다.
 - **앱의 서버 주소** `https://staging.score-hymn.com/api`는 그대로 둔다(핸드오프 66행).
-- **응답 비교 기준 파일**: `.claude/ops/scores-after-release-2026-11-19.json`. 키가 아니라 내용(크기와 ETag)으로 비교한다. 키로 비교하면 차이가 실제보다 크게 보고된다(메모리 `prod-migration-rehearsal`).
+- **응답 비교 기준**: ~~`.claude/ops/scores-after-release-2026-11-19.json`~~ → **배포 직전에 새로 받은 무토큰 응답**(`.claude/ops/scores-before-f1-<배포일>.json`, 그 시각 이후 운영 쓰기 없음)과 배포 직후 응답을 비교한다. 11-19 파일은 그 뒤 운영 쓰기(210 → 215행)가 있어 기준이 될 수 없다(진성 2026-11-23, 판단 검증 #49 수용). 비교 항목은 id 집합 · 키 · 순서 · 제목 · `week_of` · `file_uri`이고 `download_url` 은 뺀다(D1).
 - **운영 SSM은 진성이 실행한다.** 리허설과 측정은 `.claude/ops/run-measure-*` 방식(읽기 전용 트랜잭션)을 따른다.
 - **`church_id` 참조**: 앱 코드 9개 파일 77곳(실측 grep 2026-11-22). score 18, conti 서비스 19, song 서비스 11.
 - **저장소 키 검사**: `routes/score.py:35,55`, `tests/test_object_key_gate.py`.
@@ -135,6 +135,11 @@
 - D12 **새로 가입해 만드는 교회의 기본 팀 id 는 교회 id 와 별개로 새로 발급한다.** 팀 id = 교회 id 는 **기존 운영 교회 하나**(D6 — 운영 키 49행 · compose 유지)에만 쓴다. 이유: 두 값이 같으면 `church_id` 로 잘못 거르는 코드가 기본 팀에서는 똑같이 동작해 테스트를 통과하고, 두 번째 팀이 생길 때에야 격리가 샌다. `/auth/me`(와 로그인 · 가입 응답의 user)에 **`team_id` 필드를 추가**한다 — 필드 추가라 웹(`frontend/src/api/session.ts:29-34`) · 앱(`hymn_app/lib/models/score_item.dart`)은 모르는 필드를 무시해 깨지지 않는다(코드 확인). 키를 `church_id` 로 조립하던 테스트는 §7 규칙대로 입력 코드를 `team_id` 로 바꾼다
 - D13 **곡 사용 행(`scores`)에도 `team_id` 를 두고 `(conti_id, team_id) → contis(id, team_id)` 복합 FK 로 콘티의 팀과 같음을 DB 가 강제한다** — 주차 없는 옛 곡 사용 행(`conti_id` NULL)도 팀을 가진다
 - D14 **downgrade 는 `set_items` 를 전부 지우고 `scores` 의 순서 칸으로 다시 만든다** — upgrade 뒤 바뀐 순서가 옛 이미지에서도 보존된다. 옛 행의 id · created_at 은 바뀌고 한 곡 2행은 1행으로 접힌다(운영 0건)
+
+### 3차 설계 게이트 — 진성 2026-11-22 (`sap answer`, 파이프라인 `.pipeline/f-1-team-schema/DESIGN.md` D:417-418)
+
+- D15 **키 접두사를 `church_id` 로 단언하던 7줄**(`test_score_list_scope.py:184`, `test_score_edit.py:112-113`, `test_score_auth.py:130`, `test_song_edit.py:564·589`, `test_church_isolation.py:184`)**의 접두사 출처 값을 `team_id` 로 바꾸는 것은 §7 의 "입력 코드 변경" 으로 인정한다** — 기대하는 모양(`scores/{내 팀}/…`)은 그대로다
+- D16 **곡이 하나도 없는 `weeks` 행은 콘티로 옮기지 않는다.** US-4 의 "주차 43 = 콘티 43" 은 "콘티 수 = 곡 사용이 있는 (교회, 주일) 쌍 수" 로 읽는다. 운영 리허설(2026-11-23 `.claude/ops/measure-f1-rehearsal-out.txt`)에서 그런 주차는 0, 쌍 수 43
 
 ## 10. 결정 필요
 
