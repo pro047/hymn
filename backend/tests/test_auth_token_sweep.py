@@ -441,6 +441,7 @@ def test_an_expired_refresh_jwt_should_be_refused_before_the_database_is_read(cl
     expired = _encode_token(
         {
             "sub": claims["sub"],
+            "team_id": claims["team_id"],
             "church_id": claims["church_id"],
             "type": "refresh",
             "jti": claims["jti"],

@@ -92,7 +92,7 @@ def test_repointing_at_an_oversized_file_uri_should_return_422_not_500(client):
     """A key under the caller's own prefix clears the ownership gate, so
     without a cap it rides through to commit and the varchar(1024) fires."""
     headers = _register(client)
-    church_id = client.get("/auth/me", headers=headers).json()["user"]["church_id"]
+    church_id = client.get("/auth/me", headers=headers).json()["user"]["team_id"]
     score_id = _create_score(client, headers)
     long_key = f"scores/{church_id}/" + "a" * FILE_URI_MAX
 

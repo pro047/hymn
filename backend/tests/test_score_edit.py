@@ -109,8 +109,8 @@ def test_signing_an_edit_upload_should_mint_a_png_under_this_church(client):
     # Assert
     assert response.status_code == 200, response.text
     key = response.json()["s3_key"]
-    church_id = client.get(f"/scores/{score_id}", headers=leader).json()["church_id"]
-    assert key.startswith(f"scores/{church_id}/")
+    team_id = client.get("/auth/me", headers=leader).json()["user"]["team_id"]
+    assert key.startswith(f"scores/{team_id}/")
     # png, whatever the song's own file was: a flattened canvas is transparent
     # wherever nothing was drawn, and the score above was filed as a jpeg.
     assert key.endswith(".png")

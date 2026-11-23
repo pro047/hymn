@@ -2,8 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.deps import ObjectReader, get_object_reader, require_leader
-from app.models import User
+from app.deps import Caller, ObjectReader, get_object_reader, require_leader
 from app.rate_limit import CONTI_ORDER_LIMIT, CONTI_PDF_LIMIT, CONTI_READ_LIMIT, limiter
 from app.schemas.conti import ContiOrderRequest, ContiResponse, WeekOfPath
 from app.services.conti import (
@@ -33,7 +32,7 @@ def get_week_conti_pdf(
     request: Request,
     week_of: WeekOfPath,
     session: Session = Depends(get_session),
-    user: User = Depends(require_leader),
+    caller: Caller = Depends(require_leader),
     read_object: ObjectReader = Depends(get_object_reader),
 ) -> Response:
     # Every write path files a Score under the week's Sunday
@@ -43,7 +42,7 @@ def get_week_conti_pdf(
     week_of = normalize_week_date(week_of)
     try:
         pdf_bytes = build_week_conti_pdf(
-            session, church_id=user.church_id, week_of=week_of, read_object=read_object
+            session, team_id=caller.team_id, week_of=week_of, read_object=read_object
         )
     except ContiEmpty:
         raise HTTPException(404, "그 주차에 등록된 곡이 없습니다.") from None
@@ -67,7 +66,7 @@ def get_week_conti(
     request: Request,
     week_of: WeekOfPath,
     session: Session = Depends(get_session),
-    user: User = Depends(require_leader),
+    caller: Caller = Depends(require_leader),
 ) -> ContiResponse:
     """This week's songs in running order, for the conti editing screen.
 
@@ -76,7 +75,7 @@ def get_week_conti(
     early has not made an error.
     """
     week_of = normalize_week_date(week_of)
-    pages = list_week_pages(session, church_id=user.church_id, week_of=week_of)
+    pages = list_week_pages(session, team_id=caller.team_id, week_of=week_of)
     return ContiResponse(
         week_of=week_of,
         slot_ratio=slot_ratio(),
@@ -108,13 +107,13 @@ def patch_week_conti_order(
     week_of: WeekOfPath,
     payload: ContiOrderRequest,
     session: Session = Depends(get_session),
-    user: User = Depends(require_leader),
+    caller: Caller = Depends(require_leader),
 ) -> ContiResponse:
     week_of = normalize_week_date(week_of)
     try:
         set_week_order(
             session,
-            church_id=user.church_id,
+            team_id=caller.team_id,
             week_of=week_of,
             items=[
                 ContiOrderItem(score_id=item.score_id, starts_new_page=item.starts_new_page)
@@ -124,4 +123,4 @@ def patch_week_conti_order(
     except ContiOrderMismatch:
         raise HTTPException(400, "그 주차의 곡 전체를 한 번씩 보내야 합니다.") from None
     session.commit()
-    return get_week_conti(request, week_of, session=session, user=user)
+    return get_week_conti(request, week_of, session=session, caller=caller)

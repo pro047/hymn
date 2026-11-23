@@ -127,7 +127,7 @@ def test_a_church_in_the_upload_body_should_be_ignored_rather_than_honoured(clie
     assert [song["title"] for song in client.get("/songs", headers=headers).json()] == [
         "Amazing Grace"
     ]
-    assert f"scores/{_church_id_of(client, headers)}/" in response.json()["s3_key"]
+    assert f"scores/{_team_id_of(client, headers)}/" in response.json()["s3_key"]
 
 
 def test_updating_a_score_of_another_church_should_return_404(client):
@@ -199,8 +199,8 @@ def test_reading_one_score_of_another_church_should_return_404(client):
     assert response.status_code == 404, response.text
 
 
-def _church_id_of(client, headers: dict) -> str:
-    return client.get("/auth/me", headers=headers).json()["user"]["church_id"]
+def _team_id_of(client, headers: dict) -> str:
+    return client.get("/auth/me", headers=headers).json()["user"]["team_id"]
 
 
 def test_repointing_an_own_score_at_a_foreign_key_should_return_400(client):
@@ -214,7 +214,7 @@ def test_repointing_an_own_score_at_a_foreign_key_should_return_400(client):
     """
     victim = _register(client, SIGNUP_PAYLOAD)
     attacker = _register(client, OTHER_CHURCH_PAYLOAD)
-    victim_key = f"scores/{_church_id_of(client, victim)}/secret.pdf"
+    victim_key = f"scores/{_team_id_of(client, victim)}/secret.pdf"
     score_id = _create_score(client, attacker)
     own_key = client.get(f"/scores/{score_id}", headers=attacker).json()["file_uri"]
 
@@ -240,7 +240,7 @@ def test_repointing_at_an_own_object_key_should_be_accepted(client):
     """The gate must not close the legitimate path with it."""
     headers = _register(client, SIGNUP_PAYLOAD)
     score_id = _create_score(client, headers)
-    own_key = f"scores/{_church_id_of(client, headers)}/mine.pdf"
+    own_key = f"scores/{_team_id_of(client, headers)}/mine.pdf"
 
     response = client.patch(f"/scores/{score_id}", json={"file_uri": own_key}, headers=headers)
 

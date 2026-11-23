@@ -58,12 +58,15 @@ def _payload(**overrides) -> SignupRequest:
 
 @pytest.fixture()
 def committed_church(engine):
-    """Removes whatever the test committed, including cascaded users/tokens."""
+    """Removes whatever the test committed: the church with its teams, and the
+    accounts with their memberships and tokens."""
     yield
     with Session(bind=engine) as cleanup:
-        # churches.id is an ON DELETE CASCADE parent of users, which is in turn
-        # one of refresh_tokens, so the one delete takes all three.
+        # Deleting a church takes its teams (and their memberships) but leaves
+        # the accounts, whose users.church_id is SET NULL — so the accounts are
+        # deleted by address too; refresh_tokens cascade from them.
         cleanup.query(Church).filter(Church.name == CHURCH_NAME).delete()
+        cleanup.query(User).filter(User.email.in_((EMAIL, SEED_EMAIL))).delete()
         cleanup.commit()
 
 
@@ -126,13 +129,8 @@ def test_inserting_a_user_whose_address_is_taken_should_raise_the_duplicate_erro
         register_user(setup, _payload())
 
     with Session(bind=engine) as session:
-        church_id = session.query(Church.id).filter(Church.name == CHURCH_NAME).scalar()
-
         with pytest.raises(EmailAlreadyRegisteredError):
-            insert_new_user(
-                session,
-                User(church_id=church_id, email=EMAIL, name="dup", password_hash="x", role="member"),
-            )
+            insert_new_user(session, User(email=EMAIL, name="dup", password_hash="x"))
 
 
 def test_inserting_a_user_that_breaks_another_constraint_should_not_claim_the_address(
@@ -148,15 +146,9 @@ def test_inserting_a_user_that_breaks_another_constraint_should_not_claim_the_ad
         session.add(Church(name=CHURCH_NAME, address="Seoul"))
         session.commit()
 
-        # A church id that does not exist, so the foreign key gives way rather
-        # than the unique index on the address.
-        orphan = User(
-            church_id="00000000-0000-0000-0000-000000000000",
-            email="fk@example.com",
-            name="fk",
-            password_hash="x",
-            role="member",
-        )
+        # A missing name, so the NOT NULL constraint gives way rather than the
+        # unique index on the address.
+        orphan = User(email="fk@example.com", name=None, password_hash="x")
 
         with pytest.raises(IntegrityError):
             insert_new_user(session, orphan)

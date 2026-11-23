@@ -3,15 +3,16 @@ import re
 import unicodedata
 
 from sqlalchemy import desc, func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import Score, SetItem, Song, Week
+from app.models import Conti, Score, Song
 from app.services.score_edit import clear_edit
 
 
 class SongTitleTaken(Exception):
     """Raised by rename_song when the target title already names another song
-    in the same church."""
+    in the same team."""
 
 
 def normalize_title(title: str) -> str:
@@ -29,10 +30,10 @@ def normalize_title(title: str) -> str:
     return collapsed.lower()
 
 
-def find_song(session: Session, *, church_id: str, title: str) -> Song | None:
+def find_song(session: Session, *, team_id: str, title: str) -> Song | None:
     return (
         session.query(Song)
-        .filter(Song.church_id == church_id, Song.title_key == normalize_title(title))
+        .filter(Song.team_id == team_id, Song.title_key == normalize_title(title))
         .first()
     )
 
@@ -40,7 +41,7 @@ def find_song(session: Session, *, church_id: str, title: str) -> Song | None:
 def get_or_reuse_song(
     session: Session,
     *,
-    church_id: str,
+    team_id: str,
     title: str,
     uploader_id: str | None,
     file_url: str,
@@ -52,12 +53,12 @@ def get_or_reuse_song(
     a church has been using for months takes a deliberate PATCH, not a
     same-titled upload.
     """
-    existing = find_song(session, church_id=church_id, title=title)
+    existing = find_song(session, team_id=team_id, title=title)
     if existing is not None:
         return existing, False
 
     song = Song(
-        church_id=church_id,
+        team_id=team_id,
         uploader_id=uploader_id,
         title=title.strip(),
         title_key=normalize_title(title),
@@ -72,22 +73,23 @@ def get_or_reuse_song(
 def library_rows(
     session: Session,
     *,
-    church_id: str,
+    team_id: str,
     song_id: str | None = None,
 ) -> list[tuple[Song, int, dt.date | None]]:
-    """(song, use_count, last_week_of) for the church's songs, newest first.
+    """(song, use_count, last_week_of) for the team's songs, newest first.
 
-    A usage counts only when it has a week: usages without one are legacy
-    library-upload drafts. Shared by the list and the edit answer so the two
+    A usage counts only when it is filed on a conti: usages without one are
+    legacy library-upload drafts. Shared by the list and the edit answer so the two
     cannot drift apart. song_id narrows to one song.
     """
     usage = (
         session.query(
             Score.song_id.label("song_id"),
             func.count(Score.id).label("use_count"),
-            func.max(Score.week_of).label("last_week_of"),
+            func.max(Conti.week_of).label("last_week_of"),
         )
-        .filter(Score.church_id == church_id, Score.week_of.is_not(None))
+        .join(Conti, Score.conti_id == Conti.id)
+        .filter(Score.team_id == team_id)
         .group_by(Score.song_id)
         .subquery()
     )
@@ -95,43 +97,43 @@ def library_rows(
     query = (
         session.query(Song, use_count, usage.c.last_week_of)
         .outerjoin(usage, usage.c.song_id == Song.id)
-        .filter(Song.church_id == church_id)
+        .filter(Song.team_id == team_id)
     )
     if song_id is not None:
         query = query.filter(Song.id == song_id)
     return [tuple(row) for row in query.order_by(desc(Song.created_at), Song.id).all()]
 
 
-def has_usage_in_week(session: Session, *, song_id: str, week_of: dt.date | None) -> bool:
-    return (
-        session.query(Score.id)
-        .filter(Score.song_id == song_id, Score.week_of == week_of)
-        .first()
-        is not None
-    )
+def has_usage_in_week(
+    session: Session, *, song_id: str, team_id: str, week_of: dt.date | None
+) -> bool:
+    query = session.query(Score.id).filter(Score.song_id == song_id, Score.team_id == team_id)
+    if week_of is None:
+        query = query.filter(Score.conti_id.is_(None))
+    else:
+        query = query.join(Conti, Score.conti_id == Conti.id).filter(Conti.week_of == week_of)
+    return query.first() is not None
 
 
 def add_usage(
     session: Session,
     song: Song,
     *,
-    church_id: str,
+    team_id: str,
     uploader_id: str,
     week_of: dt.date,
 ) -> Score:
-    """A new usage of `song` filed under `week_of`, set item included.
+    """A new usage of `song` filed under `week_of`, placed last on its conti.
 
     Title and file are the usage's snapshot of the song's own.
     """
     score = Score(
-        church_id=church_id,
+        team_id=team_id,
         uploader_id=uploader_id,
         song_id=song.id,
         title=song.title,
-        week_of=week_of,
         file_url=song.file_url,
         file_uri=song.file_uri,
-        status="draft",
     )
     session.add(score)
     session.flush()
@@ -184,7 +186,7 @@ def heal_song_file(session: Session, song: Song, *, file_url: str, file_uri: str
 
 def rename_song(session: Session, song: Song, new_title: str) -> None:
     """Renames a song for every week it was used. Raises SongTitleTaken if the
-    new title already names a different song in the same church — merging two
+    new title already names a different song in the same team — merging two
     songs is out of scope, and title/title_key are updated together so the
     display and the matching key never drift apart.
     """
@@ -192,7 +194,7 @@ def rename_song(session: Session, song: Song, new_title: str) -> None:
     if new_key != song.title_key:
         collision = (
             session.query(Song.id)
-            .filter(Song.church_id == song.church_id, Song.title_key == new_key, Song.id != song.id)
+            .filter(Song.team_id == song.team_id, Song.title_key == new_key, Song.id != song.id)
             .first()
         )
         if collision is not None:
@@ -215,63 +217,57 @@ def normalize_week_date(week_of: dt.date | None) -> dt.date | None:
     return week_of - dt.timedelta(days=(week_of.weekday() + 1) % 7)
 
 
-def ensure_week(session: Session, week_of: dt.date) -> Week:
-    week = session.query(Week).filter(Week.date == week_of).first()
-    if not week:
-        week = Week(date=week_of)
-        session.add(week)
-        session.flush()
-    return week
+def ensure_conti(session: Session, *, team_id: str, week_of: dt.date) -> Conti:
+    conti = (
+        session.query(Conti).filter(Conti.team_id == team_id, Conti.week_of == week_of).first()
+    )
+    if conti is not None:
+        return conti
+    try:
+        # A savepoint, so losing the uq_contis_team_week_of race costs the
+        # INSERT and not the caller's transaction.
+        with session.begin_nested():
+            conti = Conti(team_id=team_id, week_of=week_of)
+            session.add(conti)
+    except IntegrityError:
+        conti = (
+            session.query(Conti)
+            .filter(Conti.team_id == team_id, Conti.week_of == week_of)
+            .first()
+        )
+        if conti is None:
+            raise
+    return conti
 
 
 def attach_usage(session: Session, score: Score, week_of: dt.date) -> None:
-    """Files `score` under the given week: sets week_of, ensures the Week row,
-    and either inserts a new SetItem or moves the score's existing one(s) to
-    the end of the new week's order. Callers must already have normalized
-    week_of (see _normalize_week_date in the routers) — this only handles the
-    set-membership side, the same division of labor the routes used before.
+    """Files `score` on its team's conti for `week_of`, last in that conti.
+
+    Callers must already have normalized week_of (see normalize_week_date) —
+    this only handles the conti side.
     """
-    # Nor does the edited sheet, for the same reason as the page break below:
-    # it was drawn for the service this row used to be filed under, and the
-    # markings on it ("3부", a repeat someone agreed on that morning) describe
-    # that Sunday. Left in place it would show up on a week nobody drew it
-    # for, and nothing on screen would say why.
-    #
-    # Only when the week actually changes, and the check lives here rather
-    # than in the callers because they do not agree: update_score already
-    # guards this call, and the other callers file a row that has no week yet.
-    if score.week_of != week_of:
-        clear_edit(score)
-    score.week_of = week_of
-    week = ensure_week(session, week_of)
-    items = session.query(SetItem).filter(SetItem.score_id == score.id).all()
+    current = session.get(Conti, score.conti_id) if score.conti_id else None
+    if current is not None and current.week_of == week_of:
+        # Already filed there: keep the edited sheet and the arranged order.
+        return
+
+    # The edited sheet does not travel either: it was drawn for the service
+    # this row used to be filed under, and the markings on it ("3부", a repeat
+    # someone agreed on that morning) describe that Sunday. Left in place it
+    # would show up on a week nobody drew it for.
+    clear_edit(score)
+    conti = ensure_conti(session, team_id=score.team_id, week_of=week_of)
+    # Counted before the assignment below: with autoflush the row would
+    # otherwise see itself, hence the id filter as well.
     order_no = (
-        session.query(func.coalesce(func.max(SetItem.order_no), 0))
-        .filter(SetItem.week_id == week.id, SetItem.week_date == week.date)
+        session.query(func.coalesce(func.max(Score.order_no), 0))
+        .filter(Score.conti_id == conti.id, Score.id != score.id)
         .scalar()
         or 0
-    )
-    if items:
-        for item in items:
-            order_no += 1
-            item.week_id = week.id
-            item.week_date = week.date
-            item.order_no = order_no
-            # The break does not travel with the song. It describes where a
-            # page was cut in the week it was set in — the leader arranged
-            # *that* conti — and this row is being filed at the end of a
-            # different week, next to songs nobody rearranged. Carried over,
-            # it would cut a page in the new week's preview and PDF with
-            # nothing on screen explaining why, and set_week_order only clears
-            # a stale flag for position 1, so it would survive until someone
-            # reordered that week.
-            item.starts_new_page = False
-    else:
-        session.add(
-            SetItem(
-                week_id=week.id,
-                week_date=week.date,
-                order_no=order_no + 1,
-                score_id=score.id,
-            )
-        )
+    ) + 1
+    score.conti_id = conti.id
+    score.order_no = order_no
+    # The break does not travel with the song: it describes where a page was
+    # cut in the conti the leader arranged, not in the one this row lands in.
+    score.starts_new_page = False
+    session.expire(score, ["conti"])
