@@ -50,6 +50,10 @@ NON_DATA_ROUTES = {
     ("POST", "/auth/password-reset/request"),
     ("POST", "/auth/refresh"),
     ("POST", "/auth/signup"),
+    # AC-16: about the caller, not a team's data — the caller's own memberships,
+    # and joining by a code that is itself the credential.
+    ("GET", "/teams"),
+    ("POST", "/teams/join"),
 }
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 
@@ -96,6 +100,7 @@ class World:
         self.client = client
         self.owner = self._headers(owner)
         self.owner_church_id = owner["user"]["church_id"]
+        self.owner_team_id = owner["user"]["team_id"]
         if stranger == OTHER_CHURCH:
             outsider = self._signup(client, OUTSIDER_PAYLOAD)
             self.outsider_team_id = outsider["user"]["team_id"]
@@ -303,6 +308,90 @@ CASES = {
     ("GET", "/weeks/{week_of}/conti"): _week_conti,
     ("PATCH", "/weeks/{week_of}/conti/order"): _reorder_week,
 }
+
+TEAM_NOT_FOUND = {"detail": "팀을 찾을 수 없습니다."}
+TEAM_PREFIX = "/teams/{team_id}"
+
+# AC-16: the team routes, each as one request the owner's leader could make —
+# the stranger sends it with the owner's team id in the path. The suffix is
+# what follows /teams/{team_id}.
+TEAM_ROUTE_REQUESTS = {
+    ("GET", "/scores"): lambda w: ("/scores", {}),
+    ("GET", "/scores/{score_id}"): lambda w: (f"/scores/{w.score_id}", {}),
+    ("POST", "/scores/{score_id}/file"): lambda w: (
+        f"/scores/{w.score_id}/file",
+        {"json": {"filename": "x.png", "content_type": "image/png"}},
+    ),
+    ("GET", "/scores/{score_id}/edit"): lambda w: (f"/scores/{w.score_id}/edit", {}),
+    ("POST", "/scores/{score_id}/edited-file"): lambda w: (f"/scores/{w.score_id}/edited-file", {}),
+    ("PUT", "/scores/{score_id}/edit"): lambda w: (
+        f"/scores/{w.score_id}/edit",
+        {"json": {"edited_file_uri": f"scores/{w.owner_team_id}/x.png", "edit_doc": {}}},
+    ),
+    ("DELETE", "/scores/{score_id}/edit"): lambda w: (f"/scores/{w.score_id}/edit", {}),
+    ("PATCH", "/scores/{score_id}"): lambda w: (f"/scores/{w.score_id}", {"json": {"title": "hijacked"}}),
+    ("DELETE", "/scores/{score_id}"): lambda w: (f"/scores/{w.score_id}", {}),
+    ("GET", "/songs"): lambda w: ("/songs", {}),
+    ("POST", "/songs"): lambda w: (
+        "/songs",
+        {"json": {"title": "hijacked", "filename": "score.png", "content_type": "image/png"}},
+    ),
+    ("POST", "/songs/{song_id}/usages"): lambda w: (f"/songs/{w.song_id}/usages", {"json": {"week_of": WEEK}}),
+    ("PATCH", "/songs/{song_id}"): lambda w: (f"/songs/{w.song_id}", {"json": {"title": "hijacked"}}),
+    ("POST", "/songs/{song_id}/file"): lambda w: (
+        f"/songs/{w.song_id}/file",
+        {"json": {"filename": "x.png", "content_type": "image/png"}},
+    ),
+    ("DELETE", "/songs/{song_id}"): lambda w: (f"/songs/{w.song_id}", {}),
+    ("GET", "/weeks/{week_of}/pdf"): lambda w: (f"/weeks/{WEEK}/pdf", {}),
+    ("GET", "/weeks/{week_of}/conti"): lambda w: (f"/weeks/{WEEK}/conti", {}),
+    ("PATCH", "/weeks/{week_of}/conti/order"): lambda w: (
+        f"/weeks/{WEEK}/conti/order",
+        {"json": {"items": [{"score_id": w.score_id}]}},
+    ),
+    ("GET", "/join-code"): lambda w: ("/join-code", {}),
+    ("POST", "/join-code"): lambda w: ("/join-code", {}),
+}
+
+
+def _owner_join_code(world: World) -> str | None:
+    return world.client.get("/auth/me", headers=world.owner).json()["church"]["code"]
+
+
+def _on_the_owners_team(method: str, build):
+    """The stranger names the owner's team in the path: 404, word for word what a team id naming nothing gets."""
+
+    def case(world: World):
+        suffix, kwargs = build(world)
+        code_before = _owner_join_code(world)
+
+        real = world.as_outsider(method, f"/teams/{world.owner_team_id}{suffix}", **kwargs)
+        missing = world.as_outsider(method, f"/teams/{uuid4()}{suffix}", **kwargs)
+
+        assert (real.status_code, real.json()) == (404, TEAM_NOT_FOUND), real.text
+        assert (missing.status_code, missing.json()) == (real.status_code, real.json())
+        assert _owner_join_code(world) == code_before
+
+    return case
+
+
+# AC-16: 18 data routes + 2 invite-code routes = 20 team routes.
+TEAM_CASES = {
+    (method, TEAM_PREFIX + suffix): _on_the_owners_team(method, build)
+    for (method, suffix), build in TEAM_ROUTE_REQUESTS.items()
+}
+CASES.update(TEAM_CASES)
+
+
+# AC-16
+def test_the_team_routes_should_be_twenty_and_mirror_every_old_data_route_AC_16():
+    # Assert
+    old_data_routes = {route for route in CASES if not route[1].startswith("/teams/")}
+    assert len(TEAM_CASES) == 20
+    assert {(method, path.removeprefix(TEAM_PREFIX)) for method, path in TEAM_CASES} == old_data_routes | {
+        ("GET", "/join-code"),
+        ("POST", "/join-code"),
+    }
 
 
 def _served_routes() -> set[tuple[str, str]]:

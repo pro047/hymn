@@ -6,7 +6,7 @@ from jose import JWTError
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.deps import Caller, get_current_caller, get_current_user
+from app.deps import Caller, get_current_caller, get_signed_in_user
 from app.login_guard import ACCOUNT_LOCKED_MESSAGE
 from app.models import Church, User
 from app.rate_limit import (
@@ -50,7 +50,6 @@ from app.services.auth import (
     ChurchMissingError,
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
-    InvalidJoinCodeError,
     InvalidPasswordResetTokenError,
     InvalidRefreshTokenError,
     NotChurchLeaderError,
@@ -65,6 +64,12 @@ from app.services.auth import (
     rotate_join_code,
     rotate_refresh_token,
     visible_join_code,
+)
+from app.services.team import (
+    TEAM_CHOICE_REQUIRED_MESSAGE,
+    InvalidJoinCodeError,
+    TeamChoiceRequiredError,
+    sole_membership,
 )
 from app.utils.email import EmailSender, deliver_password_reset, get_email_sender
 
@@ -225,10 +230,13 @@ def rotate_church_join_code(
 def change_own_password(
     request: Request,
     payload: PasswordChangeRequest,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_signed_in_user),
     session: Session = Depends(get_session),
 ):
     """Changes the caller's password. Every session ends, this one included.
+
+    Signed-in user, not caller: a password belongs to the person, so an account
+    in several teams must not be answered with "pick a team".
 
     204 with no body: the caller's own tokens were revoked on the way through
     and the client sends them to /login, so there is nothing left to say. An
@@ -361,7 +369,12 @@ def me(
     # The membership row's team and church, not the token's: every other route
     # scopes by the row, and answering with the claim here would name one team
     # while the data routes serve another.
-    membership = user.membership
+    try:
+        membership = sole_membership(user)
+    except TeamChoiceRequiredError:
+        # Which team's role and code to report is the caller's to say, and this
+        # route has no way to be told yet.
+        raise HTTPException(status_code=409, detail=TEAM_CHOICE_REQUIRED_MESSAGE) from None
     church = session.get(Church, membership.team.church_id) if membership is not None else None
     if membership is None or church is None:
         raise HTTPException(status_code=404, detail=CHURCH_MISSING_MESSAGE)
@@ -375,6 +388,10 @@ def me(
             name=user.name,
             role=membership.role,
         ),
-        church=AuthChurch(id=church.id, name=church.name, code=visible_join_code(membership.role, church)),
+        church=AuthChurch(
+            id=church.id,
+            name=church.name,
+            code=visible_join_code(membership.role, membership.team),
+        ),
         issued_at=datetime.fromtimestamp(int(claims.get("iat", 0)), tz=UTC),
     )
