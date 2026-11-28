@@ -12,7 +12,3 @@
 - `.tsx` 에서 `.jsx` 를 import 하면 구조분해 props 가 필수 속성으로 추론돼 **TS2741 로
   컴파일이 깨진다.** 그 상황이 오면 대상 파일을 `.tsx` 로 함께 전환해야 하는데,
   **ALLOWED_FILES 에 없으면 `STATUS: BLOCKED`** — 몰래 늘리지 않는다.
-
-## 파일 쓰기 도구
-- 소스·테스트 파일을 만들거나 고칠 때는 처음부터 Write·Edit 도구를 쓴다. Bash 의 heredoc(`cat >> … <<EOF`)·`python` 치환·`sed -i` 로 파일을 쓰지 않는다.
-- 이유: 전역 민감 경로 hook 은 Bash 명령 본문의 단어(`session.query` 등)를 경로로 읽어 승인 범위 밖이라며 거부한다. Write·Edit 는 대상 경로만 보고 승인 범위(PIPELINE_APPROVED_SCOPE)를 적용한다(2026-11-28 실측).
