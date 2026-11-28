@@ -82,6 +82,7 @@ F-1(`7e5cf92`)로 사람(`users`)과 팀(`teams`)이 나뉘었지만, 한 계정
 - 스키마 변경이다 — `memberships.user_id` UNIQUE 해제, 초대 코드의 주인 이동. 운영 마이그레이션은 SSM 리허설을 거친다(메모리 `prod-migration-rehearsal`)
 - 토큰은 지금 `team_id`가 없으면 거부된다(`deps.py:74`). 팀이 웹 주소와 API 경로로 옮겨 가면 이 검사와 클레임을 어떻게 할지는 설계 단계가 정한다. 배포 순간 살아 있는 토큰이 끊기는지 여부를 설계에 적는다
 - 8-9 함정 1: 한 곳이라도 팀 확인이 빠지면 다른 팀 데이터가 에러 없이 보인다 — FR-3이 막는다
+- 기존 테스트 `backend/tests/test_auth_secret.py:18` 은 `issue_token_bundle(…, team_id=…)` 를 부른다. 토큰 발급 함수의 인자가 바뀌면 이 테스트의 **호출 모양만** 새 인자에 맞게 고친다 — 기대(AUTH_SECRET 이 없으면 RuntimeError)는 그대로 두고, 별도 커밋으로 둔다. 테스트 때문에 옛 `team_id` 인자를 호환용으로 남기지 않는다(진성 2026-11-28)
 - 웹의 `.tsx`가 `.jsx`를 import하면 TS2741로 깨진다(핸드오프 1-A 타입 지뢰)
 
 ## 8. 성공 지표
