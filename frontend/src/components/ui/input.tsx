@@ -7,7 +7,7 @@ const Input = ({ className, type, ...props }: ComponentProps<"input">) => {
     <input
       type={type}
       className={cn(
-        "flex h-10 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm ring-offset-white file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-stone-400 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+        "flex h-8 w-full rounded-md border border-line-2 bg-panel px-2.5 text-body text-ink file:border-0 file:bg-transparent file:text-body file:font-medium placeholder:text-faint focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20 disabled:cursor-not-allowed disabled:opacity-50",
         className
       )}
       {...props}
