@@ -1,27 +1,35 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL;
 
+// Every data route lives under a team. The team id is a path segment, so it is
+// encoded like weekOf: an id with `/` or `?` must not reshape the URL.
+const teamBase = (teamId: string) => `${API_BASE}/teams/${encodeURIComponent(teamId)}`;
+
 export const API_PATHS = {
-  scores: `${API_BASE}/scores`,
-  score: (scoreId: string) => `${API_BASE}/scores/${scoreId}`,
+  // The account's own teams and joining one: about the person, not one team.
+  teams: `${API_BASE}/teams`,
+  teamsJoin: `${API_BASE}/teams/join`,
+  teamScores: (teamId: string) => `${teamBase(teamId)}/scores`,
+  teamScore: (teamId: string, scoreId: string) => `${teamBase(teamId)}/scores/${scoreId}`,
   // Signs a PUT for a replacement file. Writes nothing — the score moves onto
   // the new key only when the PATCH above follows a successful upload.
-  scoreFile: (scoreId: string) => `${API_BASE}/scores/${scoreId}/file`,
+  teamScoreFile: (teamId: string, scoreId: string) => `${teamBase(teamId)}/scores/${scoreId}/file`,
   // Reads what the editor opens with, writes a finished edit, and deletes one.
   // The GET hands back the *song's* image to draw on, not the edited sheet:
   // the edited one already has these markings painted in, so reopening it
   // would show every one of them twice.
-  scoreEdit: (scoreId: string) => `${API_BASE}/scores/${scoreId}/edit`,
-  // Signs a PUT for the flattened canvas. Like scoreFile, it writes nothing —
+  teamScoreEdit: (teamId: string, scoreId: string) => `${teamBase(teamId)}/scores/${scoreId}/edit`,
+  // Signs a PUT for the flattened canvas. Like teamScoreFile, it writes nothing —
   // the week moves onto the new sheet only when the PUT above follows.
-  scoreEditedFile: (scoreId: string) => `${API_BASE}/scores/${scoreId}/edited-file`,
-  // The library: every song of the caller's church. POST files a song with no
-  // Sunday; a Sunday gets one only through songUsages.
-  songs: `${API_BASE}/songs`,
+  teamScoreEditedFile: (teamId: string, scoreId: string) =>
+    `${teamBase(teamId)}/scores/${scoreId}/edited-file`,
+  // The library: every song of the team. POST files a song with no Sunday; a
+  // Sunday gets one only through teamSongUsages.
+  teamSongs: (teamId: string) => `${teamBase(teamId)}/songs`,
   // PATCH target for a library song: renames it and/or moves it onto a new file.
-  song: (songId: string) => `${API_BASE}/songs/${songId}`,
-  // Signs a PUT for a song's replacement file. Writes nothing, like scoreFile.
-  songFile: (songId: string) => `${API_BASE}/songs/${songId}/file`,
-  songUsages: (songId: string) => `${API_BASE}/songs/${songId}/usages`,
+  teamSong: (teamId: string, songId: string) => `${teamBase(teamId)}/songs/${songId}`,
+  // Signs a PUT for a song's replacement file. Writes nothing, like teamScoreFile.
+  teamSongFile: (teamId: string, songId: string) => `${teamBase(teamId)}/songs/${songId}/file`,
+  teamSongUsages: (teamId: string, songId: string) => `${teamBase(teamId)}/songs/${songId}/usages`,
   // The address goes in the query string, so it must be escaped: `+` and `&` are
   // legal in a local part and would otherwise be read as syntax.
   authCheckEmail: (email: string) =>
@@ -31,9 +39,10 @@ export const API_PATHS = {
   // query string.
   authCheckChurch: (name: string) =>
     `${API_BASE}/auth/check-church?name=${encodeURIComponent(name)}`,
-  authChurchJoinCode: `${API_BASE}/auth/church/join-code`,
   authLogin: `${API_BASE}/auth/login`,
   authSignup: `${API_BASE}/auth/signup`,
+  // Kept for the key set, unused by the web: it answers 409 for an account on
+  // more than one team, so the roles come from GET /teams instead.
   authMe: `${API_BASE}/auth/me`,
   authPassword: `${API_BASE}/auth/password`,
   // Both live behind PASSWORD_RESET_ENABLED on the server, so a deployment
@@ -45,7 +54,12 @@ export const API_PATHS = {
   // week_of is a path segment. The server normalizes it to the Sunday of that
   // week (routes/conti.py:43,78,110), so it is not normalized here too —
   // only encoded, leaving format validation to the server.
-  weekConti: (weekOf: string) => `${API_BASE}/weeks/${encodeURIComponent(weekOf)}/conti`,
-  weekContiOrder: (weekOf: string) => `${API_BASE}/weeks/${encodeURIComponent(weekOf)}/conti/order`,
-  weekPdf: (weekOf: string) => `${API_BASE}/weeks/${encodeURIComponent(weekOf)}/pdf`,
+  teamWeekConti: (teamId: string, weekOf: string) =>
+    `${teamBase(teamId)}/weeks/${encodeURIComponent(weekOf)}/conti`,
+  teamWeekContiOrder: (teamId: string, weekOf: string) =>
+    `${teamBase(teamId)}/weeks/${encodeURIComponent(weekOf)}/conti/order`,
+  teamWeekPdf: (teamId: string, weekOf: string) =>
+    `${teamBase(teamId)}/weeks/${encodeURIComponent(weekOf)}/pdf`,
+  teamJoinCode: (teamId: string) => `${teamBase(teamId)}/join-code`,
+  teamMembers: (teamId: string) => `${teamBase(teamId)}/members`,
 };

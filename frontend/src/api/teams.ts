@@ -1,0 +1,163 @@
+import { readApiError, toFormError, type ApiError } from "../lib/api-error";
+import { apiFetch } from "./client";
+import { API_PATHS } from "./paths";
+
+const NETWORK_MESSAGE = "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
+
+export type Team = {
+  id: string;
+  name: string;
+  churchId: string;
+  churchName: string;
+  role: string;
+};
+
+export type TeamMember = {
+  userId: string;
+  name: string;
+  role: string;
+  joinedAt: string;
+};
+
+type ServerTeam = {
+  id: string;
+  name: string;
+  church_id: string;
+  church_name: string;
+  role: string;
+};
+
+type ServerMember = {
+  user_id: string;
+  name: string;
+  role: string;
+  joined_at: string;
+};
+
+function toTeam(team: ServerTeam): Team {
+  return {
+    id: team.id,
+    name: team.name,
+    churchId: team.church_id,
+    churchName: team.church_name,
+    role: team.role,
+  };
+}
+
+// A thrown fetch is the only failure that never reaches the server; everything
+// else is read from the response by the caller.
+async function send(
+  url: string,
+  init?: Parameters<typeof apiFetch>[1]
+): Promise<Response | ApiError> {
+  try {
+    return await apiFetch(url, init);
+  } catch {
+    return toFormError(NETWORK_MESSAGE);
+  }
+}
+
+function isApiError(value: Response | ApiError): value is ApiError {
+  return !("ok" in value);
+}
+
+export type TeamsOutcome = { ok: true; teams: Team[] } | { ok: false; error: ApiError };
+
+export async function fetchMyTeams(): Promise<TeamsOutcome> {
+  const response = await send(API_PATHS.teams);
+  if (isApiError(response)) return { ok: false, error: response };
+  if (!response.ok) {
+    return { ok: false, error: await readApiError(response, "팀 목록을 불러오지 못했습니다.", []) };
+  }
+  const payload = (await response.json().catch(() => null)) as ServerTeam[] | null;
+  if (!Array.isArray(payload)) {
+    return { ok: false, error: toFormError("팀 목록을 불러오지 못했습니다.") };
+  }
+  return { ok: true, teams: payload.map(toTeam) };
+}
+
+export type JoinOutcome = { ok: true; team: Team } | { ok: false; error: ApiError };
+
+export async function joinTeam(joinCode: string): Promise<JoinOutcome> {
+  const response = await send(API_PATHS.teamsJoin, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ join_code: joinCode }),
+  });
+  if (isApiError(response)) return { ok: false, error: response };
+  // 201 only: a 200 here would be some other route's answer, not a new membership.
+  if (response.status !== 201) {
+    return { ok: false, error: await readApiError(response, "팀에 합류하지 못했습니다.", []) };
+  }
+  const payload = (await response.json().catch(() => null)) as ServerTeam | null;
+  if (!payload) {
+    return { ok: false, error: toFormError("팀에 합류하지 못했습니다.") };
+  }
+  return { ok: true, team: toTeam(payload) };
+}
+
+export type CodeOutcome = { ok: true; code: string } | { ok: false; error: ApiError };
+
+export async function fetchTeamJoinCode(teamId: string): Promise<CodeOutcome> {
+  const response = await send(API_PATHS.teamJoinCode(teamId));
+  if (isApiError(response)) return { ok: false, error: response };
+  if (!response.ok) {
+    return {
+      ok: false,
+      error: await readApiError(response, "초대 코드를 불러오지 못했습니다.", []),
+    };
+  }
+  const payload = (await response.json().catch(() => null)) as { code?: unknown } | null;
+  if (typeof payload?.code !== "string") {
+    return { ok: false, error: toFormError("초대 코드를 불러오지 못했습니다.") };
+  }
+  return { ok: true, code: payload.code };
+}
+
+/**
+ * Issues a new invite code, retiring the current one. Leader only — the server
+ * answers 403 to anyone else, and its wording is what gets shown.
+ */
+export async function rotateTeamJoinCode(teamId: string): Promise<CodeOutcome> {
+  const response = await send(API_PATHS.teamJoinCode(teamId), { method: "POST" });
+  if (isApiError(response)) return { ok: false, error: response };
+  if (!response.ok) {
+    return {
+      ok: false,
+      error: await readApiError(response, "초대 코드를 재발급하지 못했습니다.", []),
+    };
+  }
+  const payload = (await response.json().catch(() => null)) as { code?: unknown } | null;
+  if (typeof payload?.code !== "string") {
+    // The old code has already stopped working at this point, so this must not
+    // read as "nothing happened" — reloading is how the caller recovers.
+    return {
+      ok: false,
+      error: toFormError("코드는 재발급됐지만 화면에 표시하지 못했습니다. 새로고침해 주세요."),
+    };
+  }
+  return { ok: true, code: payload.code };
+}
+
+export type MembersOutcome = { ok: true; members: TeamMember[] } | { ok: false; error: ApiError };
+
+export async function fetchTeamMembers(teamId: string): Promise<MembersOutcome> {
+  const response = await send(API_PATHS.teamMembers(teamId));
+  if (isApiError(response)) return { ok: false, error: response };
+  if (!response.ok) {
+    return { ok: false, error: await readApiError(response, "팀원을 불러오지 못했습니다.", []) };
+  }
+  const payload = (await response.json().catch(() => null)) as ServerMember[] | null;
+  if (!Array.isArray(payload)) {
+    return { ok: false, error: toFormError("팀원을 불러오지 못했습니다.") };
+  }
+  return {
+    ok: true,
+    members: payload.map((member) => ({
+      userId: member.user_id,
+      name: member.name,
+      role: member.role,
+      joinedAt: member.joined_at,
+    })),
+  };
+}

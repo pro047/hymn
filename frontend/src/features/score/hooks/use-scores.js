@@ -7,8 +7,8 @@ import { isAuthenticated } from "../../../lib/auth-storage";
 import { toStageOrderPayload } from "../../../lib/stage-order";
 
 // canManage defaults to true: the hook does what it is asked, and it is the
-// page that knows who is looking (home-page.jsx passes false for a member).
-export function useScores({ canManage = true } = {}) {
+// page that knows who is looking (library-page.jsx passes nothing: members never reach it).
+export function useScores({ teamId, canManage = true }) {
   const [scores, setScores] = useState([]);
   const [librarySongs, setLibrarySongs] = useState([]);
   const [error, setError] = useState("");
@@ -29,7 +29,7 @@ export function useScores({ canManage = true } = {}) {
       // apiFetch, not fetch: the list is scoped to the caller's church only
       // when the request carries the token, and anonymous it is the tablets'
       // church whoever is asking.
-      const response = await apiFetch(API_PATHS.scores);
+      const response = await apiFetch(API_PATHS.teamScores(teamId));
       if (!response.ok) {
         throw new Error("악보 목록을 불러오지 못했습니다.");
       }
@@ -41,7 +41,7 @@ export function useScores({ canManage = true } = {}) {
       setError(err.message);
       return false;
     }
-  }, []);
+  }, [teamId]);
 
   const fetchLibrary = useCallback(async () => {
     // The library is the leader's: the server answers 403 to a member, and
@@ -51,7 +51,7 @@ export function useScores({ canManage = true } = {}) {
       return;
     }
     try {
-      const response = await apiFetch(API_PATHS.songs);
+      const response = await apiFetch(API_PATHS.teamSongs(teamId));
       if (!response.ok) {
         throw new Error("보관함 목록을 불러오지 못했습니다.");
       }
@@ -61,7 +61,7 @@ export function useScores({ canManage = true } = {}) {
     } catch (err) {
       setError(err.message);
     }
-  }, [canManage]);
+  }, [teamId, canManage]);
 
   // Two effects, not one: fetchLibrary changes identity when canManage settles,
   // and sharing an effect would send the score list a second time with it.
@@ -83,7 +83,7 @@ export function useScores({ canManage = true } = {}) {
 
     setIsUploading(true);
     try {
-      const response = await apiFetch(API_PATHS.songs, {
+      const response = await apiFetch(API_PATHS.teamSongs(teamId), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -166,8 +166,10 @@ export function useScores({ canManage = true } = {}) {
       // Upload first, PATCH second. Reversed, a failed PUT would leave the row
       // pointing at an object that was never written — a broken image on the
       // page. This way the score keeps the file it already had.
-      const fileUri = file ? await uploadReplacementFile(API_PATHS.scoreFile(scoreId), file) : null;
-      const response = await apiFetch(API_PATHS.score(scoreId), {
+      const fileUri = file
+        ? await uploadReplacementFile(API_PATHS.teamScoreFile(teamId, scoreId), file)
+        : null;
+      const response = await apiFetch(API_PATHS.teamScore(teamId, scoreId), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(fileUri ? { title, file_uri: fileUri } : { title }),
@@ -214,7 +216,9 @@ export function useScores({ canManage = true } = {}) {
     try {
       // Upload first so a failed PUT never leaves the song pointing at a
       // missing object.
-      const fileUri = file ? await uploadReplacementFile(API_PATHS.songFile(songId), file) : null;
+      const fileUri = file
+        ? await uploadReplacementFile(API_PATHS.teamSongFile(teamId, songId), file)
+        : null;
       const body = {
         ...(titleChanged ? { title } : {}),
         ...(fileUri ? { file_uri: fileUri } : {}),
@@ -222,7 +226,7 @@ export function useScores({ canManage = true } = {}) {
       if (Object.keys(body).length === 0) {
         return { ok: true };
       }
-      const response = await apiFetch(API_PATHS.song(songId), {
+      const response = await apiFetch(API_PATHS.teamSong(teamId, songId), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -253,7 +257,7 @@ export function useScores({ canManage = true } = {}) {
     );
     if (!confirmed) return { ok: false, cancelled: true };
     try {
-      const response = await apiFetch(API_PATHS.song(songId), { method: "DELETE" });
+      const response = await apiFetch(API_PATHS.teamSong(teamId, songId), { method: "DELETE" });
       if (!response.ok) {
         const apiError = await readApiError(response, "곡 삭제에 실패했습니다.", []);
         throw new Error(alertMessageOf(apiError));
@@ -270,7 +274,7 @@ export function useScores({ canManage = true } = {}) {
     const confirmed = window.confirm("정말 삭제할까요?");
     if (!confirmed) return;
     try {
-      const response = await apiFetch(API_PATHS.score(scoreId), {
+      const response = await apiFetch(API_PATHS.teamScore(teamId, scoreId), {
         method: "DELETE",
       });
       if (!response.ok) {
@@ -289,7 +293,7 @@ export function useScores({ canManage = true } = {}) {
     }
     setIsPlacingSong(true);
     try {
-      const response = await apiFetch(API_PATHS.songUsages(songId), {
+      const response = await apiFetch(API_PATHS.teamSongUsages(teamId, songId), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -329,7 +333,7 @@ export function useScores({ canManage = true } = {}) {
     try {
       let message;
       try {
-        const response = await apiFetch(API_PATHS.weekContiOrder(weekOf), {
+        const response = await apiFetch(API_PATHS.teamWeekContiOrder(teamId, weekOf), {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ items: toStageOrderPayload(scoreIds) }),

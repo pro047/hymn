@@ -7,13 +7,14 @@ from app.models import Team, User
 from app.rate_limit import JOIN_TEAM_LIMIT, ROTATE_JOIN_CODE_LIMIT, limiter
 from app.routes.auth import INVALID_JOIN_CODE_MESSAGE
 from app.schemas.auth import JoinCodeResponse
-from app.schemas.team import JoinTeamRequest, TeamSummary
+from app.schemas.team import JoinTeamRequest, TeamMember, TeamSummary
 from app.services.team import (
     AlreadyMemberError,
     InvalidJoinCodeError,
     join_team_by_code,
     my_teams,
     rotate_team_join_code,
+    team_members,
 )
 
 # Rendered straight to the user, like the other routers' messages.
@@ -82,6 +83,22 @@ def read_team_join_code(
     if team is None:
         raise HTTPException(status_code=404, detail=TEAM_MISSING_MESSAGE)
     return JoinCodeResponse(code=team.join_code)
+
+
+@team_router.get("/members", response_model=list[TeamMember])
+def list_team_members(
+    caller: Caller = Depends(require_leader),
+    session: Session = Depends(get_session),
+):
+    return [
+        TeamMember(
+            user_id=user.id,
+            name=user.name,
+            role=membership.role,
+            joined_at=membership.created_at,
+        )
+        for membership, user in team_members(session, team_id=caller.team_id)
+    ]
 
 
 @team_router.post("/join-code", response_model=JoinCodeResponse)

@@ -1,0 +1,264 @@
+/**
+ * @vitest-environment jsdom
+ *
+ * The three screens inside a team, as their routes draw them: who is turned
+ * away before a single request for the team's data, and what an account with
+ * two teams sees in each of them.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+
+import App from "../App";
+import { upcomingSundayOf } from "../lib/dates";
+import { TeamContiRoute, TeamLibraryRoute, TeamManageRoute } from "./team-routes";
+
+const W = upcomingSundayOf();
+const OTHER_WEEK = "2020-01-05";
+
+const team = (id, role, name = `${id} 찬양팀`) => ({
+  id,
+  name,
+  church_id: "c1",
+  church_name: "작은샘골사랑의교회",
+  role,
+});
+
+const LIBRARY_SONG = {
+  song_id: "lib-1",
+  title: "보관함곡",
+  file_url: "https://files.example.com/lib.png",
+  download_url: "https://s3.example.com/lib.png?sig=1",
+  created_at: "2026-10-01T00:00:00Z",
+  use_count: 3,
+};
+
+const scoreOf = (id, title, weekOf) => ({
+  id,
+  song_id: `song-${id}`,
+  church_id: "c1",
+  title,
+  week_of: weekOf,
+  file_uri: `scores/${id}.png`,
+  file_url: `https://files.example.com/${id}.png`,
+  download_url: `https://s3.example.com/${id}.png?sig=1`,
+  created_at: "2026-10-01T00:00:00Z",
+});
+
+const reply = (status, body) =>
+  Promise.resolve({ ok: status >= 200 && status < 300, status, json: async () => body });
+
+/**
+ * A server that knows the given teams: anything under another team id answers
+ * the 404 the backend gives a team the caller does not belong to.
+ */
+function fakeServer({ teams, scores = {} }) {
+  const known = new Map(teams.map((t) => [t.id, t]));
+  const fetchMock = vi.fn((input) => {
+    const path = new URL(String(input), "http://test").pathname;
+    if (/\/teams$/.test(path)) return reply(200, teams);
+    const scoped = path.match(/\/teams\/([^/]+)(\/.*)$/);
+    if (!scoped) return reply(404, { detail: "Not Found" });
+    const [, teamId, rest] = scoped;
+    if (!known.has(decodeURIComponent(teamId))) {
+      return reply(404, { detail: "팀을 찾을 수 없습니다." });
+    }
+    if (rest === "/scores") return reply(200, scores[teamId] ?? []);
+    if (rest === "/songs") return reply(200, [LIBRARY_SONG]);
+    if (rest === "/join-code") return reply(200, { code: "abcd2345" });
+    if (rest === "/members") return reply(200, []);
+    const conti = rest.match(/^\/weeks\/([^/]+)\/conti$/);
+    if (conti) {
+      const pages = (scores[teamId] ?? [])
+        .filter((s) => s.week_of === decodeURIComponent(conti[1]))
+        .map((s) => [
+          { score_id: s.id, title: s.title, starts_new_page: false, image_url: s.download_url },
+        ]);
+      return reply(200, { week_of: decodeURIComponent(conti[1]), slot_ratio: 0.75, pages });
+    }
+    return reply(404, { detail: "Not Found" });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const calledUrls = (fetchMock) => fetchMock.mock.calls.map(([url]) => String(url));
+
+const renderRoutes = (path) =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/teams/:teamId/conti/:week" element={<TeamContiRoute />} />
+        <Route path="/teams/:teamId/library" element={<TeamLibraryRoute />} />
+        <Route path="/teams/:teamId/manage" element={<TeamManageRoute />} />
+        <Route path="*" element={<p>다른 화면</p>} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+const renderApp = (path) =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>
+  );
+
+// Lets the effects that would fire a request for the team run, so "0 requests"
+// is not read before they had the chance to.
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+
+beforeEach(() => {
+  localStorage.setItem("hymn_access_token", "token");
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe("속하지 않은 팀", () => {
+  // AC-415
+  it.each([
+    ["콘티", `/teams/zzz/conti/${W}`],
+    ["보관함", "/teams/zzz/library"],
+    ["팀 관리", "/teams/zzz/manage"],
+  ])(
+    "목록에 없는 팀의 %s 주소를 열면 거부 안내만 보이고 그 팀 요청은 0건이어야 한다 (AC-415)",
+    async (_screen, path) => {
+      const fetchMock = fakeServer({ teams: [team("t1", "leader")] });
+
+      renderRoutes(path);
+
+      expect(await screen.findByText(/이 팀의 화면을 볼 수 없습니다/)).toBeTruthy();
+      expect(screen.getByRole("link", { name: "메인으로" }).getAttribute("href")).toBe("/");
+      await settle();
+      expect(calledUrls(fetchMock).filter((url) => url.includes("/teams/zzz"))).toEqual([]);
+      expect(screen.queryByText("다른 화면")).toBeNull();
+    }
+  );
+});
+
+describe("팀원의 인도자 화면", () => {
+  // AC-417 — carries home-page.test.jsx AC-313 and the member half of AC-21.
+  it("팀원이 보관함 주소를 열면 인도자만 볼 수 있다고 안내하고 보관함을 요청하지 않아야 한다 (AC-417)", async () => {
+    const fetchMock = fakeServer({
+      teams: [team("t1", "member")],
+      scores: { t1: [scoreOf("s1", "은혜", W)] },
+    });
+
+    renderRoutes("/teams/t1/library");
+
+    expect(await screen.findByText("보관함은 인도자만 볼 수 있습니다.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "이 팀 콘티로" }).getAttribute("href")).toBe(
+      `/teams/t1/conti/${W}`
+    );
+    await settle();
+    expect(calledUrls(fetchMock).filter((url) => /\/songs|\/scores/.test(url))).toEqual([]);
+    expect(screen.queryByRole("button", { name: `${LIBRARY_SONG.title} 메뉴` })).toBeNull();
+    expect(screen.queryByRole("button", { name: `${LIBRARY_SONG.title} 수정` })).toBeNull();
+    expect(screen.queryByRole("button", { name: `${LIBRARY_SONG.title} 삭제` })).toBeNull();
+    expect(screen.queryByText("악보 보관함")).toBeNull();
+    expect(screen.queryByRole("button", { name: "콘티에 곡 추가" })).toBeNull();
+  });
+
+  // AC-421 — carries church-page.test.tsx's member case.
+  it("팀원이 팀 관리 주소를 열면 인도자만 할 수 있다고 안내하고 코드·팀원 목록을 요청하지 않아야 한다 (AC-421)", async () => {
+    const fetchMock = fakeServer({ teams: [team("t1", "member")] });
+
+    renderRoutes("/teams/t1/manage");
+
+    expect(await screen.findByText("팀 관리는 인도자만 할 수 있습니다.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "이 팀 콘티로" }).getAttribute("href")).toBe(
+      `/teams/t1/conti/${W}`
+    );
+    await settle();
+    expect(calledUrls(fetchMock).filter((url) => /\/join-code|\/members/.test(url))).toEqual([]);
+    expect(screen.queryByRole("button", { name: "초대 코드 재발급" })).toBeNull();
+    expect(screen.queryByText("abcd2345")).toBeNull();
+  });
+
+  // AC-421: the same address is the leader's to open — the notice above was
+  // about the role, not the route.
+  it("인도자가 팀 관리 주소를 열면 초대 코드를 보여줘야 한다 (AC-421)", async () => {
+    fakeServer({ teams: [team("t1", "leader")] });
+
+    renderRoutes("/teams/t1/manage");
+
+    expect(await screen.findByText("abcd2345")).toBeTruthy();
+    expect(screen.queryByText("팀 관리는 인도자만 할 수 있습니다.")).toBeNull();
+  });
+
+  // AC-417: likewise for the library.
+  it("인도자가 보관함 주소를 열면 보관함을 보여줘야 한다 (AC-417)", async () => {
+    fakeServer({ teams: [team("t1", "leader")] });
+
+    renderRoutes("/teams/t1/library");
+
+    expect(await screen.findByRole("button", { name: "콘티에 곡 추가" })).toBeTruthy();
+    expect(screen.queryByText("보관함은 인도자만 볼 수 있습니다.")).toBeNull();
+  });
+
+  // AC-415
+  it("로그인하지 않았으면 팀 화면 대신 로그인으로 보내고 팀 요청을 하지 않아야 한다 (AC-415)", async () => {
+    localStorage.clear();
+    const fetchMock = fakeServer({ teams: [team("t1", "leader")] });
+
+    renderRoutes("/teams/t1/library");
+
+    // Sent to /login, which this router draws as its catch-all.
+    expect(await screen.findByText("다른 화면")).toBeTruthy();
+    await settle();
+    expect(screen.queryByRole("button", { name: "콘티에 곡 추가" })).toBeNull();
+    expect(calledUrls(fetchMock).filter((url) => url.includes("/teams/t1"))).toEqual([]);
+  });
+});
+
+describe("두 팀에 속한 계정", () => {
+  const TWO_TEAMS = [team("A", "leader", "A 찬양팀"), team("B", "member", "B 찬양팀")];
+  const SCORES = {
+    A: [scoreOf("a1", "은혜", W), scoreOf("a0", "지난곡", OTHER_WEEK)],
+    B: [scoreOf("b1", "믿음", W)],
+  };
+
+  // AC-422
+  it("메인·인도자 팀 콘티·팀원 팀 콘티가 각 팀의 역할로 열리고 모든 데이터 요청이 팀 주소여야 한다 (AC-422)", async () => {
+    const urls = [];
+
+    // (a) the main page: one card per team.
+    let fetchMock = fakeServer({ teams: TWO_TEAMS, scores: SCORES });
+    const main = renderApp("/");
+    await vi.waitFor(() => {
+      expect(main.container.querySelector(`a[href="/teams/A/conti/${W}"]`)).not.toBeNull();
+      expect(main.container.querySelector(`a[href="/teams/B/conti/${W}"]`)).not.toBeNull();
+    });
+    await settle();
+    urls.push(...calledUrls(fetchMock));
+    cleanup();
+
+    // (b) team A, where this account leads: the editing screen.
+    fetchMock = fakeServer({ teams: TWO_TEAMS, scores: SCORES });
+    renderApp(`/teams/A/conti/${W}`);
+    expect(await screen.findByRole("button", { name: "은혜 편집" })).toBeTruthy();
+    await settle();
+    urls.push(...calledUrls(fetchMock));
+    cleanup();
+
+    // (b) team B, where it is a member: read only, with the sheet.
+    fetchMock = fakeServer({ teams: TWO_TEAMS, scores: SCORES });
+    renderApp(`/teams/B/conti/${W}`);
+    expect(await screen.findByRole("img", { name: "믿음" })).toBeTruthy();
+    expect(screen.queryAllByRole("button", { name: /위로|아래로|편집|PDF 내려받기/ })).toHaveLength(
+      0
+    );
+    await settle();
+    urls.push(...calledUrls(fetchMock));
+
+    // (c) every data request named its team; nothing asked /auth/me, which
+    // answers 409 for this account.
+    const dataUrls = urls.filter((url) => /\/scores|\/songs|\/weeks\//.test(url));
+    expect(dataUrls.length).toBeGreaterThan(0);
+    expect(dataUrls.filter((url) => !/\/teams\/[^/]+\/(scores|songs|weeks)/.test(url))).toEqual([]);
+    expect(urls.filter((url) => /\/auth\/me|\/auth\/church\/join-code/.test(url))).toEqual([]);
+  });
+});

@@ -155,6 +155,8 @@ def _on_team_path(build):
 TEAM_LEADER_ONLY = {(method, TEAM_PREFIX + path): _on_team_path(build) for (method, path), build in LEADER_ONLY.items()}
 TEAM_LEADER_ONLY[("GET", "/teams/{team_id}/join-code")] = lambda c: (f"/teams/{c.team_id}/join-code", {})
 TEAM_LEADER_ONLY[("POST", "/teams/{team_id}/join-code")] = lambda c: (f"/teams/{c.team_id}/join-code", {})
+# AC-405: the team's member list is the leader's as well — 19.
+TEAM_LEADER_ONLY[("GET", "/teams/{team_id}/members")] = lambda c: (f"/teams/{c.team_id}/members", {})
 LEADER_ONLY.update(TEAM_LEADER_ONLY)
 
 
@@ -218,8 +220,8 @@ def test_a_member_should_still_list_the_churchs_scores(client):
 def test_the_team_routes_should_add_exactly_eighteen_leader_only_and_two_member_routes_AC_17():
     # Assert
     team_routes = {route for route in set(LEADER_ONLY) | MEMBER_ALLOWED if route[1].startswith("/teams/")}
-    assert len(TEAM_LEADER_ONLY) == 18
-    assert len(team_routes) == 20
+    assert len(TEAM_LEADER_ONLY) == 19
+    assert len(team_routes) == 21
     assert {route for route in MEMBER_ALLOWED if route[1].startswith("/teams/")} == {
         ("GET", "/teams/{team_id}/scores"),
         ("GET", "/teams/{team_id}/scores/{score_id}"),

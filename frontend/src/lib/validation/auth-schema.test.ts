@@ -5,6 +5,7 @@ import {
   FIELDS_SETTLED_TOGETHER,
   JOIN_CODE_REQUIRED_MESSAGE,
   PASSWORD_RULE_HINT,
+  joinTeamSchema,
   loginSchema,
   signupFormSchema,
   signupSchema,
@@ -306,5 +307,47 @@ describe("toValidationError", () => {
     const result = toValidationError(signupSchema.safeParse(signupWith({ phone: "010" })).error!);
 
     expect(result.status).toBe(0);
+  });
+});
+
+// AC-419: the join form on My page uses the signup's invite-code rule, but the
+// code is required there.
+describe("joinTeamSchema", () => {
+  it("앞뒤 공백을 지우고 소문자로 바꿔야 한다 (AC-419)", () => {
+    const result = joinTeamSchema.safeParse({ join_code: " AbC " });
+
+    expect(result.success && result.data).toEqual({ join_code: "abc" });
+  });
+
+  it.each([
+    ["빈 값이면", ""],
+    ["공백만 있으면", "   "],
+  ])("%s 초대 코드를 입력하라고 거부해야 한다 (AC-419)", (_label, joinCode) => {
+    const result = joinTeamSchema.safeParse({ join_code: joinCode });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["join_code"]);
+    expect(result.error?.issues[0]?.message).toBe(JOIN_CODE_REQUIRED_MESSAGE);
+  });
+
+  it("16자는 받고 17자면 거부해야 한다 (AC-419)", () => {
+    expect(joinTeamSchema.safeParse({ join_code: "a".repeat(16) }).success).toBe(true);
+
+    const result = joinTeamSchema.safeParse({ join_code: "a".repeat(17) });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["join_code"]);
+    expect(result.error?.issues[0]?.message).toBe("최대 16자까지 입력할 수 있습니다.");
+  });
+
+  it("코드가 없으면 거부해야 한다 (AC-419)", () => {
+    expect(joinTeamSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("가입 스키마의 초대 코드는 여전히 생략할 수 있어야 한다 (AC-419)", () => {
+    const result = signupSchema.safeParse(signupWith({}));
+
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.join_code).toBeUndefined();
   });
 });
