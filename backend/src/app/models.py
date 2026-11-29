@@ -88,6 +88,12 @@ class Team(Base):
     is_default: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    # Unique across every team, not per church: POST /teams/join finds the team
+    # by the code alone. No server default on purpose — a raw INSERT without a
+    # code must fail rather than mint a row nobody can join.
+    join_code: Mapped[str] = mapped_column(
+        String(16), unique=True, nullable=False, default=generate_join_code
+    )
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
 
     church: Mapped["Church"] = relationship(back_populates="teams")
@@ -107,10 +113,13 @@ class Team(Base):
 
 class Membership(Base):
     __tablename__ = "memberships"
+    __table_args__ = (UniqueConstraint("user_id", "team_id", name="uq_memberships_user_team"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    # Indexed on its own: the pair constraint above leads with user_id, but the
+    # F-1 unique constraint that used to serve this lookup is gone.
     user_id: Mapped[str] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     team_id: Mapped[str] = mapped_column(
         ForeignKey("teams.id", ondelete="CASCADE"), nullable=False, index=True
@@ -118,7 +127,7 @@ class Membership(Base):
     role: Mapped[str] = mapped_column(Enum("leader", "member", name="membership_role"), nullable=False)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
 
-    user: Mapped["User"] = relationship(back_populates="membership")
+    user: Mapped["User"] = relationship(back_populates="memberships")
     team: Mapped["Team"] = relationship(back_populates="memberships")
 
 
@@ -153,8 +162,14 @@ class User(Base):
     token_version: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
 
-    membership: Mapped["Membership | None"] = relationship(
-        back_populates="user", uselist=False, cascade="all, delete-orphan", passive_deletes=True
+    # Oldest first (created_at, then id): the F-1 migration stamped every row
+    # with one now(), so the id breaks the tie. There is deliberately no
+    # singular accessor — with two rows, uselist=False picks one at random.
+    memberships: Mapped[list["Membership"]] = relationship(
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="(Membership.created_at, Membership.id)",
     )
     uploaded_scores: Mapped[list["Score"]] = relationship(back_populates="uploader")
 

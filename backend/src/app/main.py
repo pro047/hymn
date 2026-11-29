@@ -17,6 +17,8 @@ from app.routes.auth import router as auth_router
 from app.routes.conti import router as conti_router
 from app.routes.score import router as score_router
 from app.routes.song import router as song_router
+from app.routes.team import router as team_router
+from app.routes.team import team_router as team_scoped_router
 from app.utils.email import require_deliverable_transport
 
 logger = logging.getLogger(__name__)
@@ -64,6 +66,14 @@ app.include_router(score_router)
 app.include_router(auth_router)
 app.include_router(song_router)
 app.include_router(conti_router)
+app.include_router(team_router)
+# The same data routers a second time, under the team in the path. The handlers
+# only read caller.team_id, and get_current_caller takes the team from
+# request.path_params, so the prefix is all it takes. The unprefixed mounts
+# above stay for the web and the tablets until they move.
+for _data_router in (score_router, song_router, conti_router):
+    app.include_router(_data_router, prefix="/teams/{team_id}")
+app.include_router(team_scoped_router, prefix="/teams/{team_id}")
 if PASSWORD_RESET_ENABLED:
     # Before the mount, not after: if the transport cannot deliver in this
     # environment the route must not come into existence at all.
