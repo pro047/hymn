@@ -139,15 +139,19 @@ def _team(db_session, church_id: str, *, is_default: bool = False) -> Team:
     return team
 
 
-# AC-1
-def test_giving_an_account_a_second_membership_should_raise_integrity_error_AC_1(client, db_session):
+# AC-1 — F-2 lets an account hold several teams; what stays refused is a second
+# membership in the same team (uq_memberships_user_team).
+def test_giving_an_account_a_second_membership_in_the_same_team_should_raise_integrity_error_AC_1(
+    client, db_session
+):
     # Arrange
     founder = _signup(client)
-    other_team = _team(db_session, founder["user"]["church_id"])
 
     # Act / Assert
-    db_session.add(Membership(id=str(uuid4()), user_id=founder["user"]["id"], team_id=other_team.id, role="member"))
-    with pytest.raises(IntegrityError, match="uq_memberships_user_id"):
+    db_session.add(
+        Membership(id=str(uuid4()), user_id=founder["user"]["id"], team_id=founder["user"]["team_id"], role="member")
+    )
+    with pytest.raises(IntegrityError, match="uq_memberships_user_team"):
         db_session.flush()
 
 
