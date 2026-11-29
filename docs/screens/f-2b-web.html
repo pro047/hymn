@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F-2b 웹 화면 설계서 — 팀 주소 · 메인 · 보관함 · 내 팀 · 팀 관리</title>
+<style>
+  :root {
+    --ink: #1c1917; --ink-2: #44403c; --muted: #78716c; --line: #e7e5e4;
+    --paper: #ffffff; --wash: #fafaf9; --dark: #1c1917;
+    --api: #1d4ed8; --api-bg: #eff6ff; --warn: #b45309; --warn-bg: #fffbeb;
+    --bad: #b91c1c; --bad-bg: #fef2f2; --out: #a8a29e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.55 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; color: var(--ink); background: var(--wash); }
+  .doc { max-width: 1240px; margin: 0 auto; padding: 32px 24px 80px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 18px; margin: 48px 0 8px; padding-top: 16px; border-top: 2px solid var(--ink); }
+  h3 { font-size: 14px; margin: 0 0 8px; color: var(--ink-2); }
+  p.lead, .note { color: var(--muted); margin: 4px 0 12px; }
+  table { border-collapse: collapse; width: 100%; background: var(--paper); margin: 8px 0 16px; }
+  th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--wash); font-weight: 600; }
+  code { font: 12px/1.4 ui-monospace, Menlo, monospace; background: #f5f5f4; padding: 1px 4px; border-radius: 3px; }
+
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px; align-items: start; }
+  .state-label { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+
+  /* wireframe frame */
+  .frame { background: var(--paper); border: 1px solid #d6d3d1; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  .url { background: #f5f5f4; border-bottom: 1px solid var(--line); padding: 6px 10px; font: 12px ui-monospace, Menlo, monospace; color: var(--ink-2); }
+  .hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .logo { width: 26px; height: 26px; border-radius: 5px; background: var(--dark); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
+  .crumb { font-size: 12px; color: var(--muted); }
+  .crumb b { color: var(--ink); }
+  .nav { display: flex; gap: 6px; flex-wrap: wrap; }
+  .btn { display: inline-block; border: 1px solid #d6d3d1; border-radius: 6px; padding: 3px 9px; font-size: 12px; background: var(--paper); color: var(--ink); white-space: nowrap; }
+  .btn.on { background: var(--dark); color: #fff; border-color: var(--dark); }
+  .btn.ghost { border-color: transparent; }
+  .btn.wide { display: block; text-align: center; padding: 7px; }
+  .body { padding: 14px; display: grid; gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .card.link { border-color: #a8a29e; }
+  .card h4 { margin: 0 0 2px; font-size: 14px; }
+  .meta { font-size: 12px; color: var(--muted); }
+  .songs { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+  .badge { display: inline-block; font-size: 11px; padding: 0 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink-2); margin-left: 4px; }
+  .badge.lead { background: var(--dark); color: #fff; border-color: var(--dark); }
+  .input { border: 1px solid #d6d3d1; border-radius: 6px; padding: 6px 8px; font-size: 13px; color: var(--muted); }
+  .code { font: 600 18px ui-monospace, Menlo, monospace; letter-spacing: .12em; padding: 8px; border: 1px dashed #a8a29e; border-radius: 6px; text-align: center; }
+  .alert { border-radius: 6px; padding: 8px 10px; font-size: 12px; }
+  .alert.bad { background: var(--bad-bg); color: var(--bad); border: 1px solid #fecaca; }
+  .alert.warn { background: var(--warn-bg); color: var(--warn); border: 1px solid #fde68a; }
+  .empty { border: 1px dashed #d6d3d1; border-radius: 8px; padding: 14px; text-align: center; color: var(--muted); font-size: 13px; }
+  .list-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .list-row:last-child { border-bottom: 0; }
+  .out { opacity: .45; border-style: dashed !important; }
+  .out-tag { font-size: 11px; color: var(--bad); font-weight: 600; }
+
+  /* API callouts */
+  .api { display: block; margin-top: 4px; font: 11px/1.4 ui-monospace, Menlo, monospace; color: var(--api); background: var(--api-bg); border-left: 3px solid var(--api); padding: 2px 6px; }
+  .why { font-size: 12px; color: var(--ink-2); background: var(--warn-bg); border-left: 3px solid var(--warn); padding: 6px 10px; margin: 8px 0; }
+  .ask { font-size: 13px; background: #fdf4ff; border-left: 3px solid #a21caf; padding: 8px 12px; margin: 8px 0; }
+  .ask b { color: #86198f; }
+</style>
+</head>
+<body>
+<div class="doc">
+
+<h1>F-2b 웹 화면 설계서</h1>
+<p class="lead">2026-11-29 초안 · 근거: <code>docs/prd/f-2-multi-team.md</code> §3 · §9 · <code>.claude/screens-and-flows.md</code> §1-1 · §4 C-1 · §5-0.
+범위: 팀 주소(<code>/teams/:팀/…</code>) · W00 메인 · W10 콘티(인도자 · 팀원) · W11 보관함 · W17 내 팀 목록 · W19 팀 관리(초대 코드 · 팀원 목록) · 없는 주소 화면 · <b>백엔드 1개: 팀원 목록 조회 API</b>.
+<b>와이어프레임</b>이다 — 배치와 동작만 정하고, 색 · 글꼴은 지금 웹(stone 팔레트 · shadcn 버튼)을 그대로 쓴다.</p>
+
+<table>
+  <tr><th style="width:22%">범례</th><th>뜻</th></tr>
+  <tr><td><span class="api" style="display:inline-block">GET /teams/{id}/…</span></td><td>그 요소가 부르는 API. 구현 뒤 이 표와 대조한다</td></tr>
+  <tr><td><div class="why" style="margin:0">노란 줄</div></td><td>왜 이렇게 그렸나 — 대안 대신 고른 이유</td></tr>
+  <tr><td><div class="ask" style="margin:0"><b>결정</b></div></td><td>이 설계서를 승인할 때 같이 정해야 하는 것</td></tr>
+  <tr><td><span class="out-tag">범위 밖</span> 흐린 점선</td><td>자리만 표시. 이번에 만들지 않는다(PRD §5 · 백엔드 API 없음)</td></tr>
+</table>
+
+<h2>0. 주소 지도</h2>
+<p class="note">팀 데이터 화면만 주소에 팀이 들어간다. 메인 · 마이페이지는 팀 밖이다(screens-and-flows §1 머리말). <code>:팀</code> = <code>teams.id</code>(UUID, PRD §9).</p>
+<table>
+  <tr><th>화면</th><th>새 주소</th><th>지금 주소</th><th>보는 사람</th><th>비고</th></tr>
+  <tr><td>W00 메인</td><td><code>/</code></td><td><code>/</code>(홈 탭 2개)</td><td>로그인한 사람 전원</td><td>로그인 직후 항상 여기(§9)</td></tr>
+  <tr><td>W10 콘티</td><td><code>/teams/:팀/conti/:주</code></td><td><code>/conti/:week</code></td><td>인도자 · <b>팀원(읽기 전용)</b></td><td>팀원 화면은 새로 생긴다(결정 A)</td></tr>
+  <tr><td>W11 보관함</td><td><code>/teams/:팀/library</code></td><td><code>/</code> 의 "보관함" 탭</td><td>인도자</td><td>팀원은 메뉴에 없다</td></tr>
+  <tr><td>W19 팀 관리</td><td><code>/teams/:팀/manage</code></td><td><code>/church</code></td><td>인도자</td><td>"교회 관리" → "팀 관리"</td></tr>
+  <tr><td>W17 마이페이지</td><td><code>/account</code></td><td><code>/account</code></td><td>전원</td><td>내 팀 목록 · 초대 코드로 합류를 더한다</td></tr>
+  <tr><td>옛 주소</td><td colspan="4"><code>/conti/:week</code> · <code>/church</code> 는 라우트에서 <b>지운다</b> → "없는 주소" 화면 + [메인으로] (7절)</td></tr>
+</table>
+
+<h2>1. 공통 헤더 — 팀 밖 / 팀 안</h2>
+<div class="row">
+  <div>
+    <div class="state-label">팀 밖 (W00 · W17)</div>
+    <div class="frame">
+      <div class="hdr">
+        <div class="brand"><span class="logo">H</span>Worship Planner</div>
+        <div class="nav"><span class="btn">마이페이지</span><span class="btn">로그아웃</span></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="state-label">팀 안 (W10 · W11 · W19) — 인도자</div>
+    <div class="frame">
+      <div class="hdr">
+        <div>
+          <div class="brand"><span class="logo">H</span>Worship Planner</div>
+          <div class="crumb"><u>메인</u> › <b>작은샘골 찬양팀</b> <span class="badge lead">인도자</span></div>
+        </div>
+        <div class="nav"><span class="btn on">콘티</span><span class="btn ghost">보관함</span><span class="btn ghost">팀 관리</span><span class="btn">마이페이지</span><span class="btn">로그아웃</span></div>
+      </div>
+    </div>
+    <div class="state-label" style="margin-top:12px">팀 안 — 팀원</div>
+    <div class="frame">
+      <div class="hdr">
+        <div>
+          <div class="brand"><span class="logo">H</span>Worship Planner</div>
+          <div class="crumb"><u>메인</u> › <b>청년부 찬양팀</b> <span class="badge">팀원</span></div>
+        </div>
+        <div class="nav"><span class="btn on">콘티</span><span class="btn">마이페이지</span><span class="btn">로그아웃</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="why">팀 이름 · 역할은 헤더가 <span class="api" style="display:inline">GET /teams</span> 에서 주소의 팀 id 로 찾는다. 팀 전환 메뉴(드롭다운)는 두지 않는다 — "메인 ›" 으로 돌아가 다른 팀 카드를 누른다. 드롭다운을 두면 W00 과 같은 일을 두 곳에서 하게 된다.</div>
+
+<h2>2. W00 메인 <code>/</code></h2>
+<div class="row">
+  <div>
+    <div class="state-label">팀 2개 (A 인도자 · B 팀원) — 409 가 나던 상태</div>
+    <div class="frame">
+      <div class="url">/</div>
+      <div class="hdr"><div class="brand"><span class="logo">H</span>Worship Planner</div><div class="nav"><span class="btn">마이페이지</span><span class="btn">로그아웃</span></div></div>
+      <div class="body">
+        <div class="meta">내 팀 2개<span class="api">GET /teams</span></div>
+        <div class="card link">
+          <h4>작은샘골 찬양팀 <span class="badge lead">인도자</span></h4>
+          <div class="meta">작은샘골사랑의교회 · 이번 주 12월 6일</div>
+          <ol class="songs"><li>내가 매일 기쁘게</li><li>참 아름다워라</li><li>주님 다시 오실 때까지</li></ol>
+          <span class="api">GET /teams/{A}/scores → week_of = 다가오는 주일만</span>
+          <div class="meta" style="margin-top:6px">카드 누르면 → <code>/teams/{A}/conti/2026-12-06</code></div>
+        </div>
+        <div class="card link">
+          <h4>청년부 찬양팀 <span class="badge">팀원</span></h4>
+          <div class="meta">수동테스트교회 · 이번 주 12월 6일</div>
+          <div class="empty" style="margin-top:6px">이번 주 콘티가 아직 비었습니다</div>
+          <span class="api">GET /teams/{B}/scores</span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="state-label">팀 1개 — 지금 운영 계정(진성)</div>
+    <div class="frame">
+      <div class="url">/</div>
+      <div class="hdr"><div class="brand"><span class="logo">H</span>Worship Planner</div><div class="nav"><span class="btn">마이페이지</span><span class="btn">로그아웃</span></div></div>
+      <div class="body">
+        <div class="meta">내 팀 1개</div>
+        <div class="card link">
+          <h4>작은샘골 찬양팀 <span class="badge lead">인도자</span></h4>
+          <div class="meta">작은샘골사랑의교회 · 이번 주 12월 6일</div>
+          <ol class="songs"><li>내가 매일 기쁘게</li><li>참 아름다워라</li></ol>
+        </div>
+      </div>
+    </div>
+    <div class="state-label" style="margin-top:16px">팀 0개 — 지금은 만들 방법이 없지만 깨지지는 않게</div>
+    <div class="frame">
+      <div class="url">/</div>
+      <div class="body">
+        <div class="empty">아직 속한 팀이 없습니다.<br>받은 초대 코드가 있으면 <u>마이페이지</u>에서 합류하세요.</div>
+        <div class="card out"><span class="out-tag">범위 밖 · F-3</span> W08 팀 시작([팀 만들기] · [초대 코드 입력])</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="why">카드의 곡 목록은 인도자 · 팀원 모두 <code>GET /teams/{id}/scores</code> 하나로 그린다. <code>GET /weeks/{주}/conti</code> 는 인도자 전용이라(<code>backend/tests/test_leader_only.py:43-49</code>) 팀원 카드에 쓰면 403 이 난다. 팀마다 요청 1번이라 팀 수만큼 요청이 늘어난다(지금 계정당 최대 2개라 문제 아님 — 추정).</div>
+<div class="card out" style="background:#fff"><span class="out-tag">범위 밖</span> 게시판 새 글 · 할 일 안내 · [인도자 맡기](N3-13) — PRD §5</div>
+
+<h2>3. W10 콘티 <code>/teams/:팀/conti/:주</code></h2>
+<div class="row">
+  <div>
+    <div class="state-label">인도자 — 지금 <code>/conti/:week</code> 화면 그대로, 주소와 API 경로만 바뀐다</div>
+    <div class="frame">
+      <div class="url">/teams/3f1c…/conti/2026-12-06</div>
+      <div class="hdr"><div><div class="brand"><span class="logo">H</span>Worship Planner</div><div class="crumb"><u>메인</u> › <b>작은샘골 찬양팀</b></div></div><div class="nav"><span class="btn on">콘티</span><span class="btn ghost">보관함</span><span class="btn ghost">팀 관리</span></div></div>
+      <div class="body">
+        <h3>2026-12-06 콘티</h3>
+        <div class="card">곡 순서 드래그 · 편집기 · PDF · 곡 넣기 — <b>기능 변화 없음</b>
+          <span class="api">GET/PUT /teams/{id}/weeks/{주}/conti · …/order · …/pdf · /teams/{id}/scores/{sid}/edit …</span></div>
+        <div class="card out"><span class="out-tag">범위 밖</span> 주차 이동(이전 · 다음 주) — 핸드오프 표 2번 별건</div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="state-label">팀원 — 읽기 전용 (새로 생김)</div>
+    <div class="frame">
+      <div class="url">/teams/9a2e…/conti/2026-12-06</div>
+      <div class="hdr"><div><div class="brand"><span class="logo">H</span>Worship Planner</div><div class="crumb"><u>메인</u> › <b>청년부 찬양팀</b> <span class="badge">팀원</span></div></div><div class="nav"><span class="btn on">콘티</span></div></div>
+      <div class="body">
+        <h3>2026-12-06 콘티</h3>
+        <div class="card">1. 곡 제목 — 악보 이미지<br>2. 곡 제목 — 악보 이미지<br><span class="meta">드래그 · 편집 · 삭제 · PDF 없음</span>
+          <span class="api">GET /teams/{id}/scores → week_of 로 거른다</span></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="state-label">소속 아닌 팀 · 없는 팀 (API 404)</div>
+    <div class="frame">
+      <div class="url">/teams/ffff…/conti/2026-12-06</div>
+      <div class="body">
+        <div class="alert bad">이 팀의 화면을 볼 수 없습니다. 속한 팀인지 확인해 주세요.</div>
+        <span class="btn wide">메인으로</span>
+        <div class="meta">데이터는 한 줄도 그리지 않는다 (US-1 수용 기준 3)</div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="why"><b>결정 A (진성 2026-11-29): 팀원용 읽기 전용 W10 을 만든다.</b> 지금 팀원은 콘티 화면에서 홈으로 튕기고(<code>frontend/src/App.jsx:115</code>) 홈의 이번 주 카드로 악보를 본다. 홈이 W00 · W10 · W11 로 나뉘면 그 카드가 사라지므로, 이 화면이 그 일을 넘겨받는다.</div>
+
+<h2>4. W11 보관함 <code>/teams/:팀/library</code></h2>
+<div class="row">
+  <div>
+    <div class="state-label">인도자 — 지금 홈의 "보관함" 탭 + 맨 위 "총 곡 수 · 새 악보 올리기"</div>
+    <div class="frame">
+      <div class="url">/teams/3f1c…/library</div>
+      <div class="hdr"><div><div class="brand"><span class="logo">H</span>Worship Planner</div><div class="crumb"><u>메인</u> › <b>작은샘골 찬양팀</b></div></div><div class="nav"><span class="btn ghost">콘티</span><span class="btn on">보관함</span><span class="btn ghost">팀 관리</span></div></div>
+      <div class="body">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span>총 곡 수 <b>87</b></span><span class="btn on">새 악보 올리기</span></div>
+        <div class="input">곡 검색</div>
+        <div class="card">
+          <div class="list-row"><span>내가 매일 기쁘게</span><span class="meta">수정 · 삭제 · 콘티에 넣기</span></div>
+          <div class="list-row"><span>참 아름다워라</span><span class="meta">수정 · 삭제 · 콘티에 넣기</span></div>
+        </div>
+        <span class="api">GET/POST /teams/{id}/songs · PATCH/DELETE …/songs/{sid} · POST …/songs/{sid}/usages</span>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="state-label">팀원이 주소를 직접 친 경우</div>
+    <div class="frame">
+      <div class="url">/teams/9a2e…/library</div>
+      <div class="body"><div class="alert warn">보관함은 인도자만 볼 수 있습니다.</div><span class="btn wide">이 팀 콘티로</span></div>
+    </div>
+  </div>
+</div>
+<div class="why">"이번 주 콘티" 카드(지금 홈의 StageCard)는 W10 과 같은 일을 해서 보관함에 옮기지 않는다 — W00 카드 → W10 이 그 자리다.</div>
+
+<h2>5. W17 마이페이지 <code>/account</code> — 내 팀 목록</h2>
+<div class="row">
+  <div>
+    <div class="state-label">기본</div>
+    <div class="frame">
+      <div class="url">/account</div>
+      <div class="body">
+        <h3>내 팀</h3>
+        <div class="card">
+          <div class="list-row"><span>작은샘골 찬양팀 <span class="badge lead">인도자</span><br><span class="meta">작은샘골사랑의교회</span></span><span class="btn out">나가기</span></div>
+          <div class="list-row"><span>청년부 찬양팀 <span class="badge">팀원</span><br><span class="meta">수동테스트교회</span></span><span class="btn out">나가기</span></div>
+          <span class="api">GET /teams</span>
+        </div>
+        <h3>초대 코드로 합류</h3>
+        <div style="display:flex;gap:6px"><div class="input" style="flex:1">초대 코드</div><span class="btn on">합류</span></div>
+        <span class="api">POST /teams/join {join_code} → 201 이면 목록에 추가</span>
+        <div class="card out"><span class="out-tag">범위 밖 · F4</span> [나가기]</div>
+        <h3>비밀번호 변경</h3>
+        <div class="card meta">지금 화면 그대로</div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="state-label">합류 실패 2가지 — 서버 메시지를 그대로 보인다</div>
+    <div class="frame"><div class="body">
+      <div style="display:flex;gap:6px"><div class="input" style="flex:1">abcd1234</div><span class="btn on">합류</span></div>
+      <div class="alert bad">403 — 서버의 INVALID_JOIN_CODE_MESSAGE (틀린 · 재발급된 코드)</div>
+      <div class="alert warn">409 — "이미 속한 팀입니다."</div>
+      <div class="meta">429(너무 잦음)는 지금 다른 폼과 같은 공통 메시지</div>
+    </div></div>
+    <div class="state-label" style="margin-top:16px">합류 성공</div>
+    <div class="frame"><div class="body">
+      <div class="alert warn" style="background:#f0fdf4;color:#15803d;border-color:#bbf7d0">"청년부 찬양팀"에 팀원으로 합류했습니다.</div>
+      <div class="meta">목록 맨 아래에 새 팀이 생기고 입력칸은 비운다. 메인으로 자동 이동하지 않는다.</div>
+    </div></div>
+  </div>
+</div>
+
+<h2>6. W19 팀 관리 <code>/teams/:팀/manage</code></h2>
+<div class="row">
+  <div>
+    <div class="state-label">인도자 — 지금 <code>/church</code> 화면이 팀 단위로 바뀐다</div>
+    <div class="frame">
+      <div class="url">/teams/3f1c…/manage</div>
+      <div class="hdr"><div><div class="brand"><span class="logo">H</span>Worship Planner</div><div class="crumb"><u>메인</u> › <b>작은샘골 찬양팀</b></div></div><div class="nav"><span class="btn ghost">콘티</span><span class="btn ghost">보관함</span><span class="btn on">팀 관리</span></div></div>
+      <div class="body">
+        <h3>팀 초대 코드</h3>
+        <div class="code">WFG2ZAXT</div>
+        <span class="api">GET /teams/{id}/join-code</span>
+        <div class="meta">이 코드를 가진 사람은 누구나 이 팀에 팀원으로 합류할 수 있습니다. 외부에 노출됐다면 재발급해 주세요.</div>
+        <span class="btn wide">초대 코드 재발급</span>
+        <span class="api">POST /teams/{id}/join-code (확인창 뒤 · 옛 코드 즉시 무효)</span>
+        <h3>팀원 3명</h3>
+        <div class="card">
+          <div class="list-row"><span>이진성 <span class="badge lead">인도자</span> <span class="meta">(나)</span></span><span class="meta">2026-07-26 합류</span></div>
+          <div class="list-row"><span>김팀원 <span class="badge">팀원</span></span><span class="meta">2026-10-08 합류</span></div>
+          <div class="list-row"><span>박팀원 <span class="badge">팀원</span></span><span class="meta">2026-11-29 합류</span></div>
+          <span class="api">GET /teams/{id}/members 🆕 (인도자 전용) → [{user_id, name, role, joined_at}] · 인도자 먼저, 그 안에서 합류 순</span>
+        </div>
+        <div class="card out"><span class="out-tag">범위 밖 · F4</span> 내보내기 · 역할 바꾸기 · 팀 이름 · 삭제</div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="state-label">팀원이 주소를 직접 친 경우</div>
+    <div class="frame"><div class="url">/teams/9a2e…/manage</div><div class="body"><div class="alert warn">팀 관리는 인도자만 할 수 있습니다.</div><span class="btn wide">이 팀 콘티로</span></div></div>
+  </div>
+</div>
+<div class="why">지금 <code>/church</code> 는 코드를 <code>/auth/me</code> 의 <code>churchCode</code> 에서 읽는다(<code>frontend/src/pages/church-page.tsx</code>). F-2 이후 코드는 팀에 붙었으니 <code>GET /teams/{id}/join-code</code> 로 바꾼다 — 그대로 두면 교회의 옛 코드를 보여 줄 수 있다.</div>
+<div class="why"><b>결정 B (진성 2026-11-29): 팀원 목록 조회 API 를 이번에 더한다</b> — <code>GET /teams/{team_id}/members</code>, 인도자 전용. 지금 팀 라우트는 4개뿐이다(<code>backend/src/app/routes/team.py</code>).<br>
+  · 응답에 <b>이메일 · 전화번호를 넣지 않는다</b> — 화면이 쓰지 않는 값은 내보내지 않는다(최소 노출). 이름 · 역할 · 합류일만 보낸다<br>
+  · 소속 아닌 팀 → 404, 팀원 → 403 "인도자만 할 수 있는 작업입니다." (다른 팀 라우트와 같은 규칙)<br>
+  · 라우트 분류 테스트(<code>backend/tests/test_leader_only.py</code>)에 <code>LEADER_ONLY</code> 로 넣어야 한다. 이 파일의 팀 라우트 개수 단언(<code>:221</code> <code>== 18</code> · <code>:222</code> <code>== 20</code>)은 19 · 21 로 바뀐다 — <b>기존 테스트의 기대값 변경</b>이라 별도 커밋으로 나눈다</div>
+
+<h2>7. 로그인 · 옛 주소 흐름</h2>
+<table>
+  <tr><th>들어오는 길</th><th>어디로</th></tr>
+  <tr><td>로그인 성공</td><td><code>/</code>(W00) — 팀 수와 상관없이 (§9)</td></tr>
+  <tr><td>비로그인으로 팀 주소 열기</td><td><code>/login</code> (지금과 같음 — 로그인 뒤에도 <code>/</code>)</td></tr>
+  <tr><td><code>/conti/2026-09-06</code> · <code>/church</code> (옛 북마크) · 그 밖 없는 주소 전부</td><td>"없는 주소" 화면(아래) — <code>App.jsx</code> 의 <code>* → /</code> 를 이 화면으로 바꾼다</td></tr>
+  <tr><td><code>/teams/{남의팀}/…</code></td><td>3절의 거부 화면 (API 404)</td></tr>
+</table>
+<div class="why"><b>결정 C (진성 2026-11-29): "없는 주소" 화면을 만들고 메인으로 가는 연결점을 둔다.</b> 자동으로 넘기지 않는다 — 옛 주소가 사라졌다는 걸 사람이 보게 한다.</div>
+<div class="row">
+  <div>
+    <div class="state-label">로그인 상태</div>
+    <div class="frame">
+      <div class="url">/conti/2026-09-06</div>
+      <div class="hdr"><div class="brand"><span class="logo">H</span>Worship Planner</div><div class="nav"><span class="btn">마이페이지</span><span class="btn">로그아웃</span></div></div>
+      <div class="body">
+        <div class="empty"><b style="color:var(--ink)">없는 주소입니다</b><br>주소가 바뀌었거나 지워진 페이지입니다. 팀 화면은 메인의 팀 카드에서 들어가세요.</div>
+        <span class="btn on wide">메인으로</span>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="state-label">비로그인 상태</div>
+    <div class="frame">
+      <div class="url">/church</div>
+      <div class="body">
+        <div class="empty"><b style="color:var(--ink)">없는 주소입니다</b><br>주소가 바뀌었거나 지워진 페이지입니다.</div>
+        <span class="btn on wide">로그인</span>
+        <div class="meta">메인(<code>/</code>)은 로그인이 필요하므로 버튼이 로그인으로 간다</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>8. API 대조표 — 구현 완료 조건</h2>
+<p class="note">웹에서 팀 없는 데이터 경로(<code>/scores</code> · <code>/songs</code> · <code>/weeks</code>)를 부르는 곳은 <b>0개</b>여야 한다. 하나라도 남으면 팀 1개 계정에서는 멀쩡하고 팀 2개 계정에서만 409 가 난다 — 그래서 grep 전수 + 팀 2개 계정 Playwright 로 확인한다.</p>
+<table>
+  <tr><th>지금 (<code>frontend/src/api/paths.ts</code>)</th><th>바뀐 뒤</th><th>쓰는 화면</th></tr>
+  <tr><td><code>/scores</code> · <code>/scores/{id}</code> · <code>…/file</code> · <code>…/edit</code> · <code>…/edited-file</code></td><td><code>/teams/{팀}/scores…</code></td><td>W00 카드 · W10</td></tr>
+  <tr><td><code>/songs</code> · <code>/songs/{id}</code> · <code>…/file</code> · <code>…/usages</code></td><td><code>/teams/{팀}/songs…</code></td><td>W11 · W10(곡 넣기)</td></tr>
+  <tr><td><code>/weeks/{주}/conti</code> · <code>…/order</code> · <code>…/pdf</code></td><td><code>/teams/{팀}/weeks/{주}/…</code></td><td>W10(인도자)</td></tr>
+  <tr><td><code>/auth/church/join-code</code> · <code>/auth/me</code> 의 <code>churchCode</code></td><td><code>/teams/{팀}/join-code</code></td><td>W19</td></tr>
+  <tr><td>(없음)</td><td><code>GET /teams</code> · <code>POST /teams/join</code></td><td>W00 · W17 · 헤더</td></tr>
+  <tr><td>(없음 — <b>백엔드 신규</b>)</td><td><code>GET /teams/{팀}/members</code></td><td>W19</td></tr>
+  <tr><td><code>/auth/me</code> 의 <code>role</code></td><td><code>GET /teams</code> 의 팀별 <code>role</code></td><td>헤더 메뉴 · 화면 분기</td></tr>
+</table>
+
+</div>
+</body>
+</html>
