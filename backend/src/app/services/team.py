@@ -1,5 +1,6 @@
 import secrets
 
+from sqlalchemy import case
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -95,6 +96,25 @@ def my_teams(session: Session, *, user_id: str) -> list[tuple[Membership, Team, 
         .all()
     )
     return [(membership, team, church) for membership, team, church in rows]
+
+
+def team_members(session: Session, *, team_id: str) -> list[tuple[Membership, User]]:
+    """Every membership of the team with its account: leaders first, then by
+    joined time (memberships.created_at), then membership id."""
+    # The role order is spelled out rather than left to the Postgres enum
+    # declaration order, which a later migration could change silently.
+    rows = (
+        session.query(Membership, User)
+        .join(User, User.id == Membership.user_id)
+        .filter(Membership.team_id == team_id)
+        .order_by(
+            case((Membership.role == "leader", 0), else_=1),
+            Membership.created_at,
+            Membership.id,
+        )
+        .all()
+    )
+    return [(membership, user) for membership, user in rows]
 
 
 def _codes_match(offered: str, stored: str) -> bool:

@@ -15,7 +15,7 @@ function filenameFromResponse(response) {
   return match ? match[1] : null;
 }
 
-export function useConti(weekOfParam) {
+export function useConti(teamId, weekOfParam) {
   const [weekOf, setWeekOf] = useState(weekOfParam);
   const [pages, setPages] = useState(null);
   const [slotRatio, setSlotRatio] = useState(null);
@@ -23,6 +23,9 @@ export function useConti(weekOfParam) {
   const [isSaving, setIsSaving] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState("");
+  // A 404 means the team is not the caller's (or does not exist): the page
+  // shows the same "no access" screen as the layout, not an error alert.
+  const [notFound, setNotFound] = useState(false);
 
   // The week the screen is on right now, readable from a response that was
   // sent for an earlier one. The GET effect can use its own `active` flag
@@ -53,9 +56,14 @@ export function useConti(weekOfParam) {
     setSlotRatio(null);
     setWeekOf(weekOfParam);
     setError("");
-    apiFetch(API_PATHS.weekConti(weekOfParam))
+    setNotFound(false);
+    apiFetch(API_PATHS.teamWeekConti(teamId, weekOfParam))
       .then(async (response) => {
         if (!active) return;
+        if (response.status === 404) {
+          setNotFound(true);
+          return;
+        }
         if (!response.ok) {
           const apiError = await readApiError(response, "콘티를 불러오지 못했습니다.", []);
           setError(alertMessageOf(apiError));
@@ -73,7 +81,7 @@ export function useConti(weekOfParam) {
     return () => {
       active = false;
     };
-  }, [weekOfParam, applyConti]);
+  }, [teamId, weekOfParam, applyConti]);
 
   // No optimistic update: `next` only builds the PATCH body. The screen keeps
   // rendering the last `pages` the server sent, because reordering also moves
@@ -89,7 +97,7 @@ export function useConti(weekOfParam) {
       setIsSaving(true);
       setError("");
       try {
-        const response = await apiFetch(API_PATHS.weekContiOrder(weekOfParam), {
+        const response = await apiFetch(API_PATHS.teamWeekContiOrder(teamId, weekOfParam), {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ items: toOrderPayload(next) }),
@@ -113,7 +121,7 @@ export function useConti(weekOfParam) {
         setIsSaving(false);
       }
     },
-    [weekOfParam, applyConti]
+    [teamId, weekOfParam, applyConti]
   );
 
   // `from` and `to` are slot positions ({page, slot}), not list indexes: the
@@ -158,20 +166,20 @@ export function useConti(weekOfParam) {
    */
   const refresh = useCallback(async () => {
     try {
-      const response = await apiFetch(API_PATHS.weekConti(weekOfParam));
+      const response = await apiFetch(API_PATHS.teamWeekConti(teamId, weekOfParam));
       if (currentWeekRef.current !== weekOfParam) return;
       if (!response.ok) return;
       applyConti(await response.json());
     } catch {
       // Same reason: nothing to add to what the caller already said.
     }
-  }, [weekOfParam, applyConti]);
+  }, [teamId, weekOfParam, applyConti]);
 
   const downloadPdf = useCallback(async () => {
     setIsDownloading(true);
     setError("");
     try {
-      const response = await apiFetch(API_PATHS.weekPdf(weekOfParam));
+      const response = await apiFetch(API_PATHS.teamWeekPdf(teamId, weekOfParam));
       if (!response.ok) {
         const apiError = await readApiError(response, "PDF를 만들지 못했습니다.", []);
         setError(alertMessageOf(apiError));
@@ -189,7 +197,7 @@ export function useConti(weekOfParam) {
     } finally {
       setIsDownloading(false);
     }
-  }, [weekOfParam, weekOf]);
+  }, [teamId, weekOfParam, weekOf]);
 
   return {
     weekOf,
@@ -199,6 +207,7 @@ export function useConti(weekOfParam) {
     isSaving,
     isDownloading,
     error,
+    notFound,
     moveSlot,
     splitPage,
     downloadPdf,

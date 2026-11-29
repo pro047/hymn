@@ -41,6 +41,15 @@ export const JOIN_CODE_REQUIRED_MESSAGE = "초대 코드를 입력해 주세요.
 const tooShortMessage = (min: number) => `최소 ${min}자 이상 입력해 주세요.`;
 const tooLongMessage = (max: number) => `최대 ${max}자까지 입력할 수 있습니다.`;
 
+// Shared by signup and joining a team, so a code is normalized the same way
+// wherever it is typed. Lowercased to match the generated alphabet, so a phone
+// keyboard's automatic capital is not a wrong code.
+const joinCodeField = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(JOIN_CODE_MAX_LENGTH, tooLongMessage(JOIN_CODE_MAX_LENGTH));
+
 // `.trim()` runs before the length checks, so a field of nothing but spaces is
 // rejected here rather than passing min_length and reaching the server as "".
 // The parsed output is what gets sent, which keeps "what was validated" and
@@ -100,12 +109,7 @@ export const signupSchema = z.object({
   // that answer off the form, and a 403 is the last word either way.
   // Lowercased to match the generated alphabet, so a phone keyboard's automatic
   // capital is not a wrong code.
-  join_code: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .max(JOIN_CODE_MAX_LENGTH, tooLongMessage(JOIN_CODE_MAX_LENGTH))
-    .optional(),
+  join_code: joinCodeField.optional(),
   church_address: requiredText(NAME_MAX_LENGTH),
   phone: z
     .string()
@@ -280,3 +284,10 @@ export function toValidationError(error: z.ZodError): ApiError {
 
   return { status: 0, formError: formLines.join(" "), fieldErrors };
 }
+
+// Joining an existing team: unlike signup, the code is the whole point, so an
+// empty one is rejected here instead of being sent to the server as "".
+export const joinTeamSchema = z.object({
+  join_code: joinCodeField.pipe(z.string().min(1, JOIN_CODE_REQUIRED_MESSAGE)),
+});
+export type JoinTeamBody = z.infer<typeof joinTeamSchema>;

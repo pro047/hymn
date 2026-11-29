@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, Field
 
 from app.schemas.auth import JOIN_CODE_MAX_LENGTH, JoinCode
@@ -12,6 +14,16 @@ class TeamSummary(BaseModel):
     church_id: str
     church_name: str
     role: str  # "leader" | "member"
+
+
+class TeamMember(BaseModel):
+    """One account on a team. No email or phone on purpose: leaders see who is
+    on the team, not how to reach them outside it."""
+
+    user_id: str
+    name: str
+    role: str  # "leader" | "member"
+    joined_at: datetime
 
 
 class JoinTeamRequest(BaseModel):
