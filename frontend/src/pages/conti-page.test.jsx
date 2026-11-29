@@ -128,11 +128,11 @@ function mockApi({ conti = { body: THREE_SONGS }, order = { body: THREE_SONGS },
   return calls;
 }
 
-const renderConti = (path = "/conti/2026-09-13") =>
+const renderConti = (path = "/teams/t1/conti/2026-09-13") =>
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/conti/:week" element={<ContiPage />} />
+        <Route path="/teams/:teamId/conti/:week" element={<ContiPage />} />
       </Routes>
     </MemoryRouter>
   );
@@ -141,7 +141,7 @@ const renderConti = (path = "/conti/2026-09-13") =>
 function WeekNav({ to }) {
   const navigate = useNavigate();
   return (
-    <button type="button" onClick={() => navigate(`/conti/${to}`)}>
+    <button type="button" onClick={() => navigate(`/teams/t1/conti/${to}`)}>
       주차이동
     </button>
   );
@@ -149,10 +149,10 @@ function WeekNav({ to }) {
 
 const renderContiWithWeekNav = (to) =>
   render(
-    <MemoryRouter initialEntries={["/conti/2026-09-13"]}>
+    <MemoryRouter initialEntries={["/teams/t1/conti/2026-09-13"]}>
       <Routes>
         <Route
-          path="/conti/:week"
+          path="/teams/:teamId/conti/:week"
           element={
             <>
               <WeekNav to={to} />
@@ -635,7 +635,7 @@ describe("PDF 내려받기", () => {
     // Sunday and prints the Sunday's PDF. A filename built from the URL would
     // label it with a day the file never mentions.
     const calls = mockApi({ conti: { body: contiOf([[A, B], [C_WITH_FILE]], "2026-09-13") } });
-    renderConti("/conti/2026-09-09");
+    renderConti("/teams/t1/conti/2026-09-09");
     await waitForLoaded();
 
     // Act
@@ -790,7 +790,7 @@ describe("코드리뷰 반영", () => {
         headers: { "Content-Disposition": 'attachment; filename="conti-named-by-server.pdf"' },
       },
     });
-    renderConti("/conti/2026-09-09");
+    renderConti("/teams/t1/conti/2026-09-09");
     await waitForLoaded();
 
     // Act
@@ -914,5 +914,75 @@ describe("코드리뷰 반영", () => {
 
     // Assert — still just the one PATCH the button started.
     expect(patchCalls(calls)).toHaveLength(1);
+  });
+});
+
+// AC-413: the page sits under a team's address, and every request it makes
+// names that team — a request to the old unprefixed /weeks/... would reach
+// whichever team the server picked, or a 409 for an account in two.
+describe("팀 주소", () => {
+  const TEAM_WEEK = /\/teams\/t1\/weeks\/2026-09-13\//;
+
+  // AC-413
+  it("그 팀 주차의 콘티를 팀 주소로 읽어야 한다", async () => {
+    // Arrange
+    const calls = mockApi();
+
+    // Act
+    renderConti();
+    await waitForLoaded();
+
+    // Assert
+    const reads = calls.filter((call) => call.method === "GET");
+    expect(reads).toHaveLength(1);
+    expect(reads[0].url).toMatch(/\/teams\/t1\/weeks\/2026-09-13\/conti$/);
+  });
+
+  // AC-413
+  it("순서를 바꾸면 그 팀 주차의 순서 주소로 보내야 한다", async () => {
+    // Arrange
+    const calls = mockApi();
+    renderConti();
+    await waitForLoaded();
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: "믿음 아래로" }));
+
+    // Assert
+    await waitFor(() => expect(patchCalls(calls)).toHaveLength(1));
+    expect(patchCalls(calls)[0].url).toMatch(/\/teams\/t1\/weeks\/2026-09-13\/conti\/order$/);
+    expect(calls.every((call) => TEAM_WEEK.test(call.url))).toBe(true);
+  });
+
+  // AC-413
+  it("PDF는 그 팀 주차의 PDF 주소로 받아야 한다", async () => {
+    // Arrange
+    const calls = mockApi({ conti: { body: THREE_SONGS_ALL_WITH_FILES } });
+    renderConti();
+    await waitForLoaded();
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: "PDF 내려받기" }));
+
+    // Assert
+    await waitFor(() => expect(calls.some((call) => call.url.endsWith("/pdf"))).toBe(true));
+    expect(calls.find((call) => call.url.endsWith("/pdf")).url).toMatch(
+      /\/teams\/t1\/weeks\/2026-09-13\/pdf$/
+    );
+    expect(calls.every((call) => TEAM_WEEK.test(call.url))).toBe(true);
+  });
+
+  // AC-413
+  it("속하지 않은 팀이라 404를 받으면 팀 화면 거부 안내만 보여줘야 한다", async () => {
+    // Arrange
+    mockApi({ conti: { status: 404, body: { detail: "팀을 찾을 수 없습니다." } } });
+
+    // Act
+    renderConti();
+
+    // Assert — the denial and a way back, and not one slot drawn.
+    expect(await screen.findByText(/이 팀의 화면을 볼 수 없습니다/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "메인으로" }).getAttribute("href")).toBe("/");
+    expect(screen.queryAllByRole("group")).toHaveLength(0);
   });
 });

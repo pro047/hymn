@@ -72,6 +72,10 @@ CHECK_EMAIL_LIMIT = "10/minute"
 # a stolen token cannot churn a church's code faster than its members can be told.
 CHECK_CHURCH_LIMIT = "10/minute"
 ROTATE_JOIN_CODE_LIMIT = "10/minute"
+# Authenticated, but the code is a guessable-in-principle secret and this is the
+# route that tests guesses against every team at once, so it is capped like the
+# other credential checks.
+JOIN_TEAM_LIMIT = "10/minute"
 LOGIN_LIMIT = "10/minute"
 # Authenticated and once-in-a-while, like ROTATE. It is capped anyway because a
 # wrong current password is refused without touching login_guard — on purpose,

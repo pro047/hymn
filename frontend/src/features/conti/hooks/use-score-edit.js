@@ -33,7 +33,7 @@ export function dataUrlToBlob(dataUrl) {
  * `scoreId` null means the editor is closed; nothing is fetched and the last
  * sheet's data is dropped rather than left to flash under the next one.
  */
-export function useScoreEdit(scoreId) {
+export function useScoreEdit(teamId, scoreId) {
   const [sourceImageUrl, setSourceImageUrl] = useState(null);
   const [editDoc, setEditDoc] = useState(null);
   const [hasEdit, setHasEdit] = useState(false);
@@ -47,7 +47,7 @@ export function useScoreEdit(scoreId) {
   const currentScoreIdRef = useRef(scoreId);
   useEffect(() => {
     currentScoreIdRef.current = scoreId;
-  }, [scoreId]);
+  }, [teamId, scoreId]);
 
   useEffect(() => {
     if (!scoreId) {
@@ -66,7 +66,7 @@ export function useScoreEdit(scoreId) {
     setEditDoc(null);
     setHasEdit(false);
     setError("");
-    apiFetch(API_PATHS.scoreEdit(scoreId))
+    apiFetch(API_PATHS.teamScoreEdit(teamId, scoreId))
       .then(async (response) => {
         if (!active) return;
         if (!response.ok) {
@@ -88,7 +88,7 @@ export function useScoreEdit(scoreId) {
     return () => {
       active = false;
     };
-  }, [scoreId]);
+  }, [teamId, scoreId]);
 
   /** Sign, upload, then record — in that order, and only on success of each.
    *
@@ -102,7 +102,9 @@ export function useScoreEdit(scoreId) {
       setIsSaving(true);
       setError("");
       try {
-        const issued = await apiFetch(API_PATHS.scoreEditedFile(scoreId), { method: "POST" });
+        const issued = await apiFetch(API_PATHS.teamScoreEditedFile(teamId, scoreId), {
+          method: "POST",
+        });
         if (!issued.ok) {
           // Through readApiError like every other call here. This route
           // answers 403 to anyone but the leader (require_leader), and a
@@ -125,7 +127,7 @@ export function useScoreEdit(scoreId) {
           throw new Error("S3 업로드에 실패했습니다.");
         }
 
-        const saved = await apiFetch(API_PATHS.scoreEdit(scoreId), {
+        const saved = await apiFetch(API_PATHS.teamScoreEdit(teamId, scoreId), {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ edited_file_uri: s3Key, edit_doc: doc }),
@@ -147,7 +149,7 @@ export function useScoreEdit(scoreId) {
         setIsSaving(false);
       }
     },
-    [scoreId]
+    [teamId, scoreId]
   );
 
   /** Back to the song's own sheet.
@@ -161,7 +163,9 @@ export function useScoreEdit(scoreId) {
     setIsSaving(true);
     setError("");
     try {
-      const response = await apiFetch(API_PATHS.scoreEdit(scoreId), { method: "DELETE" });
+      const response = await apiFetch(API_PATHS.teamScoreEdit(teamId, scoreId), {
+        method: "DELETE",
+      });
       if (currentScoreIdRef.current !== scoreId) return { ok: false };
       if (!response.ok) {
         const apiError = await readApiError(response, "편집 내용을 지우지 못했습니다.", []);
@@ -178,7 +182,7 @@ export function useScoreEdit(scoreId) {
     } finally {
       setIsSaving(false);
     }
-  }, [scoreId]);
+  }, [teamId, scoreId]);
 
   return { sourceImageUrl, editDoc, hasEdit, isLoading, isSaving, error, save, clear };
 }

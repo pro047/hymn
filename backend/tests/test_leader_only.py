@@ -43,6 +43,9 @@ SONG_TITLE = "Amazing Grace"
 MEMBER_ALLOWED = {
     ("GET", "/scores"),
     ("GET", "/scores/{score_id}"),
+    # AC-17: the same two reads under a team's address, and nothing more.
+    ("GET", "/teams/{team_id}/scores"),
+    ("GET", "/teams/{team_id}/scores/{score_id}"),
 }
 
 
@@ -134,6 +137,28 @@ LEADER_ONLY = {
     ),
 }
 
+TEAM_PREFIX = "/teams/{team_id}"
+
+
+def _on_team_path(build):
+    """The same request, sent to the church's team by its address."""
+
+    def team_request(c):
+        path, kwargs = build(c)
+        return f"/teams/{c.team_id}{path}", kwargs
+
+    return team_request
+
+
+# AC-17: every leader-only route above is leader-only under /teams/{team_id} too
+# (16), and so are the two invite-code routes that exist only there (2) — 18.
+TEAM_LEADER_ONLY = {(method, TEAM_PREFIX + path): _on_team_path(build) for (method, path), build in LEADER_ONLY.items()}
+TEAM_LEADER_ONLY[("GET", "/teams/{team_id}/join-code")] = lambda c: (f"/teams/{c.team_id}/join-code", {})
+TEAM_LEADER_ONLY[("POST", "/teams/{team_id}/join-code")] = lambda c: (f"/teams/{c.team_id}/join-code", {})
+# AC-405: the team's member list is the leader's as well — 19.
+TEAM_LEADER_ONLY[("GET", "/teams/{team_id}/members")] = lambda c: (f"/teams/{c.team_id}/members", {})
+LEADER_ONLY.update(TEAM_LEADER_ONLY)
+
 
 @pytest.fixture()
 def sheet_reader():
@@ -189,6 +214,34 @@ def test_a_member_should_still_list_the_churchs_scores(client):
     # Assert
     assert response.status_code == 200, response.text
     assert [item["id"] for item in response.json()] == [church.score_id]
+
+
+# AC-17
+def test_the_team_routes_should_add_exactly_eighteen_leader_only_and_two_member_routes_AC_17():
+    # Assert
+    team_routes = {route for route in set(LEADER_ONLY) | MEMBER_ALLOWED if route[1].startswith("/teams/")}
+    assert len(TEAM_LEADER_ONLY) == 19
+    assert len(team_routes) == 21
+    assert {route for route in MEMBER_ALLOWED if route[1].startswith("/teams/")} == {
+        ("GET", "/teams/{team_id}/scores"),
+        ("GET", "/teams/{team_id}/scores/{score_id}"),
+    }
+
+
+# AC-17
+def test_a_member_should_still_list_and_open_the_teams_scores_on_the_team_path_AC_17(client):
+    # Arrange
+    church = Church(client)
+
+    # Act
+    listed = client.get(f"/teams/{church.team_id}/scores", headers=church.member)
+    opened = client.get(f"/teams/{church.team_id}/scores/{church.score_id}", headers=church.member)
+
+    # Assert
+    assert listed.status_code == 200, listed.text
+    assert [item["id"] for item in listed.json()] == [church.score_id]
+    assert opened.status_code == 200, opened.text
+    assert opened.json()["title"] == SONG_TITLE
 
 
 def test_a_member_should_still_open_one_of_the_churchs_scores(client):

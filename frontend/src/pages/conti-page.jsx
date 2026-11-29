@@ -7,9 +7,10 @@ import ContiPreview from "../features/conti/components/conti-preview";
 import ScoreEditorDialog from "../features/conti/components/score-editor-dialog";
 import { useConti } from "../features/conti/hooks/use-conti";
 import { useScoreEdit } from "../features/conti/hooks/use-score-edit";
+import { TeamDenied } from "../features/team/components/team-notice";
 
 export default function ContiPage() {
-  const { week } = useParams();
+  const { teamId, week } = useParams();
   const {
     weekOf,
     pages,
@@ -18,17 +19,18 @@ export default function ContiPage() {
     isSaving,
     isDownloading,
     error,
+    notFound,
     moveSlot,
     splitPage,
     downloadPdf,
     refresh,
-  } = useConti(week);
+  } = useConti(teamId, week);
 
   // The whole conti item, not just its id: the dialog needs the title too,
   // and it is already on screen — asking the server for it again would be a
   // round trip for something this component is holding.
   const [editing, setEditing] = useState(null);
-  const edit = useScoreEdit(editing?.score_id ?? null);
+  const edit = useScoreEdit(teamId, editing?.score_id ?? null);
 
   const handleEdit = (item) => setEditing(item);
   const handleCloseEditor = () => setEditing(null);
@@ -61,6 +63,10 @@ export default function ContiPage() {
     .filter((item) => !item.image_url)
     .map((item) => item.title);
   const canMakePdf = hasSongs && songsWithoutFile.length === 0;
+
+  // The layout already vets the team against GET /teams; this covers the
+  // server saying no anyway (membership removed since the list was read).
+  if (notFound) return <TeamDenied />;
 
   return (
     <div className="min-h-screen bg-white text-stone-900">

@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { changePassword } from "../api/password";
@@ -26,7 +26,7 @@ import { Label } from "../components/ui/label";
  * not show a confirmation — it navigates to /login and lets that screen say so.
  * Anything rendered here would be gone before it could be read.
  */
-export default function AccountPage() {
+export default function AccountPage({ teamsSection = null }: { teamsSection?: ReactNode } = {}) {
   const navigate = useNavigate();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -92,7 +92,10 @@ export default function AccountPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-white px-4 text-stone-900 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-md">
+      <div className="mx-auto w-full max-w-md space-y-4 py-6">
+        {/* A slot, not an import: the teams list asks the server on mount, and
+            this page's own tests answer nothing but /auth/password. */}
+        {teamsSection}
         <Card className="border-stone-200">
           <CardContent className="pt-6">
             <h1 className="mb-4 text-[15px] font-medium text-stone-800">비밀번호 변경</h1>

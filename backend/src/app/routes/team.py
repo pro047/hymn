@@ -1,0 +1,117 @@
+from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy.orm import Session
+
+from app.db import get_session
+from app.deps import Caller, get_signed_in_user, require_leader
+from app.models import Team, User
+from app.rate_limit import JOIN_TEAM_LIMIT, ROTATE_JOIN_CODE_LIMIT, limiter
+from app.routes.auth import INVALID_JOIN_CODE_MESSAGE
+from app.schemas.auth import JoinCodeResponse
+from app.schemas.team import JoinTeamRequest, TeamMember, TeamSummary
+from app.services.team import (
+    AlreadyMemberError,
+    InvalidJoinCodeError,
+    join_team_by_code,
+    my_teams,
+    rotate_team_join_code,
+    team_members,
+)
+
+# Rendered straight to the user, like the other routers' messages.
+ALREADY_MEMBER_MESSAGE = "이미 속한 팀입니다."
+TEAM_MISSING_MESSAGE = "팀을 찾을 수 없습니다."
+
+# The account's own teams and joining one: about the person, not about any one
+# team, so nothing here asks which team the request is for.
+router = APIRouter(prefix="/teams", tags=["teams"])
+
+# Mounted by main.py under /teams/{team_id}, so require_leader reads the team
+# from the path like every other team route.
+team_router = APIRouter(tags=["teams"])
+
+
+@router.get("", response_model=list[TeamSummary])
+def list_my_teams(
+    user: User = Depends(get_signed_in_user),
+    session: Session = Depends(get_session),
+):
+    return [
+        TeamSummary(
+            id=team.id,
+            name=team.name,
+            church_id=church.id,
+            church_name=church.name,
+            role=membership.role,
+        )
+        for membership, team, church in my_teams(session, user_id=user.id)
+    ]
+
+
+@router.post("/join", response_model=TeamSummary, status_code=201)
+@limiter.limit(JOIN_TEAM_LIMIT)
+def join_team(
+    request: Request,
+    payload: JoinTeamRequest,
+    user: User = Depends(get_signed_in_user),
+    session: Session = Depends(get_session),
+):
+    """Adds the caller to the team that owns the code, as a member."""
+    try:
+        membership, team, church = join_team_by_code(session, user=user, join_code=payload.join_code)
+    except InvalidJoinCodeError:
+        raise HTTPException(status_code=403, detail=INVALID_JOIN_CODE_MESSAGE) from None
+    except AlreadyMemberError:
+        raise HTTPException(status_code=409, detail=ALREADY_MEMBER_MESSAGE) from None
+    # Read before the commit: commit() expires every loaded attribute.
+    summary = TeamSummary(
+        id=team.id,
+        name=team.name,
+        church_id=church.id,
+        church_name=church.name,
+        role=membership.role,
+    )
+    session.commit()
+    return summary
+
+
+@team_router.get("/join-code", response_model=JoinCodeResponse)
+def read_team_join_code(
+    caller: Caller = Depends(require_leader),
+    session: Session = Depends(get_session),
+):
+    team = session.get(Team, caller.team_id)
+    if team is None:
+        raise HTTPException(status_code=404, detail=TEAM_MISSING_MESSAGE)
+    return JoinCodeResponse(code=team.join_code)
+
+
+@team_router.get("/members", response_model=list[TeamMember])
+def list_team_members(
+    caller: Caller = Depends(require_leader),
+    session: Session = Depends(get_session),
+):
+    return [
+        TeamMember(
+            user_id=user.id,
+            name=user.name,
+            role=membership.role,
+            joined_at=membership.created_at,
+        )
+        for membership, user in team_members(session, team_id=caller.team_id)
+    ]
+
+
+@team_router.post("/join-code", response_model=JoinCodeResponse)
+@limiter.limit(ROTATE_JOIN_CODE_LIMIT)
+def rotate_join_code_of_team(
+    request: Request,
+    caller: Caller = Depends(require_leader),
+    session: Session = Depends(get_session),
+):
+    """Replaces the team's invite code; the old one stops working at once."""
+    team = session.get(Team, caller.team_id)
+    if team is None:
+        raise HTTPException(status_code=404, detail=TEAM_MISSING_MESSAGE)
+    code = rotate_team_join_code(session, team)
+    session.commit()
+    return JoinCodeResponse(code=code)

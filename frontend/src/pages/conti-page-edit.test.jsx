@@ -202,9 +202,9 @@ function mockApi({
 
 const renderConti = () =>
   render(
-    <MemoryRouter initialEntries={["/conti/2026-09-13"]}>
+    <MemoryRouter initialEntries={["/teams/t1/conti/2026-09-13"]}>
       <Routes>
-        <Route path="/conti/:week" element={<ContiPage />} />
+        <Route path="/teams/:teamId/conti/:week" element={<ContiPage />} />
       </Routes>
     </MemoryRouter>
   );
@@ -1957,5 +1957,55 @@ describe("실행 취소 — 도구를 바꿔 글자를 끝냈을 때", () => {
         .getObjects()
         .filter((o) => o.type === "path")
     ).toHaveLength(1);
+  });
+});
+
+// AC-413: the editor reads and writes under the team in the address. The old
+// unprefixed /scores/... would answer for whichever team the server picked.
+describe("팀 주소", () => {
+  // AC-413
+  it("편집을 열면 그 팀의 곡 편집 주소를 읽어야 한다", async () => {
+    // Arrange
+    const calls = mockApi();
+    renderConti();
+
+    // Act
+    await openEditor();
+
+    // Assert
+    const reads = callsTo(calls, "/scores/a/edit", "GET");
+    expect(reads).toHaveLength(1);
+    expect(reads[0].url).toMatch(/\/teams\/t1\/scores\/a\/edit$/);
+  });
+
+  // AC-413
+  it("저장은 팀 주소의 서명, S3 업로드, 팀 주소의 기록 순서여야 한다", async () => {
+    // Arrange
+    const calls = mockApi();
+    renderConti();
+    await openEditor();
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    // Assert — the path from /teams/ on, so the team segment is part of what
+    // is compared (VITE_API_BASE_URL is unset under vitest).
+    await waitFor(() => expect(callsTo(calls, "/scores/a/edit", "PUT")).toHaveLength(1));
+    const saveSequence = calls
+      .filter(
+        (call) =>
+          call.url.endsWith("/edited-file") ||
+          call.url.startsWith("https://s3.test/") ||
+          (call.url.endsWith("/scores/a/edit") && call.method === "PUT")
+      )
+      .map(
+        (call) =>
+          `${call.method} ${call.url.replace(/\?.*/, "").replace(/^.*?(?=\/teams\/|https:)/, "")}`
+      );
+    expect(saveSequence).toEqual([
+      "POST /teams/t1/scores/a/edited-file",
+      "PUT https://s3.test/put",
+      "PUT /teams/t1/scores/a/edit",
+    ]);
   });
 });

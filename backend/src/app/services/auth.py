@@ -21,12 +21,18 @@ from app.models import (
     RefreshToken,
     Team,
     User,
-    generate_join_code,
     naive_utc_now,
 )
 from app.schemas.auth import SignupRequest
 from app.services import token_sweep
-from app.services.team import create_default_team, default_team_of
+from app.services.team import (
+    InvalidJoinCodeError,  # noqa: F401 -- re-exported: callers and tests import it from here
+    create_default_team,
+    default_team_of,
+    oldest_membership,
+    rotate_team_join_code,
+    team_of_church_by_code,
+)
 
 if TYPE_CHECKING:
     from app.deps import Caller
@@ -67,10 +73,6 @@ class AccountLockedError(AuthError):
 
 class ChurchMissingError(AuthError):
     pass
-
-
-class InvalidJoinCodeError(AuthError):
-    """No code, or the wrong one, for a church that already exists."""
 
 
 class NotChurchLeaderError(AuthError):
@@ -114,14 +116,14 @@ class AuthResult:
     tokens: TokenBundle
 
 
-def visible_join_code(role: str, church: Church) -> str | None:
-    """The church's invite code, but only to the account that may rotate it.
+def visible_join_code(role: str, team: Team) -> str | None:
+    """The team's invite code, but only to the account that may rotate it.
 
-    Anyone holding this string can join the church and then read every score in
+    Anyone holding this string can join the team and then read every score in
     it, so it goes to the leader and stops there. A member has no use for it
     that outweighs leaving a live credential in their browser storage.
     """
-    return church.join_code if role == "leader" else None
+    return team.join_code if role == "leader" else None
 
 
 def _snapshot(
@@ -149,7 +151,7 @@ def _snapshot(
         name=user.name,
         role=membership.role,
         church_name=church.name,
-        church_code=visible_join_code(membership.role, church) if reveal_code else None,
+        church_code=visible_join_code(membership.role, membership.team) if reveal_code else None,
         tokens=tokens,
     )
 
@@ -206,35 +208,18 @@ def authenticate(session: Session, *, email: str, password: str) -> AuthResult:
         raise InvalidCredentialsError
     login_guard.clear(email)
 
-    membership = user.membership
+    # The oldest membership, whatever the account's team count: login must work
+    # for someone in several teams, and the team named here is only the body's
+    # and the token claim's placeholder — data routes read the membership row.
+    membership = oldest_membership(user)
     church = session.get(Church, membership.team.church_id) if membership is not None else None
     if membership is None or church is None:
         raise ChurchMissingError
 
-    tokens = issue_token_bundle(session, user=user, team_id=membership.team_id)
+    tokens = issue_token_bundle(session, user=user, membership=membership)
     result = _snapshot(user, membership, church, tokens, reveal_code=False)
     session.commit()
     return result
-
-
-def require_join_code(church: Church, join_code: str | None) -> None:
-    """Lets the signup into an existing church, or raises.
-
-    The name on its own used to be the whole gate: knowing what a congregation
-    calls itself made you a member of it, and a member passes the tenancy check
-    on every score that church owns. `join_code` must already be normalized —
-    SignupRequest folds case and whitespace before this sees it.
-
-    Compared as bytes through compare_digest because the code is a shared
-    secret and `==` stops at the first differing character, which is how a
-    secret gets recovered one character at a time. Bytes rather than str: the
-    str form of compare_digest raises TypeError on non-ASCII input, and a
-    caller can put anything at all in this field.
-    """
-    if not join_code or not secrets.compare_digest(
-        join_code.encode("utf-8"), church.join_code.encode("utf-8")
-    ):
-        raise InvalidJoinCodeError
 
 
 def _get_or_create_church(
@@ -244,14 +229,18 @@ def _get_or_create_church(
 
     Founding a church elects you its leader: somebody has to be able to hand
     the invite code out, and the first account is the only candidate. Joining
-    one costs the code and grants nothing beyond membership.
+    one costs a team's code and grants nothing beyond membership.
+
+    The name on its own used to be the whole gate: knowing what a congregation
+    calls itself made you a member of it, and a member passes the tenancy check
+    on every score that church owns. `join_code` must already be normalized —
+    SignupRequest folds case and whitespace before this sees it.
     """
     church = session.query(Church).filter(Church.name == name).first()
     if church is not None:
         # Checked before the address is filled in below: an uninvited caller
         # must not be able to edit the church they were refused.
-        require_join_code(church, join_code)
-        team = _default_team_or_missing(session, church)
+        team = team_of_church_by_code(church, join_code)
         if not church.address:
             church.address = address
         return church, team, "member"
@@ -263,8 +252,7 @@ def _get_or_create_church(
     # INSERT. The caller believed they were founding it, so they have no
     # code to offer and get the same refusal as any other uninvited join —
     # the alternative is making a stranger a member by accident of timing.
-    require_join_code(created, join_code)
-    return created, _default_team_or_missing(session, created), "member"
+    return created, team_of_church_by_code(created, join_code), "member"
 
 
 def _default_team_or_missing(session: Session, church: Church) -> Team:
@@ -313,7 +301,7 @@ def create_or_join_church(session: Session, *, name: str, address: str) -> tuple
 
 
 def rotate_join_code(session: Session, *, caller: "Caller") -> str:
-    """Issues a fresh invite code, retiring the one already in circulation.
+    """Issues a fresh invite code for the caller's team, retiring the old one.
 
     This is the whole answer to a leaked code — there is no revocation list and
     no per-invite record, so the only way to stop a string that has escaped is
@@ -322,16 +310,11 @@ def rotate_join_code(session: Session, *, caller: "Caller") -> str:
     if caller.role != "leader":
         raise NotChurchLeaderError
 
-    church = session.get(Church, caller.church_id)
-    if church is None:
+    team = session.get(Team, caller.team_id)
+    if team is None:
         raise ChurchMissingError
 
-    # Returned from the local rather than read back off the ORM: commit()
-    # expires every loaded attribute, so `church.join_code` afterwards would
-    # cost another SELECT — the same reason AuthResult is taken before the
-    # commit rather than after it.
-    code = generate_join_code()
-    church.join_code = code
+    code = rotate_team_join_code(session, team)
     session.commit()
     return code
 
@@ -400,10 +383,13 @@ def register_user(session: Session, payload: SignupRequest) -> AuthResult:
     )
 
     insert_new_user(session, user)
-    membership = Membership(user_id=user.id, team_id=team.id, role=role)
+    # team= as well as team_id=: the session does not autoflush, so a pending
+    # row built from the id alone has team None, and the token claims and the
+    # response read membership.team before the commit.
+    membership = Membership(user_id=user.id, team_id=team.id, team=team, role=role)
     session.add(membership)
 
-    tokens = issue_token_bundle(session, user=user, team_id=team.id)
+    tokens = issue_token_bundle(session, user=user, membership=membership)
     result = _snapshot(user, membership, church, tokens, reveal_code=True)
     # One commit for the account, the church and the refresh token together.
     # Committing the user first and the token second could leave a registered
@@ -433,17 +419,19 @@ def decode_token(token: str) -> dict:
     return jwt.decode(token, _jwt_secret(), algorithms=[JWT_ALGORITHM])
 
 
-def issue_token_bundle(session: Session, *, user: User, team_id: str) -> TokenBundle:
+def issue_token_bundle(session: Session, *, user: User, membership: Membership) -> TokenBundle:
     jti = str(uuid.uuid4())
     now = datetime.now(UTC)
-    membership = user.membership
+    church_id = membership.team.church_id
     access = _encode_token(
         {
             "sub": user.id,
-            "team_id": team_id,
+            # Only its presence is checked; for an account in several teams it
+            # is the oldest one, a placeholder and not a data scope.
+            "team_id": membership.team_id,
             # Kept for clients that copy claims; nothing reads these two.
-            "church_id": membership.team.church_id if membership else None,
-            "role": membership.role if membership else None,
+            "church_id": church_id,
+            "role": membership.role,
             "type": "access",
             # The version this token is valid under. A password change or a
             # replay revocation bumps user.token_version, and get_current_user
@@ -456,8 +444,8 @@ def issue_token_bundle(session: Session, *, user: User, team_id: str) -> TokenBu
     refresh = _encode_token(
         {
             "sub": user.id,
-            "team_id": team_id,
-            "church_id": membership.team.church_id if membership else None,
+            "team_id": membership.team_id,
+            "church_id": church_id,
             "type": "refresh",
             "jti": jti,
         },
@@ -536,13 +524,14 @@ def rotate_refresh_token(session: Session, refresh_token: str) -> TokenBundle:
     claims = _refresh_claims(refresh_token)
 
     user = session.get(User, claims["sub"])
-    if user is None or user.membership is None:
+    membership = oldest_membership(user) if user is not None else None
+    if user is None or membership is None:
         raise InvalidRefreshTokenError
 
     if _claim_refresh_token(session, jti=claims["jti"], user_id=claims["sub"]) != 1:
         _reject_or_revoke_reuse(session, jti=claims["jti"], user=user)
 
-    tokens = issue_token_bundle(session, user=user, team_id=user.membership.team_id)
+    tokens = issue_token_bundle(session, user=user, membership=membership)
     session.commit()
     return tokens
 

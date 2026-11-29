@@ -68,7 +68,7 @@ beforeEach(() => {
 });
 
 async function mountedHook() {
-  const { result } = renderHook(() => useScores());
+  const { result } = renderHook(() => useScores({ teamId: "t1" }));
   await waitFor(() => expect(calls).toEqual(expect.arrayContaining(["GET /scores", "GET /songs"])));
   calls = [];
   return result;
@@ -77,15 +77,28 @@ async function mountedHook() {
 it("마운트하면 악보 목록을 토큰을 싣는 apiFetch로 불러야 한다", async () => {
   // Arrange & Act — the bare fetch sent no token, so the server could only
   // answer with every church's list.
-  renderHook(() => useScores());
+  renderHook(() => useScores({ teamId: "t1" }));
   await waitFor(() => expect(calls).toContain("GET /songs"));
 
   // Assert
   const listRequests = apiFetch.mock.calls.filter(([url, options]) =>
     isScoreListRequest(url, options)
   );
-  expect(listRequests.map(([url]) => url)).toEqual([API_PATHS.scores]);
+  // AC-426: the list is the team's, read under the team id the hook was given.
+  expect(listRequests.map(([url]) => url)).toEqual([API_PATHS.teamScores("t1")]);
   expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+// AC-426
+it("마운트하면 두 목록 모두 받은 팀 id의 주소로 불러야 한다", async () => {
+  // Arrange & Act
+  renderHook(() => useScores({ teamId: "t1" }));
+  await waitFor(() => expect(calls).toContain("GET /songs"));
+
+  // Assert — the library too, and no request left on the old unprefixed path.
+  const urls = apiFetch.mock.calls.map(([url]) => String(url));
+  expect(urls).toContain(API_PATHS.teamSongs("t1"));
+  expect(urls.every((url) => url.includes("/teams/t1/"))).toBe(true);
 });
 
 it("수정한 뒤 목록을 다시 부를 때도 apiFetch를 써야 한다", async () => {
@@ -196,7 +209,7 @@ it("서명 발급이 실패하면 업로드를 시도하지 않아야 한다", a
 
 it("로그인 상태면 마운트할 때 보관함 목록도 불러야 한다", async () => {
   // Arrange & Act — the library tab and the upload dialog both draw this list.
-  renderHook(() => useScores());
+  renderHook(() => useScores({ teamId: "t1" }));
   await waitFor(() => expect(calls).toContain("GET /songs"));
 
   // Assert
@@ -216,7 +229,7 @@ it("scores에 song_id가 있으면 곡 수를 distinct song_id로 세어야 한�
   apiFetch.mockImplementation(apiFetchListing(items));
 
   // Act
-  const { result } = renderHook(() => useScores());
+  const { result } = renderHook(() => useScores({ teamId: "t1" }));
 
   // Assert
   await waitFor(() => expect(result.current.scores.length).toBe(5));
@@ -235,7 +248,7 @@ it("song_id가 없는 항목은 title로 곡 수를 세어야 한다", async () 
   apiFetch.mockImplementation(apiFetchListing(items));
 
   // Act
-  const { result } = renderHook(() => useScores());
+  const { result } = renderHook(() => useScores({ teamId: "t1" }));
 
   // Assert — {s1, B, C}
   await waitFor(() => expect(result.current.scores.length).toBe(4));
@@ -420,7 +433,7 @@ const MISMATCH = "그 주차의 곡 전체를 한 번씩 보내야 합니다.";
 const SAVED_NOT_REREAD = "순서는 저장했지만 목록을 다시 불러오지 못했습니다.";
 
 const isOrderPatch = (url, options = {}) =>
-  String(url) === API_PATHS.weekContiOrder(WEEK_OF) && options.method === "PATCH";
+  String(url) === API_PATHS.teamWeekContiOrder("t1", WEEK_OF) && options.method === "PATCH";
 
 /** apiFetch with the order PATCH and the score list answered by the test. */
 function apiFetchReorder({ patch, listing = async () => ok(LISTED) }) {
@@ -457,7 +470,7 @@ it("순서 저장은 주차 순서 PATCH 를 score_id 만 실어 보내고 목�
   expect(calls[0].startsWith("PATCH ")).toBe(true);
   expect(calls[1]).toBe("GET /scores");
   const [url, options] = apiFetch.mock.calls.find(([, init]) => init?.method === "PATCH");
-  expect(url).toBe(API_PATHS.weekContiOrder(WEEK_OF));
+  expect(url).toBe(API_PATHS.teamWeekContiOrder("t1", WEEK_OF));
   expect(options.headers).toEqual({ "Content-Type": "application/json" });
   const body = JSON.parse(options.body);
   expect(body).toEqual({ items: [{ score_id: "u2" }, { score_id: "u1" }] });
@@ -646,7 +659,7 @@ it("곡 제목만 바꾸면 곡 PATCH 에 title 만 싣고 보관함만 다시 �
   expect(outcome).toEqual({ ok: true });
   expect(calls).toEqual(["PATCH /songs/song-1", "GET /songs"]);
   const [url, options] = apiFetch.mock.calls.find(([, init]) => init?.method === "PATCH");
-  expect(url).toBe(API_PATHS.song(SONG_ID));
+  expect(url).toBe(API_PATHS.teamSong("t1", SONG_ID));
   expect(options.headers).toEqual({ "Content-Type": "application/json" });
   expect(patchBody()).toEqual({ title: "새 제목" });
   expect(calls).not.toContain("GET /scores");
@@ -675,7 +688,7 @@ it("곡 파일만 바꾸면 곡 서명·업로드·PATCH 순서로 file_uri 만 
     "PATCH /songs/song-1",
   ]);
   const [signUrl, signOptions] = apiFetch.mock.calls.find(([, init]) => init?.method === "POST");
-  expect(signUrl).toBe(API_PATHS.songFile(SONG_ID));
+  expect(signUrl).toBe(API_PATHS.teamSongFile("t1", SONG_ID));
   expect(JSON.parse(signOptions.body)).toEqual({
     filename: "rescan.png",
     content_type: "image/png",
@@ -940,7 +953,7 @@ it("주차 악보 파일 교체는 곡 서명이 아니라 악보 서명 경로�
 
   // Assert
   const [signUrl] = apiFetch.mock.calls.find(([, init]) => init?.method === "POST");
-  expect(signUrl).toBe(API_PATHS.scoreFile("score-1"));
+  expect(signUrl).toBe(API_PATHS.teamScoreFile("t1", "score-1"));
   expect(calls).not.toContain("GET /songs");
 });
 
@@ -1029,7 +1042,7 @@ it("곡 삭제를 확인하면 곡 DELETE 뒤 보관함과 악보 목록을 다�
   expect(calls[0]).toBe("DELETE /songs/song-1");
   expect([...calls.slice(1)].sort()).toEqual(["GET /scores", "GET /songs"]);
   const [url, options] = apiFetch.mock.calls.find(([, init]) => init?.method === "DELETE");
-  expect(url).toBe(API_PATHS.song(SONG_ID));
+  expect(url).toBe(API_PATHS.teamSong("t1", SONG_ID));
   expect(options.method).toBe("DELETE");
   expect(result.current.librarySongs).toEqual([KEPT_SONG]);
   expect(result.current.scores).toEqual([ORPHANED_WEEK]);
