@@ -16,27 +16,27 @@ function TeamCard({ team, weekOf }) {
   return (
     <Link
       to={teamPaths.conti(team.id, weekOf)}
-      className="block rounded-lg border border-stone-200 bg-white p-4 hover:border-stone-400"
+      className="block rounded-lg border border-line bg-panel p-4 hover:border-line-2"
     >
       <div className="flex items-center gap-2">
-        <h2 className="text-base font-semibold text-stone-950">{team.name}</h2>
-        <span className="rounded-full border border-stone-200 px-2 py-0.5 text-[11px] text-stone-600">
+        <h2 className="text-base font-semibold text-ink">{team.name}</h2>
+        <span className="rounded-full border border-line px-2 py-0.5 text-meta text-ink-2">
           {roleLabel(team.role)}
         </span>
       </div>
-      <p className="mt-1 text-xs text-stone-500">
+      <p className="mt-1 text-xs text-muted">
         {team.churchName} · 이번 주 {weekDayLabel(weekOf)}
       </p>
       {status === "ready" && scores.length > 0 ? (
-        <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-stone-800">
+        <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-ink-2">
           {scores.map((score) => (
             <li key={score.id}>{score.title}</li>
           ))}
         </ol>
       ) : status === "ready" ? (
-        <p className="mt-3 text-sm text-stone-500">이번 주 콘티가 아직 비었습니다</p>
+        <p className="mt-3 text-sm text-muted">이번 주 콘티가 아직 비었습니다</p>
       ) : status === "error" || status === "notFound" ? (
-        <p className="mt-3 text-sm text-stone-500">곡을 불러오지 못했습니다.</p>
+        <p className="mt-3 text-sm text-muted">곡을 불러오지 못했습니다.</p>
       ) : null}
     </Link>
   );
@@ -53,7 +53,7 @@ export default function MainPage() {
       crumb={<span className="font-medium text-ink">메인</span>}
     >
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6">
-        {status === "loading" ? <p className="text-sm text-stone-500">불러오는 중…</p> : null}
+        {status === "loading" ? <p className="text-sm text-muted">불러오는 중…</p> : null}
         {status === "error" ? (
           <Alert variant="destructive">
             <AlertTitle>요청 실패</AlertTitle>
@@ -61,7 +61,7 @@ export default function MainPage() {
           </Alert>
         ) : null}
         {status === "ready" && teams.length === 0 ? (
-          <div className="space-y-1 text-sm text-stone-600">
+          <div className="space-y-1 text-sm text-ink-2">
             <p>아직 속한 팀이 없습니다.</p>
             <p>
               받은 초대 코드가 있으면{" "}
