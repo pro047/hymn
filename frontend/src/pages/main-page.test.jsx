@@ -111,7 +111,9 @@ async function findCard(teamId) {
   const href = `/teams/${teamId}/conti/${W}`;
   let card = null;
   await vi.waitFor(() => {
-    card = screen.getAllByRole("link").find((link) => link.getAttribute("href") === href);
+    card = within(screen.getByRole("main"))
+      .getAllByRole("link")
+      .find((link) => link.getAttribute("href") === href);
     expect(card, `no card linking to ${href}`).toBeTruthy();
   });
   return card;
@@ -126,7 +128,7 @@ describe("W00 메인", () => {
     await findCard("B");
 
     // Assert — exactly two cards, one per team
-    const cards = screen
+    const cards = within(screen.getByRole("main"))
       .getAllByRole("link")
       .filter((link) => /^\/teams\/[^/]+\/conti\//.test(link.getAttribute("href") ?? ""));
     expect(cards.map((card) => card.getAttribute("href"))).toEqual([
