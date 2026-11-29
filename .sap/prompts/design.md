@@ -1,50 +1,38 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### F-2b 팀 주소 웹 화면 + 팀원 목록 API (2026-11-29, 사람 결정)
+#### 스타일 M3-1 메인 카드 · 콘티 화면을 디자인 토큰으로 (2026-11-29, 사람 결정)
 
-정본: `docs/screens/f-2b-web.html`(화면 설계서 — 화면 배치 · 상태 · 부르는 API · 8절 API 대조표) · `docs/prd/f-2-multi-team.md` §9(결정).
-배경: F-2(`9541781`, develop `9a7096b`)가 백엔드에 `/teams/{team_id}/…` 경로 · `GET /teams` · `POST /teams/join` · `GET/POST /teams/{team_id}/join-code` 를 만들었다.
-웹은 아직 팀 없는 옛 경로(`frontend/src/api/paths.ts` 의 `/scores` · `/songs` · `/weeks`)를 불러서, 소속이 2개 이상인 계정은 409 로 멈춘다.
-PRD 의 US-1~US-5 중 백엔드 몫은 F-2 가 끝냈다 — 이번 과제는 **웹 화면 전부 + 백엔드 라우트 1개**다.
+정본: `docs/screens/style-linear.html`(시안 · 토큰 정리 v3) · `frontend/src/index.css`(토큰 정의 — 라이트 `:root` · 다크 `.dark`).
+배경: M1(`7a89a49`)이 색 · 글자 토큰과 `components/ui` 9개를, M2(`dbe601f` · `7d02f3e`)가 사이드바 · 다크 전환을 끝냈다.
+화면 파일은 아직 `stone-*` · `bg-white` 를 직접 써서 **다크에서 흰 판이 그대로 남는다.** 이번 과제는 그중 메인 카드와 콘티 화면만이다(M3 를 화면 묶음으로 쪼갠 첫 묶음).
+
+대상 파일 7개 (이 밖의 화면 파일은 바꾸지 않는다):
+`frontend/src/pages/main-page.jsx` · `frontend/src/pages/conti-page.jsx` · `frontend/src/features/conti/components/conti-preview.jsx` ·
+`frontend/src/features/conti/components/conti-slot.jsx` · `frontend/src/features/conti/components/score-editor-dialog.jsx` ·
+`frontend/src/features/score/components/saved-score-picker.jsx` · `frontend/src/features/team/components/team-notice.jsx`
 
 요구 (번호가 검증 기준이 된다):
-1. 백엔드: `GET /teams/{team_id}/members` 추가 — 인도자 전용(무토큰 401 · 팀원 403 "인도자만 할 수 있는 작업입니다." · 소속 아닌 팀 · 없는 팀 404).
-   응답은 목록 `[{user_id, name, role, joined_at}]` — **키가 정확히 이 4개**다(이메일 · 전화번호 없음, 테스트로 고정). `joined_at` = `memberships.created_at`.
-   정렬: 인도자 먼저, 같은 역할 안에서는 `joined_at` 오름차순. 로직은 `services/team.py`, 라우터는 파싱 · 응답만
-2. 새 라우트를 `backend/tests/test_leader_only.py` `LEADER_ONLY` 와 `backend/tests/test_church_isolation.py` 의 팀 경로 격리 케이스에 등록한다.
-   **사람 승인(2026-11-29)**: `test_leader_only.py:221` `== 18` → `== 19`, `:222` `== 20` → `== 21` 두 숫자만 바꾼다. 다른 기대값은 바꾸지 않는다
-3. `frontend/src/api/paths.ts`: 팀 데이터 경로(scores · songs · weeks · join-code)는 전부 `teamId` 를 받아 `/teams/{teamId}/…` 를 만든다.
-   팀 없는 옛 경로 키와 `authChurchJoinCode` 는 지운다. 완료 조건: `frontend/src` 의 테스트 아닌 파일에서 팀 없는 `/scores` · `/songs` · `/weeks` · `/auth/church/join-code` 호출 0건(grep)
-4. 라우트(`frontend/src/App.jsx`): `/` = W00 메인 · `/teams/:teamId/conti/:week` = W10 · `/teams/:teamId/library` = W11 · `/teams/:teamId/manage` = W19 · `/account` = W17.
-   `/conti/:week` · `/church` 라우트는 **지운다**(팀 주소로 보내지 않는다). `*` 는 지금의 `Navigate to="/"` 대신 **"없는 주소입니다" 화면** —
-   로그인 상태면 [메인으로](`/`), 비로그인이면 [로그인](`/login`). 로그인 성공 뒤에는 팀 수와 상관없이 `/`
-5. W00 메인: `GET /teams` 의 팀마다 카드 1개(팀 이름 · 역할 배지 · 교회 이름 · 다가오는 주일 날짜 · 그 주 곡 제목을 순서대로). 곡 목록은 인도자 · 팀원 모두
-   `GET /teams/{id}/scores` 를 `week_of` 로 거른다(`/weeks/…/conti` 는 인도자 전용이라 쓰지 않는다). 곡이 없으면 "이번 주 콘티가 아직 비었습니다".
-   카드를 누르면 `/teams/{id}/conti/{다가오는 주일}`. 팀 0개면 "아직 속한 팀이 없습니다" + 마이페이지 링크
-6. 팀 안 화면(W10 · W11 · W19) 헤더: "메인 › 팀 이름 + 역할 배지" 와 메뉴 — 인도자 [콘티][보관함][팀 관리], 팀원 [콘티]. 팀 이름 · 역할은 `GET /teams` 에서 주소의 팀 id 로 찾는다.
-   **화면 분기용 역할은 `/auth/me` 의 `role` 이 아니라 그 팀의 `role` 이다.** 팀 전환 드롭다운은 두지 않는다
-7. W10 콘티: 인도자는 지금 `/conti/:week` 화면의 기능(드래그 · 편집기 · PDF · 곡 넣기 …)이 **팀 경로로 그대로** 동작한다.
-   팀원은 **읽기 전용** — 그 주의 곡 제목 · 악보 이미지만, `GET /teams/{id}/scores` 를 주차로 거른다(드래그 · 편집 · 삭제 · PDF 없음).
-   주소의 팀이 `GET /teams` 에 없거나 API 가 404 면 "이 팀의 화면을 볼 수 없습니다" + [메인으로], 데이터는 하나도 그리지 않는다
-8. W11 보관함: 지금 홈의 "보관함" 탭(`SavedScoresCard`)과 "총 곡 수" · [새 악보 올리기]를 이 페이지로 옮긴다(인도자). 팀원이 주소를 치면 "보관함은 인도자만 볼 수 있습니다" + [이 팀 콘티로].
-   지금 홈의 이번 주 콘티 카드(`StageCard`)는 W00 카드 → W10 으로 대체되므로 홈과 함께 없어진다
-9. W17 마이페이지(`/account`): 비밀번호 변경 위에 "내 팀" 목록(`GET /teams` — 팀 이름 · 역할 · 교회 이름)과 "초대 코드로 합류" 폼(`POST /teams/join`).
-   201 이면 목록에 더하고 입력칸을 비우고 성공 문구를 보인다(메인으로 자동 이동 없음). 403 · 409 · 429 는 서버 `detail` 을 그대로 보인다(기존 오류 표시 방식).
-   입력은 zod 스키마로 검증한다(빈 값 거부 — 기존 `auth-schema.ts` 의 초대 코드 규칙 재사용)
-10. W19 팀 관리: 초대 코드 보기(`GET /teams/{id}/join-code`) · 재발급(`POST`, 기존 확인창 문구 유지 — "교회" 를 "팀" 으로) · 팀원 목록(요구 1의 API, "팀원 N명", 이름 · 역할 · 합류일, 본인에 "(나)").
-    지금 `/church` 가 `/auth/me` 의 `churchCode` 를 읽던 것은 쓰지 않는다. 팀원이 주소를 치면 "팀 관리는 인도자만 할 수 있습니다" + [이 팀 콘티로]
-11. 기존 웹 테스트 중 **옮겨진 화면의 테스트는 새 화면으로 옮긴다** — 사람 승인(2026-11-29) 범위: `App.test.jsx` · `pages/home-page.test.jsx` · `pages/church-page.test.tsx` ·
-    `features/home/sections/stage-card.test.jsx` · `features/score/hooks/use-scores.test.jsx` · `pages/conti-page.test.jsx` · `pages/conti-page-edit.test.jsx`.
-    허용되는 수정: 라우트 주소 · API 경로 · import 대상을 새 구조에 맞추는 것, 지워진 화면(홈 · 교회 관리)의 테스트를 그 기능을 넘겨받은 화면의 테스트로 옮기는 것.
-    **단언하는 동작(무엇이 보이고 무엇이 요청되는가)은 약하게 만들지 않는다.** 옮기지 못하고 지우는 테스트가 있으면 구현으로 메우지 말고 [결정]으로 올린다.
-    이 목록 밖의 기존 테스트가 깨지면 역시 [결정]으로 올린다
-12. 두 팀 계정 시나리오를 테스트로 고정: A팀 인도자 · B팀 팀원인 계정에서 (a) W00 에 카드 2개 (b) A팀 W10 은 편집 가능 · B팀 W10 은 읽기 전용
-    (c) 어느 화면에서도 팀 없는 옛 경로를 부르지 않는다(요청 URL 단언)
+1. 대상 7개 파일에서 `rg "stone-|text-\[[0-9]|bg-white|text-white"` 0건. 예외는 요구 4 · 5 의 고정색뿐이며, 예외는 `bg-[#…]` 처럼 **색 값을 직접 적어** 이 grep 에 안 걸리게 한다
+2. 바꾸는 규칙은 M1 이 `components/ui` 에서 쓴 대응을 따른다 — 판 `bg-white`→`bg-panel` · 옅은 판 `bg-stone-50/100`→`bg-panel-2` · 마우스 올림 `hover:bg-stone-100`→`hover:bg-hover` ·
+   테두리 `border-stone-200`→`border-line` · 진한 테두리 `stone-300/400`→`line-2` · 구분선 `bg-stone-200`→`bg-line` ·
+   글자 `stone-900/950`→`ink` · `stone-600/700/800`→`ink-2` · `stone-500`→`muted` · `stone-300/400`→`faint` ·
+   선택 · 강조(`bg-stone-900` 단추 · `ring-stone-900` · `border-stone-900` 선택 표시)→`accent` / 그 위 글자 `on-accent` · 오류 `text-red-600`→`text-danger` ·
+   `text-[11px]`→`text-meta`. 표에 없는 경우는 DESIGN.md 에 대응을 적고 그대로 쓴다
+3. 반투명 덮개(`bg-stone-950/40` 대화상자 뒤 · `bg-white/95` 고정 머리)는 덮개 역할을 유지한다 — 머리는 `bg-panel/95`, 대화상자 뒤 덮개는 라이트 · 다크 모두 어둡게(고정 `bg-black/40` 계열 허용, 요구 1 grep 에 안 걸리는 표기로)
+4. **편집기 캔버스(`score-editor-dialog.jsx:326` 의 `<canvas>`, fabric 이 그린다)와 그 안의 악보 종이는 손대지 않는다** — 악보 이미지는 흰 바탕 검은 음표이고 색은 JS 가 정한다. 캔버스 바깥 스크롤 판(`:317` `bg-stone-50`)은 `bg-panel-2` 로 바꾼다 — 다크에서는 어두운 판 위에 흰 종이가 놓인다
+5. **펜 색 견본(`score-editor-dialog.jsx:13-15` 의 `swatch`)은 고정색이다.** 견본은 실제 펜 색(`value` 의 `#dc2626` · `#2563eb` · `#1c1917`)을 보여주는 것이라 토큰으로 바꾸면 다크에서 "검정" 견본이 밝아진다.
+   `bg-stone-900` 는 `bg-[#1c1917]` 로 `value` 와 같은 값을 적는다. 빨강 · 파랑 견본도 그대로 두거나 같은 방식으로 값을 적는다. `value`(펜이 실제로 칠하는 색)는 바꾸지 않는다
+6. 동작 · 구조 · 문구 · 크기(간격 · 둥글기 포함)는 바꾸지 않는다 — 색 · 글자 크기 클래스만 바꾼다. 요소의 추가 · 삭제 · 순서 변경 없음
+7. 기존 테스트는 **수정 없이** 전부 통과한다(테스트 파일은 클래스 이름을 단언하지 않는다 — `rg "stone-|bg-white|text-\[" frontend/src --glob '*.test.*'` 0건, 2026-11-29 실측).
+   새 테스트는 필요 없다 — 이 과제의 검증은 요구 1 의 grep(구현 · 검증 단계가 실행)과 요구 8 의 사람 확인이다
+8. **[사람 확인 필요]** 메인 · 콘티(인도자) · 곡 넣기 고르기 · 편집기 대화상자를 라이트 · 다크 캡처로 사람이 본다 — 파이프라인 밖에서 한다
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 백엔드의 팀 없는 옛 라우트(`/scores` · `/songs` · `/weeks` …)는 **지우지 않는다** — 태블릿 앱과 배포 순서 때문. 무토큰 `GET /scores` 계약도 그대로
-- `/auth/me` 응답 변경 · 팀 나가기 · 내보내기 · 역할 바꾸기 · 팀 이름 · 삭제 · [인도자 맡기] · 게시판 · 할 일 안내 · 주차 이동(이전 · 다음 주) · 초대 링크 `/join/:코드` · 팀 만들기 · 가입(F-3)
-- Flutter 앱 · 새 패키지 · 스키마 변경(마이그레이션 없음)
+- 다른 화면 파일(팀원 콘티 `member-conti-view.jsx` · 보관함 · 업로드/수정 대화상자 · 팀 관리 · 마이페이지 · 로그인 · 가입 · 재설정 · 없는 주소 · `DatePicker` · `join-code-display`) — M3 다음 묶음
+- `text-sm` · `text-xs` 같은 Tailwind 기본 글자 크기의 토큰 이전 · 간격 · 둥글기 조정 · `components/ui` · `index.css` 토큰 값 변경 · 새 토큰 추가
+- 백엔드 · Flutter 앱 · 새 패키지 · 스키마 변경 · 테스트 파일 수정
+
+알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:652` "상자를 나중에 재도 악보가 상자를 채워야 한다"(`expected 620 to be less than or equal to 600`) — 머신 부하가 높을 때만 실패하고 그 파일만 다시 돌리면 통과한다(2026-11-29 실측 2회). 이 과제의 회귀로 판정하지 않는다
 
 > **낡은 과제 서술을 남겨두면 다음 실행이 그걸 읽는다.** 새 과제를 여기 쓰고,
 > 요구는 번호를 매겨 검증 가능한 문장으로 적는다 — 그 번호가 설계의 검증 기준이 된다.
