@@ -381,6 +381,10 @@ TEAM_CASES = {
     for (method, suffix), build in TEAM_ROUTE_REQUESTS.items()
 }
 CASES.update(TEAM_CASES)
+# AC-406: the team's member list exists only under a team's address, so it is
+# registered on its own rather than in TEAM_ROUTE_REQUESTS (which mirrors the
+# old routes one for one).
+CASES[("GET", "/teams/{team_id}/members")] = _on_the_owners_team("GET", lambda w: ("/members", {}))
 
 
 # AC-16
