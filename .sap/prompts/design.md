@@ -1,36 +1,50 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### 보관함 곡 삭제 — 하드 딜리트, 배치된 주차는 남긴다 (2026-11-18, 사람 결정)
+#### F-2b 팀 주소 웹 화면 + 팀원 목록 API (2026-11-29, 사람 결정)
 
-배경: 곡 삭제 API 가 없다(2026-08 에 휴지통을 뺐다 — "곡 삭제 = FK CASCADE 로 모든 주차에서 사라짐", `.claude/handoff.md:1919`).
-지금 `scores.song_id` 는 `nullable=False`·`ondelete="CASCADE"`(`backend/src/app/models.py:179`, 제약 이름 `fk_scores_song_id_songs`,
-`alembic/versions/d2a7e5f1c3b9_split_songs_from_scores.py:79`)이고 ORM 도 `Song.usages` 가 `cascade="all, delete-orphan"`(`models.py:170`)이라
-곡을 지우면 그 곡의 모든 주차 행이 사라진다. 그런데 week-copy(`faabe09`) 뒤로 화면·앱·PDF 는 주차 행의 복사본(`scores.title`·`file_uri`)을
-읽으므로 주차 행은 곡 행 없이도 보일 수 있다. **사람 결정(2026-11-18): 하드 딜리트. 보관함에서 곡 행을 지우고, 이미 배치된 주차 행은
-`song_id` 만 비운 채 그대로 남긴다. 소프트 딜리트·되살리기는 하지 않는다.**
+정본: `docs/screens/f-2b-web.html`(화면 설계서 — 화면 배치 · 상태 · 부르는 API · 8절 API 대조표) · `docs/prd/f-2-multi-team.md` §9(결정).
+배경: F-2(`9541781`, develop `9a7096b`)가 백엔드에 `/teams/{team_id}/…` 경로 · `GET /teams` · `POST /teams/join` · `GET/POST /teams/{team_id}/join-code` 를 만들었다.
+웹은 아직 팀 없는 옛 경로(`frontend/src/api/paths.ts` 의 `/scores` · `/songs` · `/weeks`)를 불러서, 소속이 2개 이상인 계정은 409 로 멈춘다.
+PRD 의 US-1~US-5 중 백엔드 몫은 F-2 가 끝냈다 — 이번 과제는 **웹 화면 전부 + 백엔드 라우트 1개**다.
 
 요구 (번호가 검증 기준이 된다):
-1. 마이그레이션 1개(현재 head `0ffde4301ddb` 다음): `scores.song_id` 를 nullable 로, FK `fk_scores_song_id_songs` 를 `ondelete="SET NULL"` 로
-   바꾼다. 데이터는 바꾸지 않는다. downgrade 는 `song_id IS NULL` 행이 하나라도 있으면 **지우지 않고 예외로 멈춘다**(데이터 손실 금지),
-   없으면 NOT NULL·CASCADE 로 되돌린다. 마이그레이션 테스트로 둘 다 고정
-2. ORM: `Score.song_id` 는 Optional, `Song.usages` 는 곡 삭제가 주차 행을 지우지 않도록(`delete-orphan` 제거, DB 의 SET NULL 에 맡김 —
-   `passive_deletes=True` 등) 바꾼다. **ORM 경로로 지워도 주차 행이 남는다**를 테스트로 고정
-3. `DELETE /songs/{song_id}` 추가 — 204. `require_leader`(무토큰 401·팀원 403), 다른 교회 곡 404(`_church_song_or_404`, `routes/song.py:38`)
-4. 삭제 뒤: `GET /songs` 에서 빠진다. 그 곡을 배치했던 주차의 `GET /scores`·`GET /scores/{id}`·콘티·PDF 는 **삭제 전과 같은 제목·파일·편집본**을
-   준다(`song_id` 만 null). 그 주차의 PATCH·편집 저장·편집 지우기·순서 변경·주차 이동도 200 으로 동작한다
-5. **S3 객체를 지우지 않는다.** 곡과 그 곡을 배치한 주차 복사본은 같은 S3 키를 가리킨다(`add_usage` 가 키를 복사). 앱 코드에 S3 삭제 호출이
-   지금 0건이며 이번에도 0건이어야 한다 — 삭제 라우트가 S3 클라이언트를 부르지 않음을 테스트로 고정
-6. 삭제 뒤 같은 교회에 같은 제목으로 `POST /songs` 하면 201(새 곡)이다. 지운 곡 id 로 `POST /songs/{id}/usages`·`PATCH /songs/{id}`·`POST /songs/{id}/file` 은 404
-7. 새 라우트를 `tests/test_leader_only.py` `LEADER_ONLY` 와 `tests/test_church_isolation.py` 격리 케이스에 등록한다(메타 테스트)
-8. 웹: 보관함 카드의 케밥 메뉴(`frontend/src/features/score/components/saved-scores-card.jsx`)에 **"삭제"** 항목을 수정 아래에 둔다.
-   누르면 `window.confirm("「<제목>」을 보관함에서 삭제할까요? 이미 배치된 주차에는 그대로 남습니다.")` — 취소면 요청 없음. 확인이면
-   `DELETE /songs/{id}` 후 보관함 목록에서 사라진다. 실패는 서버 `detail` 을 보인다(기존 `readApiError`). `API_PATHS` 의 곡 경로를 재사용.
-   `saved-scores-card.jsx:6-7` 의 "nothing to take out" 주석을 사실에 맞게 고친다
-9. 기존 테스트는 기대값을 바꾸지 않고 통과한다. 깨지는 기존 테스트가 있으면 구현으로 맞추지 말고 **[결정]으로 사람에게 올린다**
+1. 백엔드: `GET /teams/{team_id}/members` 추가 — 인도자 전용(무토큰 401 · 팀원 403 "인도자만 할 수 있는 작업입니다." · 소속 아닌 팀 · 없는 팀 404).
+   응답은 목록 `[{user_id, name, role, joined_at}]` — **키가 정확히 이 4개**다(이메일 · 전화번호 없음, 테스트로 고정). `joined_at` = `memberships.created_at`.
+   정렬: 인도자 먼저, 같은 역할 안에서는 `joined_at` 오름차순. 로직은 `services/team.py`, 라우터는 파싱 · 응답만
+2. 새 라우트를 `backend/tests/test_leader_only.py` `LEADER_ONLY` 와 `backend/tests/test_church_isolation.py` 의 팀 경로 격리 케이스에 등록한다.
+   **사람 승인(2026-11-29)**: `test_leader_only.py:221` `== 18` → `== 19`, `:222` `== 20` → `== 21` 두 숫자만 바꾼다. 다른 기대값은 바꾸지 않는다
+3. `frontend/src/api/paths.ts`: 팀 데이터 경로(scores · songs · weeks · join-code)는 전부 `teamId` 를 받아 `/teams/{teamId}/…` 를 만든다.
+   팀 없는 옛 경로 키와 `authChurchJoinCode` 는 지운다. 완료 조건: `frontend/src` 의 테스트 아닌 파일에서 팀 없는 `/scores` · `/songs` · `/weeks` · `/auth/church/join-code` 호출 0건(grep)
+4. 라우트(`frontend/src/App.jsx`): `/` = W00 메인 · `/teams/:teamId/conti/:week` = W10 · `/teams/:teamId/library` = W11 · `/teams/:teamId/manage` = W19 · `/account` = W17.
+   `/conti/:week` · `/church` 라우트는 **지운다**(팀 주소로 보내지 않는다). `*` 는 지금의 `Navigate to="/"` 대신 **"없는 주소입니다" 화면** —
+   로그인 상태면 [메인으로](`/`), 비로그인이면 [로그인](`/login`). 로그인 성공 뒤에는 팀 수와 상관없이 `/`
+5. W00 메인: `GET /teams` 의 팀마다 카드 1개(팀 이름 · 역할 배지 · 교회 이름 · 다가오는 주일 날짜 · 그 주 곡 제목을 순서대로). 곡 목록은 인도자 · 팀원 모두
+   `GET /teams/{id}/scores` 를 `week_of` 로 거른다(`/weeks/…/conti` 는 인도자 전용이라 쓰지 않는다). 곡이 없으면 "이번 주 콘티가 아직 비었습니다".
+   카드를 누르면 `/teams/{id}/conti/{다가오는 주일}`. 팀 0개면 "아직 속한 팀이 없습니다" + 마이페이지 링크
+6. 팀 안 화면(W10 · W11 · W19) 헤더: "메인 › 팀 이름 + 역할 배지" 와 메뉴 — 인도자 [콘티][보관함][팀 관리], 팀원 [콘티]. 팀 이름 · 역할은 `GET /teams` 에서 주소의 팀 id 로 찾는다.
+   **화면 분기용 역할은 `/auth/me` 의 `role` 이 아니라 그 팀의 `role` 이다.** 팀 전환 드롭다운은 두지 않는다
+7. W10 콘티: 인도자는 지금 `/conti/:week` 화면의 기능(드래그 · 편집기 · PDF · 곡 넣기 …)이 **팀 경로로 그대로** 동작한다.
+   팀원은 **읽기 전용** — 그 주의 곡 제목 · 악보 이미지만, `GET /teams/{id}/scores` 를 주차로 거른다(드래그 · 편집 · 삭제 · PDF 없음).
+   주소의 팀이 `GET /teams` 에 없거나 API 가 404 면 "이 팀의 화면을 볼 수 없습니다" + [메인으로], 데이터는 하나도 그리지 않는다
+8. W11 보관함: 지금 홈의 "보관함" 탭(`SavedScoresCard`)과 "총 곡 수" · [새 악보 올리기]를 이 페이지로 옮긴다(인도자). 팀원이 주소를 치면 "보관함은 인도자만 볼 수 있습니다" + [이 팀 콘티로].
+   지금 홈의 이번 주 콘티 카드(`StageCard`)는 W00 카드 → W10 으로 대체되므로 홈과 함께 없어진다
+9. W17 마이페이지(`/account`): 비밀번호 변경 위에 "내 팀" 목록(`GET /teams` — 팀 이름 · 역할 · 교회 이름)과 "초대 코드로 합류" 폼(`POST /teams/join`).
+   201 이면 목록에 더하고 입력칸을 비우고 성공 문구를 보인다(메인으로 자동 이동 없음). 403 · 409 · 429 는 서버 `detail` 을 그대로 보인다(기존 오류 표시 방식).
+   입력은 zod 스키마로 검증한다(빈 값 거부 — 기존 `auth-schema.ts` 의 초대 코드 규칙 재사용)
+10. W19 팀 관리: 초대 코드 보기(`GET /teams/{id}/join-code`) · 재발급(`POST`, 기존 확인창 문구 유지 — "교회" 를 "팀" 으로) · 팀원 목록(요구 1의 API, "팀원 N명", 이름 · 역할 · 합류일, 본인에 "(나)").
+    지금 `/church` 가 `/auth/me` 의 `churchCode` 를 읽던 것은 쓰지 않는다. 팀원이 주소를 치면 "팀 관리는 인도자만 할 수 있습니다" + [이 팀 콘티로]
+11. 기존 웹 테스트 중 **옮겨진 화면의 테스트는 새 화면으로 옮긴다** — 사람 승인(2026-11-29) 범위: `App.test.jsx` · `pages/home-page.test.jsx` · `pages/church-page.test.tsx` ·
+    `features/home/sections/stage-card.test.jsx` · `features/score/hooks/use-scores.test.jsx` · `pages/conti-page.test.jsx` · `pages/conti-page-edit.test.jsx`.
+    허용되는 수정: 라우트 주소 · API 경로 · import 대상을 새 구조에 맞추는 것, 지워진 화면(홈 · 교회 관리)의 테스트를 그 기능을 넘겨받은 화면의 테스트로 옮기는 것.
+    **단언하는 동작(무엇이 보이고 무엇이 요청되는가)은 약하게 만들지 않는다.** 옮기지 못하고 지우는 테스트가 있으면 구현으로 메우지 말고 [결정]으로 올린다.
+    이 목록 밖의 기존 테스트가 깨지면 역시 [결정]으로 올린다
+12. 두 팀 계정 시나리오를 테스트로 고정: A팀 인도자 · B팀 팀원인 계정에서 (a) W00 에 카드 2개 (b) A팀 W10 은 편집 가능 · B팀 W10 은 읽기 전용
+    (c) 어느 화면에서도 팀 없는 옛 경로를 부르지 않는다(요청 URL 단언)
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 소프트 딜리트·되살리기·휴지통 · S3 객체 정리 · 주차 행 삭제 방식 변경
-- Flutter 앱(앱은 `song_id` 를 읽지 않는다) · 화면 낭독기 UUID 낭독 · 새 패키지
+- 백엔드의 팀 없는 옛 라우트(`/scores` · `/songs` · `/weeks` …)는 **지우지 않는다** — 태블릿 앱과 배포 순서 때문. 무토큰 `GET /scores` 계약도 그대로
+- `/auth/me` 응답 변경 · 팀 나가기 · 내보내기 · 역할 바꾸기 · 팀 이름 · 삭제 · [인도자 맡기] · 게시판 · 할 일 안내 · 주차 이동(이전 · 다음 주) · 초대 링크 `/join/:코드` · 팀 만들기 · 가입(F-3)
+- Flutter 앱 · 새 패키지 · 스키마 변경(마이그레이션 없음)
 
 > **낡은 과제 서술을 남겨두면 다음 실행이 그걸 읽는다.** 새 과제를 여기 쓰고,
 > 요구는 번호를 매겨 검증 가능한 문장으로 적는다 — 그 번호가 설계의 검증 기준이 된다.
