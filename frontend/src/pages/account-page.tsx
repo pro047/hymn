@@ -190,7 +190,7 @@ export default function AccountPage({ teamsSection = null }: { teamsSection?: Re
 
             <p className="mt-4 text-center text-[12px] text-stone-500">
               <Link to="/" className="font-medium text-stone-700 underline underline-offset-2">
-                홈으로
+                메인으로
               </Link>
             </p>
           </CardContent>

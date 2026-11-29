@@ -1,9 +1,7 @@
 import { Link } from "react-router-dom";
 
-import { logout } from "../api/client";
-import AppHeader from "../components/app-header";
+import AppShell from "../components/app-shell";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
-import { Button } from "../components/ui/button";
 import { useUpcomingSunday } from "../features/home/hooks/use-upcoming-sunday";
 import { useMyTeams } from "../features/team/hooks/use-my-teams";
 import { useWeekScores } from "../features/team/hooks/use-week-scores";
@@ -49,20 +47,12 @@ export default function MainPage() {
   const weekOf = useUpcomingSunday();
 
   return (
-    <div className="min-h-screen bg-white text-stone-900">
-      <AppHeader
-        actions={
-          <>
-            <Button type="button" variant="outline" size="sm" asChild>
-              <Link to="/account">마이페이지</Link>
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={logout}>
-              로그아웃
-            </Button>
-          </>
-        }
-      />
-      <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8 sm:px-6 lg:px-8">
+    <AppShell
+      teams={teams}
+      weekOf={weekOf}
+      crumb={<span className="font-medium text-ink">메인</span>}
+    >
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6">
         {status === "loading" ? <p className="text-sm text-stone-500">불러오는 중…</p> : null}
         {status === "error" ? (
           <Alert variant="destructive">
@@ -85,7 +75,7 @@ export default function MainPage() {
         {teams.map((team) => (
           <TeamCard key={team.id} team={team} weekOf={weekOf} />
         ))}
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }
