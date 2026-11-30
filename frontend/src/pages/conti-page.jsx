@@ -69,10 +69,10 @@ export default function ContiPage() {
   if (notFound) return <TeamDenied />;
 
   return (
-    <div className="min-h-screen bg-white text-stone-900">
-      <header className="border-b border-stone-200 bg-white/95 backdrop-blur">
+    <div className="min-h-screen bg-panel text-ink">
+      <header className="border-b border-line bg-panel/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-          <h1 className="text-base font-semibold tracking-tight text-stone-950">{weekOf} 콘티</h1>
+          <h1 className="text-base font-semibold tracking-tight text-ink">{weekOf} 콘티</h1>
           {canMakePdf ? (
             <Button
               type="button"
@@ -84,7 +84,7 @@ export default function ContiPage() {
               {isDownloading ? "PDF 만드는 중…" : "PDF 내려받기"}
             </Button>
           ) : hasSongs ? (
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-muted">
               악보 파일이 없는 곡이 있어 PDF를 만들 수 없습니다: {songsWithoutFile.join(", ")}
             </p>
           ) : null}
@@ -100,9 +100,9 @@ export default function ContiPage() {
         ) : null}
 
         {isLoading ? (
-          <p className="text-sm text-stone-500">콘티를 불러오는 중…</p>
+          <p className="text-sm text-muted">콘티를 불러오는 중…</p>
         ) : pages && pages.length === 0 ? (
-          <div className="rounded-md border border-dashed border-stone-300 p-4 text-sm text-stone-500">
+          <div className="rounded-md border border-dashed border-line-2 p-4 text-sm text-muted">
             아직 등록된 곡이 없습니다.
           </div>
         ) : (

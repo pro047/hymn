@@ -9,7 +9,7 @@ import ContiSlot from "./conti-slot";
 // that page already starts there — closing a split back up is what dragging a
 // song into a blank box does.
 // Drawn as a dashed seam with a chip on it, not a bare glyph: at
-// text-stone-300 the ✂ alone was invisible until hovered, and on a full week
+// text-faint the ✂ alone was invisible until hovered, and on a full week
 // the scissors is the *only* way to split — padSlots emits a blank just on the
 // short last page, so every earlier page can be cut here or not at all.
 // The dashed line borrows the blank slot's border-dashed, which already reads
@@ -25,11 +25,11 @@ function PageBreakControl({ title, disabled, onSplit }) {
     >
       <span
         aria-hidden="true"
-        className="absolute inset-y-3 left-1/2 w-px -translate-x-1/2 border-l border-dashed border-stone-300 transition-colors group-hover:border-stone-500"
+        className="absolute inset-y-3 left-1/2 w-px -translate-x-1/2 border-l border-dashed border-line-2 transition-colors group-hover:border-muted"
       />
       <span
         aria-hidden="true"
-        className="relative flex h-6 w-6 items-center justify-center rounded-full border border-stone-300 bg-white text-xs leading-none text-stone-600 transition-colors group-hover:border-stone-500 group-hover:bg-stone-100 group-hover:text-stone-900"
+        className="relative flex h-6 w-6 items-center justify-center rounded-full border border-line-2 bg-panel text-xs leading-none text-ink-2 transition-colors group-hover:border-muted group-hover:bg-panel-2 group-hover:text-ink"
       >
         ✂
       </span>
@@ -99,7 +99,7 @@ export default function ContiPreview({ pages, slotRatio, isSaving, onMove, onSpl
           <section
             key={pageIndex}
             aria-label={`${pageIndex + 1}쪽`}
-            className="flex items-stretch gap-2 rounded-lg border border-stone-200 p-4"
+            className="flex items-stretch gap-2 rounded-lg border border-line p-4"
           >
             {slots.map((item, slotIndex) => {
               const position = { page: pageIndex, slot: slotIndex };

@@ -9,7 +9,7 @@ import { useUpcomingSunday } from "../../home/hooks/use-upcoming-sunday";
 export function TeamDenied() {
   return (
     <div role="alert" className="mx-auto max-w-md space-y-3 px-4 py-12 text-center">
-      <p className="text-sm text-stone-700">
+      <p className="text-sm text-ink-2">
         이 팀의 화면을 볼 수 없습니다. 속한 팀인지 확인해 주세요.
       </p>
       <Button type="button" variant="outline" size="sm" asChild>
@@ -25,7 +25,7 @@ export function LeaderOnlyNotice({ message, teamId }) {
   const weekOf = useUpcomingSunday();
   return (
     <div className="mx-auto max-w-md space-y-3 px-4 py-12 text-center">
-      <p className="text-sm text-stone-700">{message}</p>
+      <p className="text-sm text-ink-2">{message}</p>
       <Button type="button" variant="outline" size="sm" asChild>
         <Link to={teamPaths.conti(teamId, weekOf)}>이 팀 콘티로</Link>
       </Button>

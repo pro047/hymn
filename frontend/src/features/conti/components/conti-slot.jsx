@@ -30,7 +30,7 @@ export default function ContiSlot({
         onDragOver={disabled ? undefined : onDragOver}
         onDrop={disabled ? undefined : onDrop}
         style={{ "--conti-slot-ratio": String(slotRatio) }}
-        className="aspect-[var(--conti-slot-ratio)] rounded-md border border-dashed border-stone-200"
+        className="aspect-[var(--conti-slot-ratio)] rounded-md border border-dashed border-line"
       />
     );
   }
@@ -48,10 +48,10 @@ export default function ContiSlot({
       onDrop={disabled ? undefined : onDrop}
       onDragEnd={onDragEnd}
       style={{ "--conti-slot-ratio": String(slotRatio) }}
-      className="flex aspect-[var(--conti-slot-ratio)] flex-col gap-2 rounded-md border border-stone-200 p-2"
+      className="flex aspect-[var(--conti-slot-ratio)] flex-col gap-2 rounded-md border border-line p-2"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-sm font-medium text-stone-900">{item.title}</span>
+        <span className="truncate text-sm font-medium text-ink">{item.title}</span>
         <div className="flex items-center gap-1">
           <Button
             type="button"
@@ -99,7 +99,7 @@ export default function ContiSlot({
             className="max-h-full max-w-full object-contain"
           />
         ) : (
-          <p className="text-sm text-stone-500">악보 파일이 없습니다.</p>
+          <p className="text-sm text-muted">악보 파일이 없습니다.</p>
         )}
       </div>
     </div>

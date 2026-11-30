@@ -30,7 +30,7 @@ export default function SavedScorePicker({ scores, selectedId, onSelect, onUploa
 
   if (scores.length === 0) {
     return (
-      <div className="space-y-3 rounded-md border border-dashed border-stone-300 p-4 text-sm text-stone-500">
+      <div className="space-y-3 rounded-md border border-dashed border-line-2 p-4 text-sm text-muted">
         <p>보관함이 비어 있습니다.</p>
         {uploadNew}
       </div>
@@ -47,7 +47,7 @@ export default function SavedScorePicker({ scores, selectedId, onSelect, onUploa
         aria-label="보관함 악보 검색"
       />
       {visible.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 py-6 text-sm text-stone-500">
+        <div className="flex flex-col items-center gap-3 py-6 text-sm text-muted">
           <p>검색 결과가 없습니다.</p>
           {uploadNew}
         </div>
@@ -61,15 +61,11 @@ export default function SavedScorePicker({ scores, selectedId, onSelect, onUploa
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onSelect(score.song_id)}
-                className={`relative overflow-hidden rounded-lg border bg-white text-left transition ${
-                  selected
-                    ? "border-stone-900 ring-2 ring-stone-900"
-                    : "border-stone-200 hover:border-stone-400"
-                }`}
+                className="relative overflow-hidden rounded-lg border border-line bg-panel text-left transition hover:border-line-2"
               >
                 {/* Sheets are portrait and are recognized by their top -- the
                     title and first line -- so the crop keeps the top. */}
-                <div className="aspect-[3/4] overflow-hidden bg-stone-100">
+                <div className="aspect-[3/4] overflow-hidden bg-panel-2">
                   <img
                     src={score.download_url ?? score.file_url}
                     alt={score.title}
@@ -77,17 +73,17 @@ export default function SavedScorePicker({ scores, selectedId, onSelect, onUploa
                     className="h-full w-full object-cover object-top"
                   />
                 </div>
-                <div className="border-t border-stone-200 px-2 py-1.5">
+                <div className="border-t border-line px-2 py-1.5">
                   <p
                     data-testid="saved-score-title"
-                    className="truncate text-sm font-medium text-stone-900"
+                    className="truncate text-sm font-medium text-ink"
                   >
                     {score.title}
                   </p>
-                  <p className="text-xs text-stone-500">사용 {score.use_count}회</p>
+                  <p className="text-xs text-muted">사용 {score.use_count}회</p>
                 </div>
                 {selected ? (
-                  <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-stone-900 text-white">
+                  <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-accent text-on-accent">
                     <Check className="h-4 w-4" />
                   </span>
                 ) : null}
