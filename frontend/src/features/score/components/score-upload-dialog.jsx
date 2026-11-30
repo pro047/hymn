@@ -124,14 +124,14 @@ export default function ScoreUploadDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-stone-950/40 px-4 py-10 backdrop-blur-sm">
-      <div className="mx-auto w-full max-w-xl rounded-2xl border border-stone-200 bg-white p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 bg-black/40 px-4 py-10 backdrop-blur-sm">
+      <div className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-panel p-6 shadow-xl">
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-stone-500">
+            <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted">
               {mode === "library" ? "콘티에 곡 추가" : "보관함에 업로드"}
             </p>
-            <h2 className="mt-1 text-xl font-semibold text-stone-950">
+            <h2 className="mt-1 text-xl font-semibold text-ink">
               {mode === "library"
                 ? "보관함에서 곡을 골라 콘티에 추가하세요"
                 : "보관함에 새 악보를 추가하세요"}
@@ -162,7 +162,7 @@ export default function ScoreUploadDialog({
               </div>
 
               {selectedSavedScore ? (
-                <div className="rounded-md border border-stone-200 bg-stone-50 p-3 text-sm text-stone-600">
+                <div className="rounded-md border border-line bg-panel-2 p-3 text-sm text-ink-2">
                   최근 주차 {getSavedScoreWeekLabel(selectedSavedScore)} · 사용{" "}
                   {selectedSavedScore.use_count}회
                 </div>
@@ -200,28 +200,26 @@ export default function ScoreUploadDialog({
                   onChange={(event) => setFile(event.target.files?.[0] || null)}
                   required={!file}
                 />
-                {file ? <p className="text-xs text-stone-500">선택한 파일: {file.name}</p> : null}
+                {file ? <p className="text-xs text-muted">선택한 파일: {file.name}</p> : null}
               </div>
 
               {previewUrl ? (
-                <div className="w-fit overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
+                <div className="w-fit overflow-hidden rounded-xl border border-line bg-panel-2">
                   <img
                     src={previewUrl}
                     alt={title || file?.name || "업로드 미리보기"}
                     className="h-40 w-40 object-cover"
                   />
-                  <div className="w-40 border-t border-stone-200 bg-white px-3 py-2">
-                    <p className="truncate text-sm font-medium text-stone-900">
-                      {title || file?.name}
-                    </p>
+                  <div className="w-40 border-t border-line bg-panel px-3 py-2">
+                    <p className="truncate text-sm font-medium text-ink">{title || file?.name}</p>
                   </div>
                 </div>
               ) : null}
 
-              <label className="flex items-center gap-2 text-sm text-stone-700">
+              <label className="flex items-center gap-2 text-sm text-ink-2">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 rounded border-stone-300"
+                  className="h-4 w-4 rounded border-line-2"
                   checked={placeNow}
                   onChange={(event) => setPlaceNow(event.target.checked)}
                 />
@@ -249,7 +247,7 @@ export default function ScoreUploadDialog({
           )}
 
           {submitError ? (
-            <p className="text-sm text-red-600" role="alert">
+            <p className="text-sm text-danger" role="alert">
               {submitError}
             </p>
           ) : null}

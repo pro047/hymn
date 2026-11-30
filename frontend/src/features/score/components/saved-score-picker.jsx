@@ -61,9 +61,7 @@ export default function SavedScorePicker({ scores, selectedId, onSelect, onUploa
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onSelect(score.song_id)}
-                className={`relative overflow-hidden rounded-lg border bg-panel text-left transition ${
-                  selected ? "border-accent ring-2 ring-accent" : "border-line hover:border-line-2"
-                }`}
+                className="relative overflow-hidden rounded-lg border border-line bg-panel text-left transition hover:border-line-2"
               >
                 {/* Sheets are portrait and are recognized by their top -- the
                     title and first line -- so the crop keeps the top. */}
