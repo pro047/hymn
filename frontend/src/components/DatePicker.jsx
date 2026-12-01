@@ -12,7 +12,7 @@ export default function DatePicker({ value, onChange, disabled }) {
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          className={cn("w-full justify-start text-left font-normal", !value && "text-faint")}
+          className={cn("w-full justify-start text-left font-normal", !value && "text-muted")}
         >
           <CalendarIcon className="mr-2 h-4 w-4" />
           {value ? format(value, "PPP") : "날짜 선택"}

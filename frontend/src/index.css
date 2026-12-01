@@ -38,11 +38,12 @@
   --ink-2: #46464e;
   --muted: #6c6c75;
   --faint: #a0a0a8;
-  --accent: #0f766e;
-  --accent-ink: #0b5f58;
+  /* Linear brand indigo; white text on it is 4.70:1, ink on white 6.59:1 */
+  --accent: #5e6ad2;
+  --accent-ink: #4a54b0;
   --on-accent: #ffffff;
-  --sel: rgb(15 118 110 / 0.07);
-  --side-on: rgb(15 118 110 / 0.09);
+  --sel: rgb(94 106 210 / 0.07);
+  --side-on: rgb(94 106 210 / 0.09);
   --danger: #b42318;
   --danger-bg: #fef3f2;
   --danger-line: rgb(180 35 24 / 0.2);
@@ -60,11 +61,13 @@
   --ink-2: #b9b9c1;
   --muted: #8b8b95;
   --faint: #5d5d66;
-  --accent: #3fb8ad;
-  --accent-ink: #7dd8cf;
+  /* Same accent as light: white text on it must stay >= 4.5:1 (now 4.70).
+     The old #3fb8ad gave 2.42. accent-ink on --panel is 6.36:1. */
+  --accent: #5e6ad2;
+  --accent-ink: #828fff;
   --on-accent: #ffffff;
-  --sel: rgb(63 184 173 / 0.1);
-  --side-on: rgb(63 184 173 / 0.12);
+  --sel: rgb(94 106 210 / 0.1);
+  --side-on: rgb(94 106 210 / 0.12);
   --danger: #f97066;
   --danger-bg: rgb(249 112 102 / 0.1);
   --danger-line: rgb(249 112 102 / 0.25);
