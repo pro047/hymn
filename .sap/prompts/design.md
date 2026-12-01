@@ -1,35 +1,40 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### 스타일 M3-2 보관함 · 팀원 콘티 화면을 디자인 토큰으로 (2026-12-01, 사람 결정)
+#### 스타일 M3-3 팀 관리 · 마이페이지 · 낱개 화면을 디자인 토큰으로 (2026-12-01, 사람 결정)
 
 정본: `docs/screens/style-linear.html`(시안 · 토큰 정리 v3) · `frontend/src/index.css`(토큰 정의 — 라이트 `:root` · 다크 `.dark`).
 배경: M1(`7a89a49`)이 색 · 글자 토큰과 `components/ui` 9개를, M2(`dbe601f` · `7d02f3e`)가 사이드바 · 다크 전환을,
-M3-1(`af862d1`)이 메인 카드 · 콘티(인도자) 7파일을 끝냈다. 부모 화면 `pages/library-page.jsx` · `pages/team-routes.jsx` 는 이미 `stone-` 0건인데
-그 자식 3개가 아직 `stone-*` · `bg-white` 를 직접 써서 **다크에서 한 화면 안에 흰 판이 섞인다.** 이번 과제는 그 3개뿐이다(M3 의 두 번째 묶음).
+M3-1(`af862d1`)이 메인 카드 · 콘티(인도자) 7파일을, M3-2(`54b9de0`)가 보관함 · 팀원 콘티 3파일을 끝냈다.
+남은 화면 중 팀 관리 · 마이페이지 4파일과 낱개 2파일이 아직 `stone-*` · `bg-white` · `text-[Npx]` 를 직접 써서 **다크에서 흰 판이 섞인다.** 이번 과제는 그 6개뿐이다(M3 의 세 번째 묶음).
 
-대상 파일 3개 (이 밖의 화면 파일은 바꾸지 않는다):
-`frontend/src/features/score/components/saved-scores-card.jsx`(보관함 카드 목록) ·
-`frontend/src/features/score/components/score-edit-dialog.jsx`(보관함 곡 수정 대화상자) ·
-`frontend/src/features/conti/components/member-conti-view.jsx`(팀원 콘티)
+대상 파일 6개 (이 밖의 화면 파일은 바꾸지 않는다):
+`frontend/src/pages/team-manage-page.tsx`(팀 관리) ·
+`frontend/src/pages/account-page.tsx`(마이페이지 · 비밀번호 변경) ·
+`frontend/src/features/team/components/my-teams-section.tsx`(마이페이지 내 팀 · 초대 코드로 합류) ·
+`frontend/src/components/join-code-display.tsx`(초대 코드 표시) ·
+`frontend/src/pages/not-found-page.jsx`(없는 주소) ·
+`frontend/src/components/DatePicker.jsx`(날짜 고르기 — 값이 없을 때의 자리표시 글자 1곳)
 
 요구 (번호가 검증 기준이 된다):
-1. 대상 3개 파일에서 `rg "stone-|text-\[[0-9]|bg-white|text-white|red-[0-9]"` 0건. 예외가 필요하면 `bg-[#…]` 처럼 **색 값을 직접 적어** 이 grep 에 안 걸리게 하고 DESIGN.md 에 이유를 적는다
-2. 바꾸는 규칙은 M1 · M3-1 의 대응을 따른다 — 판 `bg-white`→`bg-panel` · 옅은 판 `bg-stone-50/100`→`bg-panel-2` · 마우스 올림 `hover:bg-stone-100`→`hover:bg-hover` ·
-   테두리 `border-stone-200`→`border-line` · 진한 테두리 `stone-300/400`→`line-2`(`group-hover:border-stone-300` 포함) ·
-   글자 `stone-900/950`→`ink` · `stone-600/700/800`→`ink-2` · `stone-500`→`muted` · `stone-300/400`→`faint` ·
-   오류 · 삭제 글자 `text-red-700`→`text-danger` · 오류 상자 `bg-red-50`→`bg-danger-bg` · `text-[11px]`→`text-meta`.
+1. 대상 6개 파일에서 `rg "stone-|text-\[[0-9]|bg-white|text-white|red-[0-9]"` 0건. 예외가 필요하면 `bg-[#…]` 처럼 **색 값을 직접 적어** 이 grep 에 안 걸리게 하고 DESIGN.md 에 이유를 적는다
+2. 바꾸는 규칙은 M1 · M3-1 · M3-2 의 대응을 따른다 — 판 `bg-white`→`bg-panel`(화면 전체 바탕 `min-h-screen … bg-white` 도 `bg-panel` — `conti-page.jsx:72` 와 같다. `bg-bg` 로 바꾸면 라이트에서 회색이 돼 모양이 바뀐다) ·
+   옅은 판 `bg-stone-50/100`→`bg-panel-2` · 마우스 올림 `hover:bg-stone-100`→`hover:bg-hover` ·
+   테두리 `border-stone-200`→`border-line` · 진한 테두리 `stone-300/400`→`line-2` ·
+   글자 `stone-900/950`→`ink` · `stone-600/700/800`→`ink-2` · `stone-500`→`muted` · `stone-300/400`→`faint`(`DatePicker.jsx:15` 자리표시 포함) ·
+   오류 글자 `text-red-500/700`→`text-danger` · 오류 상자 `bg-red-50`→`bg-danger-bg` ·
+   글자 크기 `text-[11px]` · `text-[12px]`→`text-meta` · `text-[13px]`→`text-body` · `text-[15px]`→`text-title`.
    표에 없는 경우는 DESIGN.md 에 대응을 적고 그대로 쓴다
-3. 반투명 판은 역할을 유지한다 — 수정 대화상자 뒤 덮개(`score-edit-dialog.jsx:61` `bg-stone-950/40`)는 M3-1 과 같은 `bg-black/40`(두 테마 공통, 1절 결정) ·
-   보관함 카드 위에 뜨는 ⋮ 단추(`saved-scores-card.jsx:91` `bg-white/90` · `hover:bg-white`)는 `bg-panel/90` · `hover:bg-panel` (M3-1 의 `bg-panel/95` 머리와 같은 방식)
-4. **악보 이미지(`<img>`) 자체는 손대지 않는다** — 흰 바탕 검은 음표 그대로다. 이미지를 감싸는 판 · 테두리만 바꾼다(`saved-scores-card.jsx:65-66` · `score-edit-dialog.jsx:104` · `member-conti-view.jsx:41`). 이미지에 필터 · 반전 · 투명도를 더하지 않는다
-5. 동작 · 구조 · 문구 · 크기(간격 · 둥글기 · 그림자 포함)는 바꾸지 않는다 — 색 · 글자 크기 클래스만 바꾼다. 요소의 추가 · 삭제 · 순서 변경 없음
+3. **초대 코드 `join-code-display.tsx:48` 의 `text-[18px]` 는 대응 토큰이 없다.** 글자 크기 18px 은 유지한다(요구 5). 방법(예: Tailwind 기본 `text-lg` 와 그 줄 높이 영향)은 설계가 정하고 DESIGN.md 에 줄 높이가 바뀌는지와 함께 적는다. 새 토큰은 추가하지 않는다
+4. Card 의 `className="border-stone-200"` 덮어쓰기는 `border-line` 으로 바꾼다(지우지 않는다 — 요구 5)
+5. 동작 · 구조 · 문구 · 크기(간격 · 둥글기 · 그림자 포함)는 바꾸지 않는다 — 색 · 글자 크기 클래스만 바꾼다. 요소의 추가 · 삭제 · 순서 변경 없음.
+   단 `text-[11px]`→`text-meta`(12px) 와 `text-[12px]`→`text-meta`(줄 높이 16px 이 붙는다)의 차이는 M3-2 와 같이 받아들인다
 6. 기존 테스트는 **수정 없이** 전부 통과한다(테스트 파일은 클래스 이름을 단언하지 않는다 — `rg "stone-|bg-white|text-\[" frontend/src --glob '*.test.*'` 0건, 2026-12-01 실측).
    새 테스트는 필요 없다 — 이 과제의 검증은 요구 1 의 grep(구현 · 검증 단계가 실행)과 요구 7 의 사람 확인이다
-7. **[사람 확인 필요]** 보관함(카드 목록 · ⋮ 메뉴 · 곡 수정 대화상자 · 오류 상자) · 팀원 콘티(`member@test.com`)를 라이트 · 다크 캡처로 사람이 본다. M3-1 에서 못 본 메인 카드 곡 목록도 함께 본다 — 파이프라인 밖에서 한다
+7. **[사람 확인 필요]** 팀 관리(초대 코드 · 팀원 목록) · 마이페이지(비밀번호 변경 · 입력 오류 글자 · 내 팀 · 초대 코드 합류 오류) · 없는 주소 · 날짜 고르기(값 없음)를 라이트 · 다크 캡처로 사람이 본다 — 파이프라인 밖에서 한다
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 다른 화면 파일(팀 관리 `team-manage-page.tsx` · `my-teams-section.tsx` · 마이페이지 `account-page.tsx` · `join-code-display.tsx` · 로그인 · 가입 · 재설정 · 없는 주소 · `DatePicker`) — M3 다음 묶음
-- M3-1 에서 끝난 파일(`main-page.jsx` · `conti-page.jsx` · `conti-*` · `score-editor-dialog.jsx` · `saved-score-picker.jsx` · `team-notice.jsx` · `score-upload-dialog.jsx`)과 부모 `library-page.jsx` · `team-routes.jsx`
+- 인증 화면(`login-page.tsx` · `signup-page.tsx` · `forgot-password-page.tsx` · `reset-password-page.tsx`) — M3-4. F-3 가입이 `signup-page` 를 다시 건드릴 수 있어 따로 한다
+- M3-1 · M3-2 에서 끝난 파일과 `app-shell.jsx` · `team-layout` 등 이미 `stone-` 0건인 파일
 - `text-sm` · `text-xs` 같은 Tailwind 기본 글자 크기의 토큰 이전 · 간격 · 둥글기 조정 · `components/ui` · `index.css` 토큰 값 변경 · 새 토큰 추가
 - 백엔드 · Flutter 앱 · 새 패키지 · 스키마 변경 · 테스트 파일 수정
 
