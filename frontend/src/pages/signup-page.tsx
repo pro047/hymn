@@ -61,9 +61,9 @@ const RENDERED_FIELDS = [
 // "we did not check" is not worth a line of its own, and the address may simply
 // be half-typed.
 const EMAIL_STATUS_HINT: Partial<Record<EmailCheckStatus, { text: string; className: string }>> = {
-  checking: { text: "이메일 중복 확인 중...", className: "text-stone-500" },
+  checking: { text: "이메일 중복 확인 중...", className: "text-muted" },
   available: { text: EMAIL_AVAILABLE_MESSAGE, className: "text-emerald-600" },
-  taken: { text: EMAIL_TAKEN_MESSAGE, className: "text-red-500" },
+  taken: { text: EMAIL_TAKEN_MESSAGE, className: "text-danger" },
 };
 
 // Neither church outcome is an error, so neither is red: one asks for a code,
@@ -71,8 +71,8 @@ const EMAIL_STATUS_HINT: Partial<Record<EmailCheckStatus, { text: string; classN
 // reason it is under the email field.
 const CHURCH_STATUS_HINT: Partial<Record<ChurchCheckStatus, { text: string; className: string }>> =
   {
-    checking: { text: "교회 확인 중...", className: "text-stone-500" },
-    existing: { text: CHURCH_EXISTING_MESSAGE, className: "text-stone-600" },
+    checking: { text: "교회 확인 중...", className: "text-muted" },
+    existing: { text: CHURCH_EXISTING_MESSAGE, className: "text-ink-2" },
     new: { text: CHURCH_NEW_MESSAGE, className: "text-emerald-600" },
   };
 
@@ -282,23 +282,23 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-4 text-stone-900 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md">
-        <Card className="border-stone-200">
+        <Card className="border-line">
           <CardContent className="pt-6">
-            <p className="mb-4 text-center text-lg font-normal text-stone-300">H Y M N</p>
+            <p className="mb-4 text-center text-lg font-normal text-faint">H Y M N</p>
             {foundedCode !== null ? (
               <div className="space-y-4">
                 <div className="space-y-1">
-                  <h1 id="founded-code-label" className="text-[15px] font-medium text-stone-800">
+                  <h1 id="founded-code-label" className="text-title font-medium text-ink-2">
                     가입이 완료됐습니다
                   </h1>
-                  <p className="text-[12px] text-stone-500">
+                  <p className="text-meta text-muted">
                     새 교회의 리더로 등록됐습니다. 아래 초대 코드를 함께할 분들에게 알려주세요.
                   </p>
                 </div>
                 <JoinCodeDisplay code={foundedCode} labelledBy="founded-code-label" />
-                <p className="text-[12px] text-stone-500">
+                <p className="text-meta text-muted">
                   코드는 교회 관리 화면에서 언제든 다시 확인하거나 재발급할 수 있습니다.
                 </p>
                 <Button
@@ -313,7 +313,7 @@ export default function SignupPage() {
               <>
                 <form className="space-y-4" onSubmit={handleSubmit}>
                   <div className="space-y-2">
-                    <Label htmlFor="name" className="text-[14px] text-stone-600">
+                    <Label htmlFor="name" className="text-sm text-ink-2">
                       이름
                     </Label>
                     <Input
@@ -327,14 +327,14 @@ export default function SignupPage() {
                       aria-describedby={fieldErrors.name ? "name-error" : undefined}
                     />
                     {fieldErrors.name ? (
-                      <p id="name-error" className="text-[12px] text-red-500">
+                      <p id="name-error" className="text-meta text-danger">
                         {fieldErrors.name}
                       </p>
                     ) : null}
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="email" className="text-[14px] text-stone-600">
+                    <Label htmlFor="email" className="text-sm text-ink-2">
                       이메일
                     </Label>
                     <Input
@@ -350,7 +350,7 @@ export default function SignupPage() {
                       }
                     />
                     {fieldErrors.email ? (
-                      <p id="email-error" className="text-[12px] text-red-500">
+                      <p id="email-error" className="text-meta text-danger">
                         {fieldErrors.email}
                       </p>
                     ) : null}
@@ -360,7 +360,7 @@ export default function SignupPage() {
                       <p
                         id="email-status"
                         aria-live="polite"
-                        className={`text-[12px] ${emailHint.className}`}
+                        className={`text-meta ${emailHint.className}`}
                       >
                         {emailHint.text}
                       </p>
@@ -368,7 +368,7 @@ export default function SignupPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="password" className="text-[14px] text-stone-600">
+                    <Label htmlFor="password" className="text-sm text-ink-2">
                       비밀번호
                     </Label>
                     <Input
@@ -386,17 +386,17 @@ export default function SignupPage() {
                       }
                     />
                     {fieldErrors.password ? (
-                      <p id="password-error" className="text-[12px] text-red-500">
+                      <p id="password-error" className="text-meta text-danger">
                         {fieldErrors.password}
                       </p>
                     ) : null}
-                    <p id="password-hint" className="text-[12px] text-stone-500">
+                    <p id="password-hint" className="text-meta text-muted">
                       {PASSWORD_RULE_HINT}
                     </p>
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="password-confirm" className="text-[14px] text-stone-600">
+                    <Label htmlFor="password-confirm" className="text-sm text-ink-2">
                       비밀번호 확인
                     </Label>
                     <Input
@@ -412,14 +412,14 @@ export default function SignupPage() {
                       }
                     />
                     {fieldErrors.password_confirm ? (
-                      <p id="password-confirm-error" className="text-[12px] text-red-500">
+                      <p id="password-confirm-error" className="text-meta text-danger">
                         {fieldErrors.password_confirm}
                       </p>
                     ) : null}
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="church" className="text-[14px] text-stone-600">
+                    <Label htmlFor="church" className="text-sm text-ink-2">
                       교회
                     </Label>
                     <Input
@@ -439,7 +439,7 @@ export default function SignupPage() {
                       }
                     />
                     {fieldErrors.church ? (
-                      <p id="church-error" className="text-[12px] text-red-500">
+                      <p id="church-error" className="text-meta text-danger">
                         {fieldErrors.church}
                       </p>
                     ) : null}
@@ -450,7 +450,7 @@ export default function SignupPage() {
                       <p
                         id="church-status"
                         aria-live="polite"
-                        className={`text-[12px] ${churchHint.className}`}
+                        className={`text-meta ${churchHint.className}`}
                       >
                         {churchHint.text}
                       </p>
@@ -459,7 +459,7 @@ export default function SignupPage() {
 
                   {showsJoinCode ? (
                     <div className="space-y-2">
-                      <Label htmlFor="join-code" className="text-[14px] text-stone-600">
+                      <Label htmlFor="join-code" className="text-sm text-ink-2">
                         초대 코드
                       </Label>
                       <Input
@@ -479,7 +479,7 @@ export default function SignupPage() {
                         aria-describedby={fieldErrors.join_code ? "join-code-error" : undefined}
                       />
                       {fieldErrors.join_code ? (
-                        <p id="join-code-error" className="text-[12px] text-red-500">
+                        <p id="join-code-error" className="text-meta text-danger">
                           {fieldErrors.join_code}
                         </p>
                       ) : null}
@@ -487,7 +487,7 @@ export default function SignupPage() {
                   ) : null}
 
                   <div className="space-y-2">
-                    <Label htmlFor="church-address" className="text-[14px] text-stone-600">
+                    <Label htmlFor="church-address" className="text-sm text-ink-2">
                       교회주소
                     </Label>
                     <Input
@@ -503,14 +503,14 @@ export default function SignupPage() {
                       }
                     />
                     {fieldErrors.church_address ? (
-                      <p id="church-address-error" className="text-[12px] text-red-500">
+                      <p id="church-address-error" className="text-meta text-danger">
                         {fieldErrors.church_address}
                       </p>
                     ) : null}
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="phone" className="text-[14px] text-stone-600">
+                    <Label htmlFor="phone" className="text-sm text-ink-2">
                       휴대폰 번호
                     </Label>
                     <Input
@@ -524,17 +524,17 @@ export default function SignupPage() {
                       aria-describedby={fieldErrors.phone ? "phone-error" : undefined}
                     />
                     {fieldErrors.phone ? (
-                      <p id="phone-error" className="text-[12px] text-red-500">
+                      <p id="phone-error" className="text-meta text-danger">
                         {fieldErrors.phone}
                       </p>
                     ) : null}
                   </div>
 
                   <div className="space-y-2">
-                    <label className="flex items-start gap-2 text-[12px] text-stone-600">
+                    <label className="flex items-start gap-2 text-meta text-ink-2">
                       <input
                         type="checkbox"
-                        className="mt-[2px] h-4 w-4 rounded border-stone-300"
+                        className="mt-[2px] h-4 w-4 rounded border-line-2"
                         checked={agreed}
                         onChange={handleAgreedChange}
                         aria-invalid={Boolean(fieldErrors.agreed_terms)}
@@ -545,7 +545,7 @@ export default function SignupPage() {
                       <span>서비스 이용약관 및 개인정보 수집·이용에 동의합니다.</span>
                     </label>
                     {fieldErrors.agreed_terms ? (
-                      <p id="agreed-terms-error" className="text-[12px] text-red-500">
+                      <p id="agreed-terms-error" className="text-meta text-danger">
                         {fieldErrors.agreed_terms}
                       </p>
                     ) : null}
@@ -563,12 +563,9 @@ export default function SignupPage() {
                   </Button>
                 </form>
 
-                <p className="mt-4 text-center text-[12px] text-stone-500">
+                <p className="mt-4 text-center text-meta text-muted">
                   이미 계정이 있으신가요?{" "}
-                  <Link
-                    to="/login"
-                    className="font-medium text-stone-700 underline underline-offset-2"
-                  >
+                  <Link to="/login" className="font-medium text-ink-2 underline underline-offset-2">
                     로그인
                   </Link>
                 </p>
