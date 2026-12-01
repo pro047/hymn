@@ -73,11 +73,11 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-4 text-stone-900 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md">
-        <Card className="border-stone-200">
+        <Card className="border-line">
           <CardContent className="pt-6">
-            <h1 className="mb-4 text-[15px] font-medium text-stone-800">비밀번호 재설정</h1>
+            <h1 className="mb-4 text-title font-medium text-ink-2">비밀번호 재설정</h1>
 
             {isRequested ? (
               // The form is replaced rather than disabled: leaving it up invites
@@ -90,7 +90,7 @@ export default function ForgotPasswordPage() {
             ) : (
               <form className="space-y-4" onSubmit={handleSubmit}>
                 <div className="space-y-2">
-                  <Label htmlFor="email" className="text-stone-500">
+                  <Label htmlFor="email" className="text-muted">
                     이메일
                   </Label>
                   <Input
@@ -104,11 +104,11 @@ export default function ForgotPasswordPage() {
                     aria-describedby={fieldErrors.email ? "email-error" : "email-hint"}
                   />
                   {fieldErrors.email ? (
-                    <p id="email-error" className="text-[12px] text-red-500">
+                    <p id="email-error" className="text-meta text-danger">
                       {fieldErrors.email}
                     </p>
                   ) : (
-                    <p id="email-hint" className="text-[12px] text-stone-500">
+                    <p id="email-hint" className="text-meta text-muted">
                       가입할 때 사용한 이메일 주소를 입력해 주세요.
                     </p>
                   )}
@@ -127,8 +127,8 @@ export default function ForgotPasswordPage() {
               </form>
             )}
 
-            <p className="mt-4 text-center text-[12px] text-stone-500">
-              <Link to="/login" className="font-medium text-stone-700 underline underline-offset-2">
+            <p className="mt-4 text-center text-meta text-muted">
+              <Link to="/login" className="font-medium text-ink-2 underline underline-offset-2">
                 로그인으로 돌아가기
               </Link>
             </p>

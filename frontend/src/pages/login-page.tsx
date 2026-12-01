@@ -88,9 +88,9 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-4 text-stone-900 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md">
-        <Card className="border-stone-200">
+        <Card className="border-line">
           <CardContent className="pt-6">
             {noticeMessage ? (
               <Alert className="mb-4">
@@ -98,10 +98,10 @@ export default function LoginPage() {
                 <AlertDescription>{noticeMessage}</AlertDescription>
               </Alert>
             ) : null}
-            <p className="mb-4 text-center text-lg font-normal text-stone-300">H Y M N</p>
+            <p className="mb-4 text-center text-lg font-normal text-faint">H Y M N</p>
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div className="space-y-2">
-                <Label htmlFor="email" className="text-stone-500">
+                <Label htmlFor="email" className="text-muted">
                   이메일
                 </Label>
                 <Input
@@ -115,14 +115,14 @@ export default function LoginPage() {
                   aria-describedby={fieldErrors.email ? "email-error" : undefined}
                 />
                 {fieldErrors.email ? (
-                  <p id="email-error" className="text-[12px] text-red-500">
+                  <p id="email-error" className="text-meta text-danger">
                     {fieldErrors.email}
                   </p>
                 ) : null}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="password" className="text-stone-500">
+                <Label htmlFor="password" className="text-muted">
                   비밀번호
                 </Label>
                 <Input
@@ -136,27 +136,24 @@ export default function LoginPage() {
                   aria-describedby={fieldErrors.password ? "password-error" : undefined}
                 />
                 {fieldErrors.password ? (
-                  <p id="password-error" className="text-[12px] text-red-500">
+                  <p id="password-error" className="text-meta text-danger">
                     {fieldErrors.password}
                   </p>
                 ) : null}
               </div>
 
-              <p className="mt-4 text-center text-[12px] text-stone-500">
+              <p className="mt-4 text-center text-meta text-muted">
                 <Link
                   to="/forgot-password"
-                  className="font-medium text-stone-700 underline underline-offset-2"
+                  className="font-medium text-ink-2 underline underline-offset-2"
                 >
                   비밀번호를 잊으셨나요?
                 </Link>
               </p>
 
-              <p className="my-8 text-center text-[12px] text-stone-500">
+              <p className="my-8 text-center text-meta text-muted">
                 계정이 없으신가요?{" "}
-                <Link
-                  to="/signup"
-                  className="font-medium text-stone-700 underline underline-offset-2"
-                >
+                <Link to="/signup" className="font-medium text-ink-2 underline underline-offset-2">
                   회원가입
                 </Link>
               </p>

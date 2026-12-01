@@ -96,11 +96,11 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-4 text-stone-900 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md">
-        <Card className="border-stone-200">
+        <Card className="border-line">
           <CardContent className="pt-6">
-            <h1 className="mb-4 text-[15px] font-medium text-stone-800">새 비밀번호 설정</h1>
+            <h1 className="mb-4 text-title font-medium text-ink-2">새 비밀번호 설정</h1>
 
             {token === "" ? (
               // No form at all rather than a disabled one: every field on it
@@ -112,7 +112,7 @@ export default function ResetPasswordPage() {
             ) : (
               <form className="space-y-4" onSubmit={handleSubmit}>
                 <div className="space-y-2">
-                  <Label htmlFor="new-password" className="text-stone-500">
+                  <Label htmlFor="new-password" className="text-muted">
                     새 비밀번호
                   </Label>
                   <Input
@@ -127,18 +127,18 @@ export default function ResetPasswordPage() {
                     }
                   />
                   {fieldErrors.new_password ? (
-                    <p id="new-password-error" className="text-[12px] text-red-500">
+                    <p id="new-password-error" className="text-meta text-danger">
                       {fieldErrors.new_password}
                     </p>
                   ) : (
-                    <p id="new-password-hint" className="text-[12px] text-stone-500">
+                    <p id="new-password-hint" className="text-meta text-muted">
                       {PASSWORD_RULE_HINT}
                     </p>
                   )}
                 </div>
 
                 <div className="space-y-2">
-                  <Label htmlFor="new-password-confirm" className="text-stone-500">
+                  <Label htmlFor="new-password-confirm" className="text-muted">
                     새 비밀번호 확인
                   </Label>
                   <Input
@@ -153,7 +153,7 @@ export default function ResetPasswordPage() {
                     }
                   />
                   {fieldErrors.new_password_confirm ? (
-                    <p id="new-password-confirm-error" className="text-[12px] text-red-500">
+                    <p id="new-password-confirm-error" className="text-meta text-danger">
                       {fieldErrors.new_password_confirm}
                     </p>
                   ) : null}
@@ -166,7 +166,7 @@ export default function ResetPasswordPage() {
                   </Alert>
                 ) : null}
 
-                <p className="text-[12px] text-stone-500">
+                <p className="text-meta text-muted">
                   재설정하면 모든 기기에서 로그아웃되고, 새 비밀번호로 다시 로그인해야 합니다.
                 </p>
 
@@ -176,10 +176,10 @@ export default function ResetPasswordPage() {
               </form>
             )}
 
-            <p className="mt-4 text-center text-[12px] text-stone-500">
+            <p className="mt-4 text-center text-meta text-muted">
               <Link
                 to="/forgot-password"
-                className="font-medium text-stone-700 underline underline-offset-2"
+                className="font-medium text-ink-2 underline underline-offset-2"
               >
                 재설정 링크 다시 받기
               </Link>
