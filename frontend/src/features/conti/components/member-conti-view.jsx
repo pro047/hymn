@@ -12,7 +12,7 @@ export default function MemberContiView({ teamId, weekOf }) {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-base font-semibold tracking-tight text-stone-950">{weekOf} 콘티</h1>
+      <h1 className="text-base font-semibold tracking-tight text-ink">{weekOf} 콘티</h1>
 
       {status === "error" ? (
         <Alert variant="destructive">
@@ -22,9 +22,9 @@ export default function MemberContiView({ teamId, weekOf }) {
       ) : null}
 
       {status === "loading" ? (
-        <p className="text-sm text-stone-500">콘티를 불러오는 중…</p>
+        <p className="text-sm text-muted">콘티를 불러오는 중…</p>
       ) : status === "ready" && scores.length === 0 ? (
-        <div className="rounded-md border border-dashed border-stone-300 p-4 text-sm text-stone-500">
+        <div className="rounded-md border border-dashed border-line-2 p-4 text-sm text-muted">
           아직 등록된 곡이 없습니다.
         </div>
       ) : (
@@ -32,13 +32,13 @@ export default function MemberContiView({ teamId, weekOf }) {
           {scores.map((score, index) => (
             <li key={score.id} className="space-y-2">
               {/* Text, not a button: a title opens nothing for a member. */}
-              <p className="text-sm font-medium text-stone-800">
+              <p className="text-sm font-medium text-ink-2">
                 {index + 1}. {score.title}
               </p>
               <img
                 src={score.download_url ?? score.file_url}
                 alt={score.title}
-                className="w-full rounded-md border border-stone-200"
+                className="w-full rounded-md border border-line"
               />
             </li>
           ))}
