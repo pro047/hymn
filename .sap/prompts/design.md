@@ -1,34 +1,35 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### 스타일 M3-1 메인 카드 · 콘티 화면을 디자인 토큰으로 (2026-11-29, 사람 결정)
+#### 스타일 M3-2 보관함 · 팀원 콘티 화면을 디자인 토큰으로 (2026-12-01, 사람 결정)
 
 정본: `docs/screens/style-linear.html`(시안 · 토큰 정리 v3) · `frontend/src/index.css`(토큰 정의 — 라이트 `:root` · 다크 `.dark`).
-배경: M1(`7a89a49`)이 색 · 글자 토큰과 `components/ui` 9개를, M2(`dbe601f` · `7d02f3e`)가 사이드바 · 다크 전환을 끝냈다.
-화면 파일은 아직 `stone-*` · `bg-white` 를 직접 써서 **다크에서 흰 판이 그대로 남는다.** 이번 과제는 그중 메인 카드와 콘티 화면만이다(M3 를 화면 묶음으로 쪼갠 첫 묶음).
+배경: M1(`7a89a49`)이 색 · 글자 토큰과 `components/ui` 9개를, M2(`dbe601f` · `7d02f3e`)가 사이드바 · 다크 전환을,
+M3-1(`af862d1`)이 메인 카드 · 콘티(인도자) 7파일을 끝냈다. 부모 화면 `pages/library-page.jsx` · `pages/team-routes.jsx` 는 이미 `stone-` 0건인데
+그 자식 3개가 아직 `stone-*` · `bg-white` 를 직접 써서 **다크에서 한 화면 안에 흰 판이 섞인다.** 이번 과제는 그 3개뿐이다(M3 의 두 번째 묶음).
 
-대상 파일 7개 (이 밖의 화면 파일은 바꾸지 않는다):
-`frontend/src/pages/main-page.jsx` · `frontend/src/pages/conti-page.jsx` · `frontend/src/features/conti/components/conti-preview.jsx` ·
-`frontend/src/features/conti/components/conti-slot.jsx` · `frontend/src/features/conti/components/score-editor-dialog.jsx` ·
-`frontend/src/features/score/components/saved-score-picker.jsx` · `frontend/src/features/team/components/team-notice.jsx`
+대상 파일 3개 (이 밖의 화면 파일은 바꾸지 않는다):
+`frontend/src/features/score/components/saved-scores-card.jsx`(보관함 카드 목록) ·
+`frontend/src/features/score/components/score-edit-dialog.jsx`(보관함 곡 수정 대화상자) ·
+`frontend/src/features/conti/components/member-conti-view.jsx`(팀원 콘티)
 
 요구 (번호가 검증 기준이 된다):
-1. 대상 7개 파일에서 `rg "stone-|text-\[[0-9]|bg-white|text-white"` 0건. 예외는 요구 4 · 5 의 고정색뿐이며, 예외는 `bg-[#…]` 처럼 **색 값을 직접 적어** 이 grep 에 안 걸리게 한다
-2. 바꾸는 규칙은 M1 이 `components/ui` 에서 쓴 대응을 따른다 — 판 `bg-white`→`bg-panel` · 옅은 판 `bg-stone-50/100`→`bg-panel-2` · 마우스 올림 `hover:bg-stone-100`→`hover:bg-hover` ·
-   테두리 `border-stone-200`→`border-line` · 진한 테두리 `stone-300/400`→`line-2` · 구분선 `bg-stone-200`→`bg-line` ·
+1. 대상 3개 파일에서 `rg "stone-|text-\[[0-9]|bg-white|text-white|red-[0-9]"` 0건. 예외가 필요하면 `bg-[#…]` 처럼 **색 값을 직접 적어** 이 grep 에 안 걸리게 하고 DESIGN.md 에 이유를 적는다
+2. 바꾸는 규칙은 M1 · M3-1 의 대응을 따른다 — 판 `bg-white`→`bg-panel` · 옅은 판 `bg-stone-50/100`→`bg-panel-2` · 마우스 올림 `hover:bg-stone-100`→`hover:bg-hover` ·
+   테두리 `border-stone-200`→`border-line` · 진한 테두리 `stone-300/400`→`line-2`(`group-hover:border-stone-300` 포함) ·
    글자 `stone-900/950`→`ink` · `stone-600/700/800`→`ink-2` · `stone-500`→`muted` · `stone-300/400`→`faint` ·
-   선택 · 강조(`bg-stone-900` 단추 · `ring-stone-900` · `border-stone-900` 선택 표시)→`accent` / 그 위 글자 `on-accent` · 오류 `text-red-600`→`text-danger` ·
-   `text-[11px]`→`text-meta`. 표에 없는 경우는 DESIGN.md 에 대응을 적고 그대로 쓴다
-3. 반투명 덮개(`bg-stone-950/40` 대화상자 뒤 · `bg-white/95` 고정 머리)는 덮개 역할을 유지한다 — 머리는 `bg-panel/95`, 대화상자 뒤 덮개는 라이트 · 다크 모두 어둡게(고정 `bg-black/40` 계열 허용, 요구 1 grep 에 안 걸리는 표기로)
-4. **편집기 캔버스(`score-editor-dialog.jsx:326` 의 `<canvas>`, fabric 이 그린다)와 그 안의 악보 종이는 손대지 않는다** — 악보 이미지는 흰 바탕 검은 음표이고 색은 JS 가 정한다. 캔버스 바깥 스크롤 판(`:317` `bg-stone-50`)은 `bg-panel-2` 로 바꾼다 — 다크에서는 어두운 판 위에 흰 종이가 놓인다
-5. **펜 색 견본(`score-editor-dialog.jsx:13-15` 의 `swatch`)은 고정색이다.** 견본은 실제 펜 색(`value` 의 `#dc2626` · `#2563eb` · `#1c1917`)을 보여주는 것이라 토큰으로 바꾸면 다크에서 "검정" 견본이 밝아진다.
-   `bg-stone-900` 는 `bg-[#1c1917]` 로 `value` 와 같은 값을 적는다. 빨강 · 파랑 견본도 그대로 두거나 같은 방식으로 값을 적는다. `value`(펜이 실제로 칠하는 색)는 바꾸지 않는다
-6. 동작 · 구조 · 문구 · 크기(간격 · 둥글기 포함)는 바꾸지 않는다 — 색 · 글자 크기 클래스만 바꾼다. 요소의 추가 · 삭제 · 순서 변경 없음
-7. 기존 테스트는 **수정 없이** 전부 통과한다(테스트 파일은 클래스 이름을 단언하지 않는다 — `rg "stone-|bg-white|text-\[" frontend/src --glob '*.test.*'` 0건, 2026-11-29 실측).
-   새 테스트는 필요 없다 — 이 과제의 검증은 요구 1 의 grep(구현 · 검증 단계가 실행)과 요구 8 의 사람 확인이다
-8. **[사람 확인 필요]** 메인 · 콘티(인도자) · 곡 넣기 고르기 · 편집기 대화상자를 라이트 · 다크 캡처로 사람이 본다 — 파이프라인 밖에서 한다
+   오류 · 삭제 글자 `text-red-700`→`text-danger` · 오류 상자 `bg-red-50`→`bg-danger-bg` · `text-[11px]`→`text-meta`.
+   표에 없는 경우는 DESIGN.md 에 대응을 적고 그대로 쓴다
+3. 반투명 판은 역할을 유지한다 — 수정 대화상자 뒤 덮개(`score-edit-dialog.jsx:61` `bg-stone-950/40`)는 M3-1 과 같은 `bg-black/40`(두 테마 공통, 1절 결정) ·
+   보관함 카드 위에 뜨는 ⋮ 단추(`saved-scores-card.jsx:91` `bg-white/90` · `hover:bg-white`)는 `bg-panel/90` · `hover:bg-panel` (M3-1 의 `bg-panel/95` 머리와 같은 방식)
+4. **악보 이미지(`<img>`) 자체는 손대지 않는다** — 흰 바탕 검은 음표 그대로다. 이미지를 감싸는 판 · 테두리만 바꾼다(`saved-scores-card.jsx:65-66` · `score-edit-dialog.jsx:104` · `member-conti-view.jsx:41`). 이미지에 필터 · 반전 · 투명도를 더하지 않는다
+5. 동작 · 구조 · 문구 · 크기(간격 · 둥글기 · 그림자 포함)는 바꾸지 않는다 — 색 · 글자 크기 클래스만 바꾼다. 요소의 추가 · 삭제 · 순서 변경 없음
+6. 기존 테스트는 **수정 없이** 전부 통과한다(테스트 파일은 클래스 이름을 단언하지 않는다 — `rg "stone-|bg-white|text-\[" frontend/src --glob '*.test.*'` 0건, 2026-12-01 실측).
+   새 테스트는 필요 없다 — 이 과제의 검증은 요구 1 의 grep(구현 · 검증 단계가 실행)과 요구 7 의 사람 확인이다
+7. **[사람 확인 필요]** 보관함(카드 목록 · ⋮ 메뉴 · 곡 수정 대화상자 · 오류 상자) · 팀원 콘티(`member@test.com`)를 라이트 · 다크 캡처로 사람이 본다. M3-1 에서 못 본 메인 카드 곡 목록도 함께 본다 — 파이프라인 밖에서 한다
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 다른 화면 파일(팀원 콘티 `member-conti-view.jsx` · 보관함 · 업로드/수정 대화상자 · 팀 관리 · 마이페이지 · 로그인 · 가입 · 재설정 · 없는 주소 · `DatePicker` · `join-code-display`) — M3 다음 묶음
+- 다른 화면 파일(팀 관리 `team-manage-page.tsx` · `my-teams-section.tsx` · 마이페이지 `account-page.tsx` · `join-code-display.tsx` · 로그인 · 가입 · 재설정 · 없는 주소 · `DatePicker`) — M3 다음 묶음
+- M3-1 에서 끝난 파일(`main-page.jsx` · `conti-page.jsx` · `conti-*` · `score-editor-dialog.jsx` · `saved-score-picker.jsx` · `team-notice.jsx` · `score-upload-dialog.jsx`)과 부모 `library-page.jsx` · `team-routes.jsx`
 - `text-sm` · `text-xs` 같은 Tailwind 기본 글자 크기의 토큰 이전 · 간격 · 둥글기 조정 · `components/ui` · `index.css` 토큰 값 변경 · 새 토큰 추가
 - 백엔드 · Flutter 앱 · 새 패키지 · 스키마 변경 · 테스트 파일 수정
 
