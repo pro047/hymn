@@ -55,26 +55,26 @@ export default function MyTeamsSection() {
   const alertMessage = alertMessageOf(apiError) || alertMessageOf(listError);
 
   return (
-    <Card className="border-stone-200">
+    <Card className="border-line">
       <CardContent className="space-y-4 pt-6">
-        <h2 className="text-[15px] font-medium text-stone-800">내 팀</h2>
+        <h2 className="text-title font-medium text-ink-2">내 팀</h2>
 
         <ul className="space-y-2">
           {teams.map((team) => (
-            <li key={team.id} className="rounded-md border border-stone-200 px-3 py-2">
+            <li key={team.id} className="rounded-md border border-line px-3 py-2">
               <div className="flex items-center gap-2">
-                <span className="text-sm font-medium text-stone-900">{team.name}</span>
-                <span className="rounded-full border border-stone-200 px-2 py-0.5 text-[11px] text-stone-600">
+                <span className="text-sm font-medium text-ink">{team.name}</span>
+                <span className="rounded-full border border-line px-2 py-0.5 text-meta text-ink-2">
                   {roleLabel(team.role)}
                 </span>
               </div>
-              <span className="text-[12px] text-stone-500">{team.churchName}</span>
+              <span className="text-meta text-muted">{team.churchName}</span>
             </li>
           ))}
         </ul>
 
         <form className="space-y-2" onSubmit={handleSubmit} noValidate>
-          <Label htmlFor="team-join-code" className="text-stone-500">
+          <Label htmlFor="team-join-code" className="text-muted">
             초대 코드로 합류
           </Label>
           <div className="flex gap-2">
@@ -94,14 +94,14 @@ export default function MyTeamsSection() {
             </Button>
           </div>
           {fieldError ? (
-            <p id="team-join-code-error" className="text-[12px] text-red-500">
+            <p id="team-join-code-error" className="text-meta text-danger">
               {fieldError}
             </p>
           ) : null}
         </form>
 
         {joinedName ? (
-          <p role="status" className="text-[12px] text-stone-600">
+          <p role="status" className="text-meta text-ink-2">
             {`"${joinedName}"에 팀원으로 합류했습니다.`}
           </p>
         ) : null}
