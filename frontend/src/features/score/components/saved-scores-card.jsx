@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/
 // only: Sundays that already placed it keep their own copy.
 export default function SavedScoresCard({
   scores,
-  onApplyRequest,
+  onViewRequest,
   onQuickUpload,
   onEditRequest,
   onDeleteRequest,
@@ -60,7 +60,7 @@ export default function SavedScoresCard({
                 <button
                   type="button"
                   className="block w-full text-left"
-                  onClick={() => onApplyRequest(score)}
+                  onClick={() => onViewRequest(score)}
                 >
                   <div className="overflow-hidden rounded-xl border border-line bg-panel-2 shadow-sm transition group-hover:border-line-2 group-hover:shadow-md">
                     <div className="aspect-square overflow-hidden bg-panel-2">
@@ -76,7 +76,7 @@ export default function SavedScoresCard({
                   </div>
                 </button>
                 {/* A sibling of the tile, not a child: a button inside a button is
-                    invalid HTML and a click would bubble into onApplyRequest.
+                    invalid HTML and a click would bubble into onViewRequest.
                     Shown on hover or focus where there is a pointer, always on
                     touch screens, which have no hover to reveal it with. */}
                 {onEditRequest || onDeleteRequest ? (

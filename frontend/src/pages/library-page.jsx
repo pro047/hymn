@@ -5,6 +5,7 @@ import HeroSection from "../features/home/sections/hero-section";
 import SavedScoresCard from "../features/score/components/saved-scores-card";
 import ScoreEditDialog from "../features/score/components/score-edit-dialog";
 import ScoreUploadDialog from "../features/score/components/score-upload-dialog";
+import ScoreViewerDialog from "../features/score/components/score-viewer-dialog";
 import { useScores } from "../features/score/hooks/use-scores";
 
 // The leader's half of a team's library. Who may open it is team-routes'
@@ -19,6 +20,7 @@ export default function LibraryPage({ teamId }) {
     sessionKey: 0,
   });
   const [editingSong, setEditingSong] = useState(null);
+  const [viewingSong, setViewingSong] = useState(null);
 
   const {
     totalSongs,
@@ -33,7 +35,10 @@ export default function LibraryPage({ teamId }) {
     placeSongOnWeek,
   } = useScores({ teamId });
 
+  // The viewer never shares the screen with another dialog. Its backdrop does not
+  // keep the keyboard out of the page behind it, so every opener closes it first.
   const openUploadDialog = ({ mode = null, file = null, savedScore = null } = {}) => {
+    setViewingSong(null);
     setUploadDialogState({
       open: true,
       mode,
@@ -53,6 +58,28 @@ export default function LibraryPage({ teamId }) {
     });
   };
 
+  const handleEditRequest = (song) => {
+    setViewingSong(null);
+    setEditingSong(song);
+  };
+
+  // Closed before deleting so it cannot go on showing a song that is gone.
+  const handleDeleteRequest = (song) => {
+    setViewingSong(null);
+    return deleteSong({ songId: song.song_id, title: song.title });
+  };
+
+  // Ignored rather than replacing the open dialog, which would throw away
+  // whatever has been typed into it.
+  const handleViewRequest = (song) => {
+    if (uploadDialogState.open || editingSong) return;
+    setViewingSong(song);
+  };
+
+  const handleViewerClose = () => setViewingSong(null);
+
+  const handleViewerPlace = (song) => openUploadDialog({ mode: "library", savedScore: song });
+
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
       <HeroSection totalSongs={totalSongs} onUpload={() => openUploadDialog({ mode: "library" })} />
@@ -66,10 +93,19 @@ export default function LibraryPage({ teamId }) {
 
       <SavedScoresCard
         scores={librarySongs}
-        onEditRequest={setEditingSong}
-        onDeleteRequest={(song) => deleteSong({ songId: song.song_id, title: song.title })}
-        onApplyRequest={(score) => openUploadDialog({ mode: "library", savedScore: score })}
+        onViewRequest={handleViewRequest}
+        onEditRequest={handleEditRequest}
+        onDeleteRequest={handleDeleteRequest}
         onQuickUpload={(file) => openUploadDialog({ mode: "pc", file })}
+      />
+
+      <ScoreViewerDialog
+        key={viewingSong ? `view:${viewingSong.song_id}` : "view:none"}
+        open={Boolean(viewingSong)}
+        song={viewingSong}
+        onClose={handleViewerClose}
+        onPlaceRequest={handleViewerPlace}
+        onEditRequest={handleEditRequest}
       />
 
       {/* The dialog reads `score.id`, and a library song's id is `song_id`, so

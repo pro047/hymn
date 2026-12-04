@@ -12,7 +12,7 @@
  * The hook is replaced so the page is the only thing under test.
  */
 
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
@@ -191,4 +191,294 @@ it("인도자가 보관함에서 곡의 삭제를 누르면 deleteSong 을 곡 i
   expect(hookValue.deleteScore).not.toHaveBeenCalled();
   expect(updateSong).not.toHaveBeenCalled();
   expect(screen.queryByLabelText("악보 제목")).toBeNull();
+});
+
+// --- The score viewer (library-viewer) ---
+//
+// The tile is picked before the viewer opens: the viewer, the edit dialog and
+// the upload picker all draw the same alt text. The viewer is always looked up
+// by name, because the ⋮ menu is a Popover and that is a `dialog` too.
+
+const SECOND_SONG = {
+  song_id: "lib-2",
+  title: "둘째곡",
+  file_url: "https://files.example.com/lib-2.png",
+  download_url: "https://s3.example.com/lib-2.png?sig=2",
+  created_at: "2026-10-02T00:00:00Z",
+  use_count: 5,
+};
+
+const tileOf = (title) => screen.getByAltText(title).closest("button");
+const viewerOf = (title) => screen.getByRole("dialog", { name: title });
+const queryViewerOf = (title) => screen.queryByRole("dialog", { name: title });
+
+function openViewer(title = LIBRARY_SONG.title) {
+  fireEvent.click(tileOf(title));
+  return viewerOf(title);
+}
+
+// AC-13
+it("보관함 타일을 누르면 그 곡의 보는 창이 열리고 배치·수정 다이얼로그는 열리지 않아야 한다", () => {
+  // Arrange
+  renderLibrary();
+  const tile = tileOf(LIBRARY_SONG.title);
+
+  // Act
+  fireEvent.click(tile);
+
+  // Assert
+  const viewer = viewerOf(LIBRARY_SONG.title);
+  expect(within(viewer).getByRole("img").getAttribute("src")).toBe(LIBRARY_SONG.download_url);
+  expect(screen.queryByText(UPLOAD_HEADING)).toBeNull();
+  expect(screen.queryByLabelText("악보 제목")).toBeNull();
+});
+
+// AC-13 (a second tile while the viewer is open shows that song instead)
+it("보는 창이 열린 채 다른 곡 타일을 누르면 그 곡 하나만 보여야 한다", () => {
+  // Arrange
+  hookValue.librarySongs = [LIBRARY_SONG, SECOND_SONG];
+  renderLibrary();
+  const firstTile = tileOf(LIBRARY_SONG.title);
+  const secondTile = tileOf(SECOND_SONG.title);
+  fireEvent.click(firstTile);
+  expect(viewerOf(LIBRARY_SONG.title)).toBeTruthy();
+
+  // Act
+  fireEvent.click(secondTile);
+
+  // Assert
+  expect(queryViewerOf(LIBRARY_SONG.title)).toBeNull();
+  const viewer = viewerOf(SECOND_SONG.title);
+  expect(within(viewer).getByRole("img").getAttribute("src")).toBe(SECOND_SONG.download_url);
+});
+
+// AC-14
+it("보는 창에서 콘티에 넣기를 누르면 보는 창이 닫히고 그 곡이 골라진 배치 다이얼로그가 열려야 한다", () => {
+  // Arrange — the second song, so a dialog seeded with the first would show
+  hookValue.librarySongs = [LIBRARY_SONG, SECOND_SONG];
+  renderLibrary();
+  const viewer = openViewer(SECOND_SONG.title);
+
+  // Act
+  fireEvent.click(within(viewer).getByRole("button", { name: "콘티에 넣기" }));
+
+  // Assert
+  expect(queryViewerOf(SECOND_SONG.title)).toBeNull();
+  expect(screen.getByText(UPLOAD_HEADING)).toBeTruthy();
+  const pressed = screen.getAllByRole("button", { pressed: true });
+  expect(pressed).toHaveLength(1);
+  expect(pressed[0].textContent).toContain(SECOND_SONG.title);
+  expect(pressed[0].textContent).toContain("사용 5회");
+  // The dialog's own summary of the picked song, not the picker tile
+  const summary = screen.getByText(
+    (_, element) =>
+      element?.tagName === "DIV" &&
+      element.children.length === 0 &&
+      /· 사용 5회$/.test(element.textContent ?? "")
+  );
+  expect(summary).toBeTruthy();
+  expect(screen.queryByLabelText("악보 제목")).toBeNull();
+});
+
+// AC-14 (the placement dialog closed again leaves the tile working)
+it("콘티에 넣기로 연 배치 다이얼로그를 닫은 뒤 타일을 누르면 보는 창이 다시 열려야 한다", () => {
+  // Arrange
+  renderLibrary();
+  const tile = tileOf(LIBRARY_SONG.title);
+  fireEvent.click(tile);
+  fireEvent.click(
+    within(viewerOf(LIBRARY_SONG.title)).getByRole("button", { name: "콘티에 넣기" })
+  );
+  fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+  expect(screen.queryByText(UPLOAD_HEADING)).toBeNull();
+
+  // Act
+  fireEvent.click(tile);
+
+  // Assert
+  expect(viewerOf(LIBRARY_SONG.title)).toBeTruthy();
+  expect(screen.queryByText(UPLOAD_HEADING)).toBeNull();
+});
+
+// AC-15
+it("보는 창에서 수정을 누르면 보는 창이 닫히고 그 곡 수정 다이얼로그가 열려 저장하면 updateSong 을 곡 id 로 불러야 한다", async () => {
+  // Arrange
+  renderLibrary();
+  const viewer = openViewer();
+
+  // Act
+  await act(async () => {
+    fireEvent.click(within(viewer).getByRole("button", { name: "수정" }));
+  });
+
+  // Assert — the edit form, seeded with the song; nothing else open
+  expect(queryViewerOf(LIBRARY_SONG.title)).toBeNull();
+  expect(screen.getByLabelText("악보 제목").value).toBe(LIBRARY_SONG.title);
+  expect(screen.queryByText(UPLOAD_HEADING)).toBeNull();
+
+  // Act — the edit dialog still saves the library song
+  fireEvent.change(screen.getByLabelText("악보 제목"), { target: { value: "새 제목" } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+  });
+
+  // Assert
+  expect(updateSong).toHaveBeenCalledTimes(1);
+  expect(updateSong).toHaveBeenCalledWith({
+    songId: LIBRARY_SONG.song_id,
+    title: "새 제목",
+    file: null,
+    currentTitle: LIBRARY_SONG.title,
+  });
+});
+
+// AC-16
+it("보는 창에서 Escape 를 누르면 보는 창만 닫히고 다른 다이얼로그는 열리지 않아야 한다", () => {
+  // Arrange
+  renderLibrary();
+  openViewer();
+
+  // Act
+  fireEvent.keyDown(window, { key: "Escape" });
+
+  // Assert
+  expect(queryViewerOf(LIBRARY_SONG.title)).toBeNull();
+  expect(screen.queryByText(UPLOAD_HEADING)).toBeNull();
+  expect(screen.queryByLabelText("악보 제목")).toBeNull();
+});
+
+// AC-16
+it("보는 창의 덮개를 누르고 떼면 보는 창만 닫히고 다시 타일로 열 수 있어야 한다", () => {
+  // Arrange
+  renderLibrary();
+  const tile = tileOf(LIBRARY_SONG.title);
+  fireEvent.click(tile);
+  const backdrop = viewerOf(LIBRARY_SONG.title).parentElement;
+
+  // Act
+  fireEvent.mouseDown(backdrop);
+  fireEvent.click(backdrop);
+
+  // Assert
+  expect(queryViewerOf(LIBRARY_SONG.title)).toBeNull();
+  expect(screen.queryByText(UPLOAD_HEADING)).toBeNull();
+  expect(screen.queryByLabelText("악보 제목")).toBeNull();
+  fireEvent.click(tile);
+  expect(viewerOf(LIBRARY_SONG.title)).toBeTruthy();
+});
+
+// AC-17
+it("보는 창이 열린 채 배경 메뉴의 수정을 누르면 보는 창이 닫히고 수정 다이얼로그만 열려야 한다", async () => {
+  // Arrange
+  renderLibrary();
+  openViewer();
+  fireEvent.click(screen.getByRole("button", { name: `${LIBRARY_SONG.title} 메뉴` }));
+
+  // Act
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: `${LIBRARY_SONG.title} 수정` }));
+  });
+
+  // Assert
+  expect(queryViewerOf(LIBRARY_SONG.title)).toBeNull();
+  expect(screen.getByLabelText("악보 제목").value).toBe(LIBRARY_SONG.title);
+  expect(screen.queryByText(UPLOAD_HEADING)).toBeNull();
+});
+
+// AC-18
+it("보는 창이 열린 채 배경 히어로의 콘티에 곡 추가를 누르면 보는 창이 닫히고 배치 다이얼로그만 열려야 한다", () => {
+  // Arrange
+  renderLibrary();
+  openViewer();
+
+  // Act
+  fireEvent.click(screen.getByRole("button", { name: "콘티에 곡 추가" }));
+
+  // Assert — the hero's dialog picks nothing in advance
+  expect(queryViewerOf(LIBRARY_SONG.title)).toBeNull();
+  expect(screen.getByText(UPLOAD_HEADING)).toBeTruthy();
+  expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+});
+
+// AC-18 (the card's quick upload is the third opener of the upload dialog)
+it("보는 창이 열린 채 카드의 업로드로 파일을 고르면 보는 창이 닫히고 업로드 다이얼로그만 열려야 한다", () => {
+  // Arrange — jsdom has no object URLs, and the upload dialog previews the file
+  const { createObjectURL, revokeObjectURL } = globalThis.URL;
+  globalThis.URL.createObjectURL = vi.fn(() => "blob:preview");
+  globalThis.URL.revokeObjectURL = vi.fn();
+  try {
+    const { container } = renderLibrary();
+    openViewer();
+    const fileInput = container.querySelector('input[type="file"]');
+    const file = new File(["x"], "new.png", { type: "image/png" });
+
+    // Act
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    // Assert
+    expect(queryViewerOf(LIBRARY_SONG.title)).toBeNull();
+    expect(screen.getByText("보관함에 새 악보를 추가하세요")).toBeTruthy();
+    expect(screen.queryByText(UPLOAD_HEADING)).toBeNull();
+  } finally {
+    cleanup();
+    globalThis.URL.createObjectURL = createObjectURL;
+    globalThis.URL.revokeObjectURL = revokeObjectURL;
+  }
+});
+
+// AC-19
+it("히어로로 배치 다이얼로그를 연 채 타일을 누르면 보는 창을 열지 않고 다이얼로그를 그대로 둬야 한다", () => {
+  // Arrange
+  renderLibrary();
+  const tile = tileOf(LIBRARY_SONG.title);
+  fireEvent.click(screen.getByRole("button", { name: "콘티에 곡 추가" }));
+  expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+
+  // Act
+  fireEvent.click(tile);
+
+  // Assert — ignored: no viewer, and the open dialog was not reseeded with the song
+  expect(queryViewerOf(LIBRARY_SONG.title)).toBeNull();
+  expect(screen.getByText(UPLOAD_HEADING)).toBeTruthy();
+  expect(screen.queryAllByRole("button", { pressed: true })).toHaveLength(0);
+});
+
+// AC-19
+it("메뉴의 수정으로 수정 다이얼로그를 연 채 타일을 누르면 보는 창을 열지 않고 수정 다이얼로그만 남아야 한다", async () => {
+  // Arrange
+  renderLibrary();
+  const tile = tileOf(LIBRARY_SONG.title);
+  fireEvent.click(screen.getByRole("button", { name: `${LIBRARY_SONG.title} 메뉴` }));
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: `${LIBRARY_SONG.title} 수정` }));
+  });
+  fireEvent.change(screen.getByLabelText("악보 제목"), { target: { value: "쓰던 제목" } });
+
+  // Act
+  fireEvent.click(tile);
+
+  // Assert — the half-typed edit survives; no viewer, no placement dialog
+  expect(queryViewerOf(LIBRARY_SONG.title)).toBeNull();
+  expect(screen.getByLabelText("악보 제목").value).toBe("쓰던 제목");
+  expect(screen.queryByText(UPLOAD_HEADING)).toBeNull();
+});
+
+// AC-20
+it("보는 창이 열린 채 배경 메뉴의 삭제를 누르면 deleteSong 을 한 번 부르고 보는 창이 닫혀야 한다", async () => {
+  // Arrange
+  renderLibrary();
+  openViewer();
+  fireEvent.click(screen.getByRole("button", { name: `${LIBRARY_SONG.title} 메뉴` }));
+
+  // Act
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: `${LIBRARY_SONG.title} 삭제` }));
+  });
+
+  // Assert
+  expect(deleteSong).toHaveBeenCalledTimes(1);
+  expect(deleteSong).toHaveBeenCalledWith({ songId: "lib-1", title: "보관함곡" });
+  expect(queryViewerOf(LIBRARY_SONG.title)).toBeNull();
+  expect(screen.queryByLabelText("악보 제목")).toBeNull();
+  expect(screen.queryByText(UPLOAD_HEADING)).toBeNull();
 });
