@@ -1,35 +1,38 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### 보관함 곡을 누르면 악보를 크게 보는 창 (2026-12-04, 사람 결정 — handoff 표 V 행)
+#### F-3a 가입 핵심 — 계정 먼저 · 교회 고르기 · 팀 만들기 (2026-12-04, 사람 결정 — PRD `docs/prd/f-3-signup.md` §9-0)
 
-배경: 지금 보관함(`/teams/:팀/library`) 타일을 누르면 바로 "콘티에 곡 추가" 대화상자가 뜬다 —
-`saved-scores-card.jsx:60-63` `onApplyRequest` → `library-page.jsx:71` `openUploadDialog({ mode: "library", savedScore })`.
-사람이 "곡을 눌렀는데 갑자기 콘티에 곡 추가가 떠서 헷갈린다" 고 했다. 썸네일은 `object-cover`(`saved-scores-card.jsx:70`)라 잘리고, 악보를 크게 볼 곳이 보관함에 없다.
-
-대상 파일 (이 밖의 화면 파일은 바꾸지 않는다):
-`frontend/src/features/score/components/score-viewer-dialog.jsx`(신규 — 보는 창) ·
-`frontend/src/features/score/components/saved-scores-card.jsx`(타일 클릭) ·
-`frontend/src/pages/library-page.jsx`(보는 창 상태 · 연결) — 와 각 짝 테스트
+배경: 지금 가입은 폼 하나에 교회 이름 · 주소 · 전화번호까지 받고, 교회 이름이 교회의 신원이다
+(`churches.name` UNIQUE, `backend/src/app/models.py` Church). 같은 이름의 다른 교회는 자기 교회를 못 만든다.
+F-3 을 3a(이것) · 3b(이메일 확인) · 3c(초대 링크 · 첫 사용 안내 · 약관)로 쪼갰다. 정본: PRD US-1 · US-3 · US-4 · FR-1~3 · FR-9 · FR-10 + §9-0 결정, 화면은 `.claude/screens-and-flows.md` W05 · W06 · W07 · W08 · 흐름 B(§3).
 
 요구 (번호가 검증 기준이 된다):
-1. 보관함 타일을 누르면 **보는 창**이 열리고 "콘티에 곡 추가" 대화상자(`ScoreUploadDialog`)는 열리지 않는다. 카드는 타일 클릭에 `onApplyRequest` 대신 새 콜백 `onViewRequest(song)` 를 부른다
-2. 보는 창은 그 곡의 악보 이미지를 **잘리지 않게 전체**(`object-contain`) 보여 주고 제목을 보여 준다. 이미지 주소는 카드와 같은 규칙(`download_url ?? file_url`)
-3. 보는 창에 [콘티에 넣기] · [수정] · [닫기] 단추가 있다
-4. [콘티에 넣기] → 보는 창이 닫히고, **그 곡이 미리 골라진** 기존 대화상자가 열린다 — 지금 타일 클릭이 하던 `openUploadDialog({ mode: "library", savedScore })` 와 같은 결과
-5. [수정] → 보는 창이 닫히고 그 곡으로 기존 `ScoreEditDialog` 가 열린다 — 지금 ⋮ 메뉴 [수정] 과 같은 결과(`library-page.jsx:69` `setEditingSong`)
-6. [닫기] · Esc · 창 바깥(배경) 클릭으로 닫힌다. 창 안쪽 클릭으로는 닫히지 않는다
-7. ⋮ 메뉴(수정 · 삭제)와 맨 위 [콘티에 곡 추가](`HeroSection`)의 동작은 그대로다 — 기존 테스트가 그대로 통과한다(아래 요구 8 의 1건 제외)
-8. **기존 테스트 1건의 기대값 변경 — 사람 승인됨(2026-12-04)**: `frontend/src/features/score/components/saved-scores-card.test.jsx` 의 "타일을 누르면 그 곡으로 onApplyRequest 를 부르고 onEditRequest 는 부르지 않아야 한다"(AC-303, `:103-115`)를 "타일을 누르면 onViewRequest" 로 바꾼다. **이 밖의 기존 테스트는 수정하지 않는다**
-9. 요구 1~6 을 커밋된 테스트로 고정한다(보는 창 단독 테스트 + 보관함 페이지 통합 테스트: 타일 → 보는 창 → [콘티에 넣기] 가 그 곡이 선택된 대화상자를 연다 / [수정] 이 편집 대화상자를 연다)
-10. 색 · 글자는 디자인 토큰만 쓴다 — 새 파일 포함 `rg "stone-|text-\[[0-9]|bg-white|text-white|red-[0-9]"` 0건(스타일 M3 종료 조건 유지). 대화상자 모양은 기존 손으로 만든 대화상자(`score-upload-dialog.jsx:127-128` 의 `fixed inset-0 z-50 bg-black/40` + `bg-panel` 판)를 따른다
-11. **[사람 확인 필요]** dev 에서 보관함 → 타일 → 보는 창(세로로 긴 악보 · 가로 악보) · [콘티에 넣기] · [수정] 을 라이트 · 다크 캡처로 사람이 본다 — 파이프라인 밖에서 한다
+1. `POST /auth/signup` 은 이름 · 이메일 · 비밀번호 · **닉네임** · 약관 동의만 받고 **계정만** 만든다 — 교회 · 팀 · membership 을 만들지 않는다. 교회 이름 · 주소 · 전화번호 · 초대 코드 필드는 받지 않는다
+2. 닉네임 규칙: 2~12자 · 한글 · 영문 · 숫자 · 밑줄만 · 공백 금지 · **대소문자를 무시하고 중복 금지**(DB 제약으로 보장 — 앱 if 검사만으로 두지 않는다). 중복이면 가입이 거부되고 프론트는 그 이유를 닉네임 칸 옆에 보인다. 기존 계정(운영 1명)은 닉네임이 없어도 그대로 로그인 · 사용한다(nullable)
+3. `GET /auth/check-church` 를 없앤다(404). 프론트의 호출처(`frontend/src/lib/church-check.ts` 등)도 함께 없앤다
+4. **팀 없는 계정도 로그인할 수 있고 W08 "팀 시작" 화면으로 간다** — [팀 만들기] · [초대 코드로 합류](기존 `POST /teams/join`). ★ 지금 토큰은 `team_id` 클레임이 없으면 거부된다(`deps.py:85-87` · `routes/auth.py` `/me` 의 `not claims.get("team_id")` → 401). 팀 없는 계정의 토큰 · `/me` 응답을 설계할 것
+5. 교회 검색 중계 API — 백엔드가 카카오 로컬 키워드 검색을 대신 부르고 장소 id · URL · 이름 · 주소를 **화면 표시용으로만** 돌려준다(저장 안 함). 키는 환경 변수(예: `KAKAO_REST_API_KEY`)로만, 브라우저에 노출 금지(FR-10). 키가 없거나 카카오 호출이 실패하면 5xx 대신 "검색을 쓸 수 없다" 는 정해진 응답을 주고 프론트는 직접 입력을 안내한다. 라우트별 횟수 제한(`rate_limit.py` 방식). **테스트는 카카오를 부르지 않는다**(가짜 응답 주입)
+6. 팀 만들기 API — 입력: 교회(카카오 장소 id + URL **또는** 직접 입력 이름 + 주소) · **교회 이름(사용자가 직접 입력)** · 팀 이름. 만든 사람이 그 팀의 `leader`. 응답 뒤 프론트는 그 팀 콘티(`/teams/:팀/conti/:이번주`)로 가고, **다시 로그인하지 않아도** 팀 라우트가 동작한다
+7. **카카오 장소 데이터는 장소 id · URL 만 DB 에 저장한다**(카카오 정책 — PRD §9-0). 장소명 · 주소를 저장하지 않고, **W07 의 교회 이름 칸을 검색 결과로 미리 채우지 않는다**(미리 채운 값을 사용자가 확인해도 저장 불가). 교회 이름은 **팀 쪽에** 저장하고, 화면 · 응답의 교회 이름은 그 값을 쓴다
+8. 같은 카카오 장소 id 를 고른 두 팀은 `churches` 한 행을 가리킨다(장소 id UNIQUE, 동시 요청에도 한 행). 이름이 같고 장소가 다른 교회는 다른 행. `churches.name` UNIQUE 를 푼다
+9. 직접 입력 교회(장소 id 없음)는 미검증으로 저장하고 `name_key`(NFC → 공백 제거 → 소문자, `services/song.py` `normalize_title` 과 같은 규칙)를 남긴다 — 중복은 허용, 키는 나중 백오피스 합치기 후보용(유니크 아님)
+10. 이미 팀이 있는 계정도 팀을 하나 더 만들 수 있다 — 입구는 계정 화면(`/account`)의 [팀 만들기] 하나. 교회 고르기에 기존 교회가 기본으로 들어가 있고 [다른 교회]로 바꿀 수 있다(N3-16)
+11. **새로 만든 팀은 `is_default` 가 거짓이다.** 무토큰 `GET /scores`(태블릿, `routes/score.py` `default_team_of`)의 응답이 이 과제 전후로 같다 — 테스트로 고정
+12. 새 라우트는 전부 `backend/tests/test_leader_only.py` 분류에 넣는다(FR-9) — 분류 안 된 라우트가 있으면 실패하는 기존 장치를 유지
+13. 마이그레이션: up/down · 운영 데이터(교회 1 · 팀 1 · 계정 1, `.claude/handoff.md` 머신 상태)의 처리와 rowcount 단언. 우리 교회 행의 장소 id 는 비워 둔다(FR-8 은 키가 생긴 뒤)
+14. **기존 테스트 수정 — 사람 승인됨(2026-12-04)**: (a) 가입을 준비 단계로 쓰는 테스트(`backend/tests` 27개 파일 · `grep -rlE 'check-church|check_church|/auth/signup|church_address'`)의 준비 코드를 공용 헬퍼("계정 → 팀 만들기 → 인도자") 하나로 바꾼다 — **검증문(assert)은 바꾸지 않는다** (b) 없어지는 동작(교회 이름으로 가입 · 가입 때 교회 코드로 합류 · `check-church` · 가입 폼의 교회 · 주소 · 전화 칸)을 검증하던 테스트는 삭제하거나 새 동작 테스트로 바꾼다(`test_auth_signup.py` · `test_auth_join_code.py` 의 해당 케이스 · `frontend/src/pages/signup-page.test.tsx` · `frontend/src/lib/validation/auth-schema.test.ts` 등). **(a) · (b) 밖의 기존 테스트는 수정하지 않는다.** 바꾼 테스트 목록을 구현 보고에 적는다
+15. 요구 1~12 를 커밋된 테스트로 고정한다(백엔드 + 프론트 페이지 테스트: W05 → W08 → W06 직접 입력 → W07 → 콘티 주소)
+16. 색 · 글자는 디자인 토큰만 — 새 파일 포함 `rg "stone-|text-\[[0-9]|bg-white|text-white|red-[0-9]"` 0건. 새 화면 모양은 기존 인증 화면(`login-page.tsx` · `signup-page.tsx`)을 따른다
+17. **[사람 확인 필요]** dev 에서 처음 보는 이메일로 가입 → W08 → [목록에 없어요] 직접 입력 → 팀 만들기 → 첫 콘티 화면까지, 라이트 · 다크 캡처 — 파이프라인 밖에서 한다(카카오 키가 없어 검색 경로는 dev 에서 못 본다)
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 새 패키지(`@radix-ui/react-dialog` 등) — 없이 만든다. 지금 대화상자들도 손으로 만들었다
-- 보는 창 안의 확대 · 이동(핀치 줌) · 이전/다음 곡 넘기기 · 삭제 단추
-- 콘티 화면 · 팀원 화면 · 곡 고르기(`SavedScorePicker`)의 이미지 보기
-- 백엔드 · Flutter 앱 · 스키마 · API 변경
-- 썸네일 자체의 `object-cover` 변경
+- 이메일 확인(US-2, F-3b) · 초대 링크 `/join/:코드`(US-5) · 첫 사용 안내 W09(US-6) · 약관 · 처리방침 페이지(US-7) — F-3b · 3c
+- 역할 바꾸기(인도자 위임) — 사람 결정 2026-12-04 "아직 안 넣어도 된다"
+- 기존 계정에게 닉네임을 받는 화면(FR-7 의 닉네임 부분)
+- 카카오 키 발급 · 우리 교회 장소 id 채우기(FR-8) · SES · 백오피스 합치기
+- `users.phone` · `users.church_id` 등 옛 칸 드롭(F-1b) — 가입에서 받지 않는 것까지만
+- Flutter 앱 · 무토큰 `GET /scores` 응답 형태
+- 새 패키지 추가 — 런타임 HTTP 클라이언트가 없다(`httpx` 는 `requirements-dev.txt` 에만 있다). 카카오 호출은 표준 라이브러리(`urllib.request`)로 하고 `requirements.txt` 를 바꾸지 않는다
 
 알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:652` "상자를 나중에 재도 악보가 상자를 채워야 한다"(`expected 620 to be less than or equal to 600`) — 머신 부하가 높을 때만 실패하고 그 파일만 다시 돌리면 통과한다(2026-11-29 실측 2회). 이 과제의 회귀로 판정하지 않는다
 
