@@ -1,42 +1,35 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### 스타일 M3-4 인증 화면 4개를 디자인 토큰으로 (2026-12-01, 사람 결정 — M3 마지막 묶음)
+#### 보관함 곡을 누르면 악보를 크게 보는 창 (2026-12-04, 사람 결정 — handoff 표 V 행)
 
-정본: `docs/screens/style-linear.html`(시안 · 토큰 정리 v3) · `frontend/src/index.css`(토큰 정의 — 라이트 `:root` · 다크 `.dark`).
-배경: M1(`7a89a49`)이 색 · 글자 토큰과 `components/ui` 9개를, M2(`dbe601f` · `7d02f3e`)가 사이드바 · 다크 전환을,
-M3-1(`af862d1`) · M3-2(`54b9de0`) · M3-3(`9ec51f6`)이 나머지 화면을 끝냈다.
-`frontend/src`(테스트 제외)에서 `stone-` 이 남은 곳은 인증 4파일뿐이다(47곳 — login 9 · signup 22 · reset 9 · forgot 7, 2026-12-01 실측).
-`text-[N` 39곳 · `bg-white` 4곳도 전부 이 4파일 안에 있다. **다크에서 화면 바깥이 흰 판이고 제목이 거의 안 보인다**(`signup-page.tsx:285` · `:293`).
+배경: 지금 보관함(`/teams/:팀/library`) 타일을 누르면 바로 "콘티에 곡 추가" 대화상자가 뜬다 —
+`saved-scores-card.jsx:60-63` `onApplyRequest` → `library-page.jsx:71` `openUploadDialog({ mode: "library", savedScore })`.
+사람이 "곡을 눌렀는데 갑자기 콘티에 곡 추가가 떠서 헷갈린다" 고 했다. 썸네일은 `object-cover`(`saved-scores-card.jsx:70`)라 잘리고, 악보를 크게 볼 곳이 보관함에 없다.
 
-대상 파일 4개 (이 밖의 화면 파일은 바꾸지 않는다):
-`frontend/src/pages/login-page.tsx`(로그인) ·
-`frontend/src/pages/signup-page.tsx`(가입 · 가입 성공 화면) ·
-`frontend/src/pages/forgot-password-page.tsx`(비밀번호 재설정 요청) ·
-`frontend/src/pages/reset-password-page.tsx`(새 비밀번호 설정)
+대상 파일 (이 밖의 화면 파일은 바꾸지 않는다):
+`frontend/src/features/score/components/score-viewer-dialog.jsx`(신규 — 보는 창) ·
+`frontend/src/features/score/components/saved-scores-card.jsx`(타일 클릭) ·
+`frontend/src/pages/library-page.jsx`(보는 창 상태 · 연결) — 와 각 짝 테스트
 
 요구 (번호가 검증 기준이 된다):
-1. 대상 4개 파일에서 `rg "stone-|text-\[[0-9]|bg-white|text-white|red-[0-9]"` 0건. 그 결과 **`frontend/src` 전체(테스트 제외)에서 같은 grep 이 0건**이 된다 — 이것이 M3 종료 조건이다. 예외가 필요하면 `bg-[#…]` 처럼 **색 값을 직접 적어** 이 grep 에 안 걸리게 하고 DESIGN.md 에 이유를 적는다
-2. 바꾸는 규칙은 M1 · M3-1~3 의 대응을 따른다 — 판 `bg-white`→`bg-panel`(화면 전체 바탕 `min-h-screen … bg-white` 도 `bg-panel` — `conti-page.jsx:72` · M3-3 과 같다. `bg-bg` 로 바꾸면 라이트에서 회색이 돼 모양이 바뀐다) ·
-   옅은 판 `bg-stone-50/100`→`bg-panel-2` · 마우스 올림 `hover:bg-stone-100`→`hover:bg-hover` ·
-   테두리 `border-stone-200`→`border-line` · 진한 테두리 `stone-300/400`→`line-2` ·
-   글자 `stone-900/950`→`ink` · `stone-600/700/800`→`ink-2` · `stone-500`→`muted` · `stone-300/400`→`faint` ·
-   오류 글자 `text-red-500/700`→`text-danger` · 오류 상자 `bg-red-50`→`bg-danger-bg` ·
-   글자 크기 `text-[11px]` · `text-[12px]`→`text-meta` · `text-[13px]`→`text-body` · `text-[15px]`→`text-title`.
-   표에 없는 경우는 DESIGN.md 에 대응을 적고 그대로 쓴다
-3. **가입 화면 라벨의 `text-[14px]`(`signup-page.tsx` 8곳 — `:316` 등)는 대응 토큰이 없다.** 글자 크기 14px 은 유지한다(요구 5). 방법(예: Tailwind 기본 `text-sm` 과 그 줄 높이 영향)은 설계가 정하고 DESIGN.md 에 줄 높이가 바뀌는지와 함께 적는다. 새 토큰은 추가하지 않는다(M3-3 의 `text-[18px]`→`text-lg/5` 와 같은 방식)
-4. Card 등의 `className="border-stone-200"` 덮어쓰기는 `border-line` 으로 바꾼다(지우지 않는다 — 요구 5)
-5. 동작 · 구조 · 문구 · 크기(간격 · 둥글기 · 그림자 포함)는 바꾸지 않는다 — 색 · 글자 크기 클래스만 바꾼다. 요소의 추가 · 삭제 · 순서 변경 없음.
-   단 `text-[11px]`→`text-meta`(12px) 와 `text-[12px]`→`text-meta`(줄 높이 16px 이 붙는다)의 차이는 M3-2 · M3-3 과 같이 받아들인다
-6. 기존 테스트는 **수정 없이** 전부 통과한다(테스트 파일은 클래스 이름을 단언하지 않는다 — `rg "stone-|bg-white|text-\[" frontend/src --glob '*.test.*'` 0건, 2026-12-01 실측).
-   새 테스트는 필요 없다 — 이 과제의 검증은 요구 1 의 grep(구현 · 검증 단계가 실행)과 요구 7 의 사람 확인이다
-7. **[사람 확인 필요]** 로그인(입력 오류 글자 포함) · 가입(입력 중 안내 글자 · 오류 · 가입 성공 화면의 초대 코드) · 비밀번호 재설정 요청 · 새 비밀번호 설정을 라이트 · 다크 캡처로 사람이 본다 — 파이프라인 밖에서 한다
+1. 보관함 타일을 누르면 **보는 창**이 열리고 "콘티에 곡 추가" 대화상자(`ScoreUploadDialog`)는 열리지 않는다. 카드는 타일 클릭에 `onApplyRequest` 대신 새 콜백 `onViewRequest(song)` 를 부른다
+2. 보는 창은 그 곡의 악보 이미지를 **잘리지 않게 전체**(`object-contain`) 보여 주고 제목을 보여 준다. 이미지 주소는 카드와 같은 규칙(`download_url ?? file_url`)
+3. 보는 창에 [콘티에 넣기] · [수정] · [닫기] 단추가 있다
+4. [콘티에 넣기] → 보는 창이 닫히고, **그 곡이 미리 골라진** 기존 대화상자가 열린다 — 지금 타일 클릭이 하던 `openUploadDialog({ mode: "library", savedScore })` 와 같은 결과
+5. [수정] → 보는 창이 닫히고 그 곡으로 기존 `ScoreEditDialog` 가 열린다 — 지금 ⋮ 메뉴 [수정] 과 같은 결과(`library-page.jsx:69` `setEditingSong`)
+6. [닫기] · Esc · 창 바깥(배경) 클릭으로 닫힌다. 창 안쪽 클릭으로는 닫히지 않는다
+7. ⋮ 메뉴(수정 · 삭제)와 맨 위 [콘티에 곡 추가](`HeroSection`)의 동작은 그대로다 — 기존 테스트가 그대로 통과한다(아래 요구 8 의 1건 제외)
+8. **기존 테스트 1건의 기대값 변경 — 사람 승인됨(2026-12-04)**: `frontend/src/features/score/components/saved-scores-card.test.jsx` 의 "타일을 누르면 그 곡으로 onApplyRequest 를 부르고 onEditRequest 는 부르지 않아야 한다"(AC-303, `:103-115`)를 "타일을 누르면 onViewRequest" 로 바꾼다. **이 밖의 기존 테스트는 수정하지 않는다**
+9. 요구 1~6 을 커밋된 테스트로 고정한다(보는 창 단독 테스트 + 보관함 페이지 통합 테스트: 타일 → 보는 창 → [콘티에 넣기] 가 그 곡이 선택된 대화상자를 연다 / [수정] 이 편집 대화상자를 연다)
+10. 색 · 글자는 디자인 토큰만 쓴다 — 새 파일 포함 `rg "stone-|text-\[[0-9]|bg-white|text-white|red-[0-9]"` 0건(스타일 M3 종료 조건 유지). 대화상자 모양은 기존 손으로 만든 대화상자(`score-upload-dialog.jsx:127-128` 의 `fixed inset-0 z-50 bg-black/40` + `bg-panel` 판)를 따른다
+11. **[사람 확인 필요]** dev 에서 보관함 → 타일 → 보는 창(세로로 긴 악보 · 가로 악보) · [콘티에 넣기] · [수정] 을 라이트 · 다크 캡처로 사람이 본다 — 파이프라인 밖에서 한다
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- `signup-page.tsx:65` · `:76` 의 성공 안내 `text-emerald-600` — 성공 색 토큰이 없고 요구 1 의 grep 에 안 걸린다. 그대로 둔다(새 토큰 추가 금지)
-- F-3 가입 기능 변경(가입 흐름 · 문구 · 필드) — 이번에는 색 · 글자 크기만
-- M3-1~3 에서 끝난 파일과 이미 `stone-` 0건인 파일
-- `text-sm` · `text-xs` 같은 Tailwind 기본 글자 크기의 토큰 이전 · 간격 · 둥글기 조정 · `components/ui` · `index.css` 토큰 값 변경 · 새 토큰 추가
-- 백엔드 · Flutter 앱 · 새 패키지 · 스키마 변경 · 테스트 파일 수정
+- 새 패키지(`@radix-ui/react-dialog` 등) — 없이 만든다. 지금 대화상자들도 손으로 만들었다
+- 보는 창 안의 확대 · 이동(핀치 줌) · 이전/다음 곡 넘기기 · 삭제 단추
+- 콘티 화면 · 팀원 화면 · 곡 고르기(`SavedScorePicker`)의 이미지 보기
+- 백엔드 · Flutter 앱 · 스키마 · API 변경
+- 썸네일 자체의 `object-cover` 변경
 
 알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:652` "상자를 나중에 재도 악보가 상자를 채워야 한다"(`expected 620 to be less than or equal to 600`) — 머신 부하가 높을 때만 실패하고 그 파일만 다시 돌리면 통과한다(2026-11-29 실측 2회). 이 과제의 회귀로 판정하지 않는다
 
