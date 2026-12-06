@@ -16,6 +16,7 @@ week's use of it. The properties fixed here are the ones the design bought:
 
 from datetime import date, timedelta
 
+from account_helpers import legacy_signup
 from app.models import Score, Song
 from song_helpers import file_usage, serve_anonymous_scores
 
@@ -48,7 +49,7 @@ OTHER_CHURCH = {**SIGNUP, "email": "other@example.com", "church": "Other Split C
 
 
 def _register(client, payload: dict = SIGNUP) -> dict:
-    response = client.post("/auth/signup", json=payload)
+    response = legacy_signup(client, payload)
     assert response.status_code == 201, response.text
     return {"Authorization": f"Bearer {response.json()['tokens']['access_token']}"}
 

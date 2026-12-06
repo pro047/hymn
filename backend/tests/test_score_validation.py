@@ -10,6 +10,7 @@ way in was accepted on the way through PATCH.
 
 from datetime import date, timedelta
 
+from account_helpers import legacy_signup
 from song_helpers import file_usage
 
 TITLE_MAX = 255
@@ -37,7 +38,7 @@ NEW_SCORE = {"title": "Amazing Grace", "week_of": THIS_WEEK.isoformat()}
 
 
 def _register(client, payload: dict = SIGNUP_PAYLOAD) -> dict:
-    response = client.post("/auth/signup", json=payload)
+    response = legacy_signup(client, payload)
     assert response.status_code == 201, response.text
     return {"Authorization": f"Bearer {response.json()['tokens']['access_token']}"}
 

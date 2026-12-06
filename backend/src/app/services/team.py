@@ -1,12 +1,20 @@
+import datetime as dt
 import secrets
+import uuid
 
 from sqlalchemy import case
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Church, Membership, Team, User, generate_join_code
+from app.services.song import normalize_title
 
 DEFAULT_TEAM_NAME = "찬양팀"
+
+# churches.name of a church picked from Kakao: NOT NULL is kept, and the place
+# name is never stored (Kakao's terms), so the column holds "" for those rows.
+KAKAO_CHURCH_NAME = ""
 
 # Rendered straight to the user, like the other services' messages.
 TEAM_CHOICE_REQUIRED_MESSAGE = "팀을 골라야 합니다."
@@ -24,6 +32,10 @@ class AlreadyMemberError(Exception):
     """The account already holds a membership in the team it tried to join."""
 
 
+class ChurchNotFoundError(Exception):
+    """`existing` named a church the caller has no team in (or no such church)."""
+
+
 class TeamChoiceRequiredError(Exception):
     """The account belongs to more than one team and the request named none."""
 
@@ -39,19 +51,6 @@ def default_team_of(session: Session, church_id: str) -> Team | None:
         .filter(Team.church_id == church_id, Team.is_default.is_(True))
         .first()
     )
-
-
-def create_default_team(session: Session, church: Church) -> Team:
-    """Adds a default team under a fresh uuid, never the church's own id.
-
-    Reusing the church id would make a query that filters by church_id instead
-    of team_id pass every test on a new church, hiding the isolation bug.
-    """
-    # Linked through the relationship, not church_id: a church not yet flushed
-    # has no id to copy.
-    team = Team(church=church, name=DEFAULT_TEAM_NAME, is_default=True)
-    session.add(team)
-    return team
 
 
 def sole_membership(user: User) -> Membership | None:
@@ -123,22 +122,6 @@ def _codes_match(offered: str, stored: str) -> bool:
     return secrets.compare_digest(offered.encode("utf-8"), stored.encode("utf-8"))
 
 
-def team_of_church_by_code(church: Church, join_code: str | None) -> Team:
-    """The church's team that this code opens, or raises.
-
-    Every team is compared rather than stopping at the first hit, so the time
-    taken does not say which team matched or how many there are.
-    """
-    matched: Team | None = None
-    if join_code:
-        for team in church.teams:
-            if _codes_match(join_code, team.join_code) and matched is None:
-                matched = team
-    if matched is None:
-        raise InvalidJoinCodeError
-    return matched
-
-
 def join_team_by_code(
     session: Session, *, user: User, join_code: str
 ) -> tuple[Membership, Team, Church]:
@@ -175,3 +158,73 @@ def rotate_team_join_code(session: Session, team: Team) -> str:
     code = generate_join_code()
     team.join_code = code
     return code
+
+
+def team_church_label(team: Team, church: Church) -> str:
+    """The church name to show for a team: what its people typed, else the church row's."""
+    return team.church_name or church.name or ""
+
+
+def resolve_church(session: Session, *, user: User, choice, church_name: str) -> Church:
+    """The church row this new team will sit under, creating it when needed.
+
+    Three ways in, and none of them looks a church up by name: a name is not a
+    key any more, so two congregations with one name stay two rows.
+    """
+    if choice.kind == "kakao":
+        # ON CONFLICT DO NOTHING + re-SELECT: two people picking one place at
+        # the same moment both get the same row, and neither sees an error.
+        # The first writer's URL stays; it is never overwritten.
+        session.execute(
+            pg_insert(Church.__table__)
+            .values(
+                id=str(uuid.uuid4()),
+                name=KAKAO_CHURCH_NAME,
+                kakao_place_id=choice.place_id,
+                kakao_place_url=choice.place_url,
+                join_code=generate_join_code(),
+                timezone="Asia/Seoul",
+                created_at=dt.datetime.now(dt.UTC).replace(tzinfo=None),
+            )
+            .on_conflict_do_nothing(index_elements=["kakao_place_id"])
+        )
+        return session.query(Church).filter(Church.kakao_place_id == choice.place_id).one()
+
+    if choice.kind == "manual":
+        church = Church(
+            name=church_name,
+            address=choice.address,
+            name_key=normalize_title(church_name),
+            kakao_place_id=None,
+        )
+        session.add(church)
+        return church
+
+    church = (
+        session.query(Church)
+        .join(Team, Team.church_id == Church.id)
+        .join(Membership, Membership.team_id == Team.id)
+        .filter(Church.id == choice.church_id, Membership.user_id == user.id)
+        .first()
+    )
+    if church is None:
+        raise ChurchNotFoundError
+    return church
+
+
+def create_team(
+    session: Session, *, user: User, choice, church_name: str, team_name: str
+) -> tuple[Membership, Team, Church]:
+    """A new team under the chosen church, with the caller as its leader.
+
+    Never the church's default team: is_default is what the anonymous
+    GET /scores serves, and a team anyone can create must not take that over.
+    The caller commits.
+    """
+    church = resolve_church(session, user=user, choice=choice, church_name=church_name)
+    team = Team(church=church, name=team_name, church_name=church_name, is_default=False)
+    # team= as well as team_id=: the session does not autoflush, so a pending
+    # row built from the id alone has team None until the commit.
+    membership = Membership(user_id=user.id, team=team, role="leader")
+    session.add_all([team, membership])
+    return membership, team, church

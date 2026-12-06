@@ -243,6 +243,24 @@ describe("W00 메인", () => {
     expect(urlsCalled().filter((url) => url.includes("/scores"))).toHaveLength(0);
   });
 
+  // AC-28
+  it("AC-28 속한 팀이 없으면 팀 만들기 링크(/create-team)를 보여줘야 한다", async () => {
+    // Arrange
+    routes.teams = () => reply(200, []);
+
+    // Act
+    renderMain();
+
+    // Assert
+    await screen.findByText(/아직 속한 팀이 없습니다/);
+    const create = screen.getByRole("link", { name: /팀 만들기/ });
+    expect(create.getAttribute("href")).toBe("/create-team");
+    const hint = screen.getByText(/받은 초대 코드가 있으면/);
+    expect(within(hint).getByRole("link", { name: "마이페이지" }).getAttribute("href")).toBe(
+      "/account"
+    );
+  });
+
   // AC-411
   it("팀 목록을 못 읽으면 팀 목록을 불러오지 못했다고 알려야 한다", async () => {
     // Arrange

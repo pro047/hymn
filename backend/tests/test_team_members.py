@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from sqlalchemy import text
 
+from account_helpers import legacy_signup
 from app.models import Membership
 
 PASSWORD = "Password1"
@@ -37,7 +38,7 @@ def _headers(body: dict) -> dict:
 
 
 def _signup(client, payload: dict, **overrides) -> dict:
-    response = client.post("/auth/signup", json={**payload, **overrides})
+    response = legacy_signup(client, {**payload, **overrides})
     assert response.status_code == 201, response.text
     return response.json()
 

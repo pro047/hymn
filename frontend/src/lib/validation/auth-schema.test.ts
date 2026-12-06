@@ -16,9 +16,7 @@ const VALID_SIGNUP = {
   name: "tester",
   email: "tester@example.com",
   password: "Password1",
-  church: "Test Church",
-  church_address: "Seoul",
-  phone: "01012345678",
+  nickname: "tester_1",
   agreed_terms: true as const,
 };
 
@@ -34,7 +32,6 @@ const REJECTED_BY_BACKEND: ReadonlyArray<[string, Record<string, unknown>, strin
   ["비밀번호에 소문자가 없으면", { password: "PASSWORD1" }, "password"],
   ["비밀번호가 8자보다 짧으면", { password: "Pass1" }, "password"],
   ["비밀번호가 16자를 넘으면", { password: "PasswordPassword1" }, "password"],
-  ["휴대폰 번호가 8자보다 짧으면", { phone: "010" }, "phone"],
 ];
 
 describe("signupSchema", () => {
@@ -62,14 +59,13 @@ describe("signupSchema", () => {
 
   it("통과한 값은 다듬어진 전송 본문으로 나와야 한다", () => {
     const result = signupSchema.safeParse(
-      signupWith({ name: "  홍길동  ", email: " Tester@Example.COM ", church: " 한빛교회 " })
+      signupWith({ name: "  홍길동  ", email: " Tester@Example.COM " })
     );
 
     expect(result.success).toBe(true);
     expect(result.data).toMatchObject({
       name: "홍길동",
       email: "tester@example.com",
-      church: "한빛교회",
     });
   });
 
@@ -97,18 +93,6 @@ describe("signupSchema", () => {
 
     expect(signupSchema.safeParse(signupWith({ password: atLimit })).success).toBe(true);
     expect(signupSchema.safeParse(signupWith({ password: pastLimit })).success).toBe(false);
-  });
-
-  it("NFD로 입력된 교회명은 NFC로 정규화해 보내야 한다", () => {
-    // Mirrors normalize_church_name in schemas/auth.py: an invisible spelling
-    // difference used to found a lookalike church with no invite code asked.
-    const decomposed = "한빛교회".normalize("NFD");
-    expect(decomposed).not.toBe("한빛교회"); // the fixture must actually differ
-
-    const result = signupSchema.safeParse(signupWith({ church: decomposed }));
-
-    expect(result.success).toBe(true);
-    expect(result.data?.church).toBe("한빛교회");
   });
 });
 
@@ -143,12 +127,10 @@ describe("가입 이메일 게이트", () => {
 });
 
 describe("signupFormSchema", () => {
-  // The two form-only fields the page supplies: what was typed in the confirm
-  // box, and what the church lookup answered.
+  // The one form-only field the page supplies: what was typed in the confirm box.
   const formWith = (overrides: Record<string, unknown> = {}) => ({
     ...VALID_SIGNUP,
     password_confirm: VALID_SIGNUP.password,
-    church_is_registered: false,
     ...overrides,
   });
 
@@ -173,51 +155,6 @@ describe("signupFormSchema", () => {
 
     expect(FIELDS_SETTLED_TOGETHER[reportedOn]).toContain("password");
     expect(FIELDS_SETTLED_TOGETHER.password).toContain(reportedOn);
-  });
-
-  it("등록된 교회인데 초대 코드가 없으면 코드 필드에 오류를 달아야 한다", () => {
-    const result = signupFormSchema.safeParse(formWith({ church_is_registered: true }));
-
-    expect(result.success).toBe(false);
-    expect(result.error?.issues[0]?.path).toEqual(["join_code"]);
-    expect(result.error?.issues[0]?.message).toBe(JOIN_CODE_REQUIRED_MESSAGE);
-  });
-
-  it("새 교회면 초대 코드가 없어도 통과해야 한다", () => {
-    // Founding a church is issued a code rather than asked for one; requiring it
-    // here would make the first signup of any church impossible.
-    expect(
-      signupFormSchema.safeParse(formWith({ church_is_registered: true, join_code: "abcd2345" }))
-        .success
-    ).toBe(true);
-    expect(signupFormSchema.safeParse(formWith()).success).toBe(true);
-  });
-
-  it("코드 요구 오류가 붙는 필드도 짝 선언에 들어 있어야 한다", () => {
-    const result = signupFormSchema.safeParse(formWith({ church_is_registered: true }));
-    const reportedOn = String(result.error?.issues[0]?.path[0]);
-
-    expect(FIELDS_SETTLED_TOGETHER[reportedOn]).toContain("church");
-    expect(FIELDS_SETTLED_TOGETHER.church).toContain(reportedOn);
-  });
-
-  it("초대 코드는 대소문자와 공백을 정리해 보내야 한다", () => {
-    // The generated alphabet is lowercase, so a phone keyboard's automatic
-    // capital must not travel to the server as a different code.
-    const result = signupFormSchema.safeParse(
-      formWith({ church_is_registered: true, join_code: "  ABCD2345  " })
-    );
-
-    expect(result.success && result.data.join_code).toBe("abcd2345");
-  });
-
-  it("초대 코드가 16자를 넘으면 거부해야 한다", () => {
-    const result = signupFormSchema.safeParse(
-      formWith({ church_is_registered: true, join_code: "a".repeat(17) })
-    );
-
-    expect(result.success).toBe(false);
-    expect(result.error?.issues[0]?.path).toEqual(["join_code"]);
   });
 });
 
@@ -304,7 +241,9 @@ describe("toValidationError", () => {
   });
 
   it("서버에 닿지 않았음을 status 0으로 표시해야 한다", () => {
-    const result = toValidationError(signupSchema.safeParse(signupWith({ phone: "010" })).error!);
+    const result = toValidationError(
+      signupSchema.safeParse(signupWith({ password: "Pass1" })).error!
+    );
 
     expect(result.status).toBe(0);
   });
@@ -343,11 +282,91 @@ describe("joinTeamSchema", () => {
   it("코드가 없으면 거부해야 한다 (AC-419)", () => {
     expect(joinTeamSchema.safeParse({}).success).toBe(false);
   });
+});
 
-  it("가입 스키마의 초대 코드는 여전히 생략할 수 있어야 한다 (AC-419)", () => {
-    const result = signupSchema.safeParse(signupWith({}));
+/**
+ * The same 20 raw inputs as backend/tests/test_signup_account.py (AC-3), taken
+ * verbatim from .pipeline/f-3a-signup/probe/nickname-parity.out. The rule is
+ * NFC then full match — no trim, so whitespace and newlines are refused.
+ */
+const NICKNAMES_ACCEPTED: ReadonlyArray<string> = [
+  "홍길동",
+  "ab",
+  "abcdefghijkl",
+  "hong_1",
+  "한글".normalize("NFD"),
+  "Hong_1",
+];
+const NICKNAMES_REJECTED: ReadonlyArray<string> = [
+  "a",
+  "abcdefghijklm",
+  "홍 길동",
+  "ㄱㄴ",
+  "ㅏㅏ",
+  "홍길동!",
+  "Ａｂ",
+  "가̀",
+  "１２",
+  "홍길동\n",
+  "ée",
+  " 홍길동",
+  "홍길동 ",
+  "\t홍길동",
+];
+
+describe("signupSchema 닉네임 (AC-27)", () => {
+  it("AC-27 입력 20개가 수락 6 · 거부 14 로 백엔드와 같아야 한다", () => {
+    expect(NICKNAMES_ACCEPTED.length + NICKNAMES_REJECTED.length).toBe(20);
+  });
+
+  it.each(NICKNAMES_ACCEPTED.map((nickname) => [JSON.stringify(nickname), nickname]))(
+    "AC-27 닉네임 %s 는 받아야 한다",
+    (_label, nickname) => {
+      expect(signupSchema.safeParse(signupWith({ nickname })).success).toBe(true);
+    }
+  );
+
+  it.each(NICKNAMES_REJECTED.map((nickname) => [JSON.stringify(nickname), nickname]))(
+    "AC-27 닉네임 %s 는 nickname 필드 오류로 거부해야 한다",
+    (_label, nickname) => {
+      const result = signupSchema.safeParse(signupWith({ nickname }));
+
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((issue) => issue.path[0])).toEqual(["nickname"]);
+    }
+  );
+
+  it("AC-27 NFD 로 들어온 한글 닉네임은 NFC 로 나와야 한다", () => {
+    const decomposed = "한글".normalize("NFD");
+    expect(decomposed).not.toBe("한글"); // the fixture must actually differ
+
+    const result = signupSchema.safeParse(signupWith({ nickname: decomposed }));
+
+    expect(result.success && result.data.nickname).toBe("한글");
+  });
+
+  it("AC-27 닉네임이 없으면 거부해야 한다", () => {
+    const { nickname: _omitted, ...withoutNickname } = VALID_SIGNUP;
+
+    const result = signupSchema.safeParse(withoutNickname);
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path[0])).toContain("nickname");
+  });
+
+  it("AC-27 옛 필드(church·join_code·church_address·phone)를 넣어도 파싱 결과에 남지 않아야 한다", () => {
+    const result = signupSchema.safeParse(
+      signupWith({
+        church: "한빛교회",
+        join_code: "abcd2345",
+        church_address: "Seoul",
+        phone: "01012345678",
+      })
+    );
 
     expect(result.success).toBe(true);
-    expect(result.success && result.data.join_code).toBeUndefined();
+    expect(Object.keys(result.success ? result.data : {}).sort()).toEqual(
+      ["agreed_terms", "email", "name", "nickname", "password"].sort()
+    );
   });
 });

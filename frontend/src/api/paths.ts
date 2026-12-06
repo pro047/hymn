@@ -34,11 +34,8 @@ export const API_PATHS = {
   // legal in a local part and would otherwise be read as syntax.
   authCheckEmail: (email: string) =>
     `${API_BASE}/auth/check-email?email=${encodeURIComponent(email)}`,
-  // Church names are Korean and contain spaces, so escaping is not optional
-  // here either — an unescaped one would be a malformed URL, not just an odd
-  // query string.
-  authCheckChurch: (name: string) =>
-    `${API_BASE}/auth/check-church?name=${encodeURIComponent(name)}`,
+  // The query is free text (Korean, spaces, `&`), so it is escaped like the address above.
+  churchSearch: (query: string) => `${API_BASE}/churches/search?query=${encodeURIComponent(query)}`,
   authLogin: `${API_BASE}/auth/login`,
   authSignup: `${API_BASE}/auth/signup`,
   // Kept for the key set, unused by the web: it answers 409 for an account on

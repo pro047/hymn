@@ -12,15 +12,12 @@
 import { z } from "zod";
 
 import type { ApiError } from "../api-error";
-import { normalizeChurchName } from "../church-check";
 
 // Mirrors the module-level constants in backend/src/app/schemas/auth.py.
 const PASSWORD_MIN_LENGTH = 8;
 const PASSWORD_MAX_LENGTH = 16;
 const LOGIN_PASSWORD_MAX_LENGTH = 128;
 const NAME_MAX_LENGTH = 255;
-const PHONE_MIN_LENGTH = 8;
-const PHONE_MAX_LENGTH = 32;
 const JOIN_CODE_MAX_LENGTH = 16;
 
 // Worded to match what api-error.ts renders for the equivalent server rejection,
@@ -33,9 +30,6 @@ const PASSWORD_MISMATCH_MESSAGE = "비밀번호가 일치하지 않습니다.";
 // one against the model rather than a field, because it is cross-field there
 // too; checking it here is what puts it under the input the user has to change.
 const PASSWORD_UNCHANGED_MESSAGE = "새 비밀번호가 현재 비밀번호와 같습니다.";
-// Shorter than the hint under the church field, which explains *why* a code is
-// being asked for. Repeating that whole sentence under the input would put the
-// same words on screen twice with no way to tell which one is the error.
 export const JOIN_CODE_REQUIRED_MESSAGE = "초대 코드를 입력해 주세요.";
 
 const tooShortMessage = (min: number) => `최소 ${min}자 이상 입력해 주세요.`;
@@ -94,51 +88,37 @@ const newPasswordField = z
   .regex(/[A-Z]/, PASSWORD_CASE_MESSAGE)
   .pipe(passwordLengthChecks(PASSWORD_MAX_LENGTH));
 
+// Mirrors NICKNAME_PATTERN in schemas/auth.py. NFC only, never trimmed: a
+// trailing newline or space is a rule violation on both sides, so the form
+// cannot accept a value the server then refuses (or the reverse).
+const NICKNAME_PATTERN = /^[가-힣A-Za-z0-9_]{2,12}$/u;
+export const NICKNAME_RULE_HINT = "2~12자, 한글·영문·숫자·밑줄(_)";
+const NICKNAME_RULE_MESSAGE = "닉네임은 2~12자의 한글·영문·숫자·밑줄(_)만 쓸 수 있습니다.";
+
+const nicknameField = z
+  .string()
+  .transform((value) => value.normalize("NFC"))
+  .pipe(z.string().min(1, REQUIRED_MESSAGE).regex(NICKNAME_PATTERN, NICKNAME_RULE_MESSAGE));
+
 /** The exact body POST /auth/signup accepts. Keep 1:1 with SignupRequest. */
 export const signupSchema = z.object({
   name: requiredText(NAME_MAX_LENGTH),
   email: emailField,
   password: newPasswordField,
-  // Same normalization the lookup cache keys by and the server stores (NFC,
-  // invisibles stripped) — mirrors ChurchName in schemas/auth.py. Without it
-  // the submitted spelling could miss the row the lookup just said exists.
-  church: z.string().transform(normalizeChurchName).pipe(requiredText(NAME_MAX_LENGTH)),
-  // Optional here because founding a church is issued a code rather than asked
-  // for one. Whether it is required for *this* signup depends on whether the
-  // church already exists, which only the server knows — the refine below reads
-  // that answer off the form, and a 403 is the last word either way.
-  // Lowercased to match the generated alphabet, so a phone keyboard's automatic
-  // capital is not a wrong code.
-  join_code: joinCodeField.optional(),
-  church_address: requiredText(NAME_MAX_LENGTH),
-  phone: z
-    .string()
-    .trim()
-    .min(PHONE_MIN_LENGTH, tooShortMessage(PHONE_MIN_LENGTH))
-    .max(PHONE_MAX_LENGTH, tooLongMessage(PHONE_MAX_LENGTH)),
+  nickname: nicknameField,
   agreed_terms: z.literal(true, AGREED_TERMS_MESSAGE),
 });
 
 /**
- * What the signup form gates on. `password_confirm` and `church_is_registered`
- * have no server counterpart — they live here rather than as separate booleans
- * in the page so the form has exactly one gate and every field reports through
- * the same channel.
- *
- * `church_is_registered` is what the church lookup answered. It is an input to
- * the gate rather than a rule of its own because the requirement it creates is
- * conditional: the same empty code is fine when founding a church and wrong
- * when joining one, and only the lookup can tell those apart.
+ * What the signup form gates on. `password_confirm` has no server counterpart —
+ * it lives here rather than as a separate boolean in the page so the form has
+ * exactly one gate and every field reports through the same channel.
  */
 export const signupFormSchema = signupSchema
-  .extend({ password_confirm: z.string(), church_is_registered: z.boolean() })
+  .extend({ password_confirm: z.string() })
   .refine((values) => values.password === values.password_confirm, {
     message: PASSWORD_MISMATCH_MESSAGE,
     path: ["password_confirm"],
-  })
-  .refine((values) => !values.church_is_registered || Boolean(values.join_code), {
-    message: JOIN_CODE_REQUIRED_MESSAGE,
-    path: ["join_code"],
   });
 
 /**
@@ -155,12 +135,6 @@ export const signupFormSchema = signupSchema
 export const FIELDS_SETTLED_TOGETHER: Readonly<Record<string, readonly string[]>> = {
   password: ["password_confirm"],
   password_confirm: ["password"],
-  // Same shape: the missing-code message is filed under `join_code`, but
-  // retyping the church name is the other way to settle it — a name that is not
-  // registered needs no code at all, so leaving the message up would demand
-  // something the form is no longer asking for.
-  church: ["join_code"],
-  join_code: ["church"],
   // The password change form's two refines, same shape again. "Must differ" is
   // filed under `new_password`, but editing `current_password` settles it just
   // as well — that is the other half of the comparison.

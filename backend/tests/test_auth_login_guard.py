@@ -5,6 +5,7 @@ minute window is exercised in microseconds. The integration test spends real
 bcrypt rounds and is the slow one; there is one of it on purpose.
 """
 
+from account_helpers import legacy_signup
 from app import login_guard
 from app.login_guard import LOCKOUT_SECONDS, MAX_FAILURES, WINDOW_SECONDS
 
@@ -103,7 +104,7 @@ def test_a_distributed_spray_should_lock_the_address_it_targets(client):
     """Each attempt arrives from a different address, so every one of them is
     the first in its own rate-limit bucket and the IP limit never fires. The
     account counter is the only thing standing in the way."""
-    signup = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    signup = legacy_signup(client, SIGNUP_PAYLOAD)
     assert signup.status_code == 201, signup.text
 
     for i in range(MAX_FAILURES):

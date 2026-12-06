@@ -13,6 +13,7 @@ there, which no longer decides anything: the leader may modify every row.
 
 from datetime import date, timedelta
 
+from account_helpers import legacy_signup
 from app.models import Score
 from song_helpers import file_usage
 
@@ -43,7 +44,7 @@ def _headers(body: dict) -> dict:
 
 def _found_church(client) -> tuple[dict, str]:
     """First account of the church: its headers and the invite code."""
-    response = client.post("/auth/signup", json=LEADER_PAYLOAD)
+    response = legacy_signup(client, LEADER_PAYLOAD)
     assert response.status_code == 201, response.text
     body = response.json()
     assert body["user"]["role"] == "leader"
@@ -51,8 +52,8 @@ def _found_church(client) -> tuple[dict, str]:
 
 
 def _join_member(client, code: str, email: str) -> dict:
-    response = client.post(
-        "/auth/signup", json={**LEADER_PAYLOAD, "email": email, "join_code": code}
+    response = legacy_signup(
+        client, {**LEADER_PAYLOAD, "email": email, "join_code": code}
     )
     assert response.status_code == 201, response.text
     assert response.json()["user"]["role"] == "member"

@@ -23,6 +23,7 @@ from datetime import timedelta
 
 import pytest
 
+from account_helpers import legacy_signup
 from app.login_guard import ACCOUNT_LOCKED_MESSAGE, MAX_FAILURES
 from app.main import app
 from app.models import PasswordResetToken, RefreshToken
@@ -93,7 +94,7 @@ def broken_outbox():
 
 
 def _signup(client, **overrides) -> dict:
-    response = client.post("/auth/signup", json={**SIGNUP_PAYLOAD, **overrides})
+    response = legacy_signup(client, {**SIGNUP_PAYLOAD, **overrides})
     assert response.status_code == 201, response.text
     return response.json()["tokens"]
 
@@ -395,9 +396,9 @@ def test_resetting_one_password_should_not_touch_another_account(client, outbox)
     has one account — dropping the filter would sign the whole installation out
     on every reset and none of them would notice."""
     _signup(client)
-    bystander = client.post(
-        "/auth/signup",
-        json={
+    bystander = legacy_signup(
+        client,
+        {
             **SIGNUP_PAYLOAD,
             "email": "bystander@example.com",
             "church": "Other Church",

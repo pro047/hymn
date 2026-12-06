@@ -18,8 +18,10 @@ Both tests commit for real, so they clean up after themselves rather than
 riding the rollback the `db_session` fixture gives every other test.
 """
 
+from uuid import uuid4
+
 import pytest
-from sqlalchemy import event, text
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,9 +29,7 @@ from app.models import Church, RefreshToken, User
 from app.schemas.auth import SignupRequest
 from app.services.auth import (
     EmailAlreadyRegisteredError,
-    InvalidJoinCodeError,
     InvalidRefreshTokenError,
-    create_or_join_church,
     decode_token,
     insert_new_user,
     register_user,
@@ -47,9 +47,9 @@ def _payload(**overrides) -> SignupRequest:
             "name": "racer",
             "email": EMAIL,
             "password": "Password1",
-            "church": CHURCH_NAME,
-            "church_address": "Seoul",
-            "phone": "01012345678",
+            # A fresh nickname per call: the email races below must collide on
+            # the address, not on the nickname index first.
+            "nickname": "n_" + uuid4().hex[:8],
             "agreed_terms": True,
             **overrides,
         }
@@ -73,29 +73,21 @@ def committed_church(engine):
 def test_signup_losing_the_race_on_an_email_should_raise_rather_than_crash(
     engine, committed_church
 ):
-    # The church has to predate the frozen snapshot. Created inside it instead,
-    # the loser would collide on churches.name first and never reach the INSERT
-    # this test is about.
-    with Session(bind=engine) as seed:
-        seeded = register_user(seed, _payload(email=SEED_EMAIL))
-    # Founding it made the seed its leader, so the code comes back on that
-    # result. Both racers join rather than found, and a join costs the code —
-    # without it they would be refused 403 long before the address collides.
-    joining = {"join_code": seeded.church_code}
-
+    # Signup creates the account only, so there is no church to seed: both
+    # racers go straight for the same address.
     frozen = engine.execution_options(isolation_level="REPEATABLE READ")
     with Session(bind=engine) as winner, Session(bind=frozen) as loser:
         # Arrange: opening a statement fixes the loser's snapshot. Anything the
         # winner commits from here on is invisible to it.
         loser.execute(text("SELECT 1"))
-        register_user(winner, _payload(**joining))
+        register_user(winner, _payload())
 
         # Assert the setup itself: the loser's duplicate check still passes, so
         # the test really does reach the INSERT rather than stopping earlier.
         assert loser.query(User.id).filter(User.email == EMAIL).first() is None
 
         with pytest.raises(EmailAlreadyRegisteredError):
-            register_user(loser, _payload(**joining))
+            register_user(loser, _payload())
 
 
 def test_signup_losing_the_race_should_not_leave_a_half_written_account(
@@ -106,7 +98,7 @@ def test_signup_losing_the_race_should_not_leave_a_half_written_account(
         loser.execute(text("SELECT 1"))
         register_user(winner, _payload())
         with pytest.raises(EmailAlreadyRegisteredError):
-            register_user(loser, _payload(church="Loser Church"))
+            register_user(loser, _payload())
 
     with Session(bind=engine) as check:
         assert check.query(User).filter(User.email == EMAIL).count() == 1
@@ -152,81 +144,6 @@ def test_inserting_a_user_that_breaks_another_constraint_should_not_claim_the_ad
 
         with pytest.raises(IntegrityError):
             insert_new_user(session, orphan)
-
-
-def test_creating_a_church_that_already_exists_should_join_it_instead_of_failing(
-    engine, committed_church
-):
-    """The other side of the signup race: two people register the first accounts
-    of one new church at the same moment. The loser's INSERT hits churches.name,
-    and it has to join the winner's row rather than surface a 500.
-
-    Called directly rather than through register_user, because reaching this
-    branch from there needs a committer to land between the read and the INSERT
-    — see the function's own docstring.
-    """
-    with Session(bind=engine) as winner:
-        winner.add(Church(name=CHURCH_NAME, address="Seoul"))
-        winner.commit()
-        winner_id = winner.query(Church.id).filter(Church.name == CHURCH_NAME).scalar()
-
-    with Session(bind=engine) as loser:
-        joined, joined_existing = create_or_join_church(loser, name=CHURCH_NAME, address="Busan")
-
-        assert joined.id == winner_id
-        # The flag is what tells register_user this was a join rather than a
-        # founding, so the loser is refused for want of an invite code instead
-        # of being made a leader of somebody else's church.
-        assert joined_existing is True
-        # The loser's address must not overwrite the winner's; it lost.
-        assert joined.address == "Seoul"
-
-    with Session(bind=engine) as check:
-        assert check.query(Church).filter(Church.name == CHURCH_NAME).count() == 1
-
-
-def test_signup_losing_the_race_on_a_new_church_should_demand_its_invite_code(
-    engine, committed_church
-):
-    """Somebody else founds the church between this signup's lookup and its INSERT.
-
-    The caller looked, found nothing, and believes it is founding the church —
-    so it offers no invite code. By the time the INSERT lands the church exists
-    and belongs to a stranger. Admitting the caller anyway would hand out a
-    membership on an accident of timing, which is the one hole this milestone
-    is closing.
-
-    The REPEATABLE READ snapshot used by the email races above cannot stage
-    this one: it would blind create_or_join_church's own re-read as well, and
-    an IntegrityError would surface instead of the join. The conflicting commit
-    is fired from a flush hook instead, which lands it exactly where production
-    lands it — after the read, immediately before the INSERT.
-    """
-    with Session(bind=engine) as loser:
-        conflict_landed = False
-
-        @event.listens_for(loser, "before_flush")
-        def commit_the_conflict(session, flush_context, instances):
-            # Once only: the church INSERT is the first flush this session
-            # attempts, and re-entering here would deadlock on churches.name.
-            nonlocal conflict_landed
-            if conflict_landed:
-                return
-            conflict_landed = True
-            with Session(bind=engine) as winner:
-                winner.add(Church(name=CHURCH_NAME, address="Seoul"))
-                winner.commit()
-
-        with pytest.raises(InvalidJoinCodeError):
-            register_user(loser, _payload())
-
-        # Without this the test would also pass if the hook never fired and the
-        # refusal came from some earlier check.
-        assert conflict_landed
-
-    with Session(bind=engine) as check:
-        # The refused signup must leave nothing behind — not even the account.
-        assert check.query(User).filter(User.email == EMAIL).count() == 0
 
 
 def test_rotating_a_refresh_token_twice_at_once_should_revoke_rather_than_crash(

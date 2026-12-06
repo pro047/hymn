@@ -10,7 +10,6 @@ from app.deps import Caller, get_current_caller, get_signed_in_user
 from app.login_guard import ACCOUNT_LOCKED_MESSAGE
 from app.models import Church, User
 from app.rate_limit import (
-    CHECK_CHURCH_LIMIT,
     CHECK_EMAIL_LIMIT,
     LOGIN_LIMIT,
     LOGOUT_LIMIT,
@@ -26,8 +25,6 @@ from app.rate_limit import (
 from app.schemas.auth import (
     AuthChurch,
     AuthUser,
-    CheckChurchResponse,
-    ChurchNameQuery,
     EmailCheckResponse,
     JoinCodeResponse,
     LoginRequest,
@@ -52,6 +49,7 @@ from app.services.auth import (
     InvalidCredentialsError,
     InvalidPasswordResetTokenError,
     InvalidRefreshTokenError,
+    NicknameTakenError,
     NotChurchLeaderError,
     authenticate,
     begin_password_reset,
@@ -67,9 +65,9 @@ from app.services.auth import (
 )
 from app.services.team import (
     TEAM_CHOICE_REQUIRED_MESSAGE,
-    InvalidJoinCodeError,
     TeamChoiceRequiredError,
     sole_membership,
+    team_church_label,
 )
 from app.utils.email import EmailSender, deliver_password_reset, get_email_sender
 
@@ -103,6 +101,7 @@ PASSWORD_RESET_ENABLED = os.getenv("PASSWORD_RESET_ENABLED", "false").lower() in
 # say which half was wrong, and the session ones must not say which check
 # rejected the token.
 EMAIL_TAKEN_MESSAGE = "이미 사용 중인 이메일입니다."
+NICKNAME_TAKEN_MESSAGE = "이미 사용 중인 닉네임입니다."
 INVALID_CREDENTIALS_MESSAGE = "이메일 또는 비밀번호가 올바르지 않습니다."
 SESSION_EXPIRED_MESSAGE = "로그인이 만료되었습니다. 다시 로그인해 주세요."
 CHURCH_MISSING_MESSAGE = "계정에 연결된 교회를 찾을 수 없습니다. 관리자에게 문의해 주세요."
@@ -136,10 +135,13 @@ def _auth_response(model: type[LoginResponse], result: AuthResult) -> LoginRespo
             team_id=result.team_id,
             email=result.email,
             name=result.name,
+            nickname=result.nickname,
             role=result.role,
         ),
-        church=AuthChurch(
-            id=result.church_id, name=result.church_name, code=result.church_code
+        church=(
+            AuthChurch(id=result.church_id, name=result.church_name, code=result.church_code)
+            if result.church_id is not None and result.church_name is not None
+            else None
         ),
     )
 
@@ -156,21 +158,6 @@ def check_email(request: Request, email: NormalizedEmail, session: Session = Dep
     """
     exists = session.query(User.id).filter(User.email == email).first() is not None
     return EmailCheckResponse(available=not exists)
-
-
-@router.get("/check-church", response_model=CheckChurchResponse)
-@limiter.limit(CHECK_CHURCH_LIMIT)
-def check_church(request: Request, name: ChurchNameQuery, session: Session = Depends(get_session)):
-    """Reports whether a church name is already registered, and nothing more.
-
-    The signup form asks this to decide which fields to show — an invite code
-    box, or a note that the caller is about to found a church. It must never
-    answer with the code itself: this route is unauthenticated, and doing so
-    would leave the church open to anyone who could guess its name, which is
-    precisely the hole the invite code closes.
-    """
-    exists = session.query(Church.id).filter(Church.name == name).first() is not None
-    return CheckChurchResponse(exists=exists)
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -198,8 +185,15 @@ def signup(request: Request, payload: SignupRequest, session: Session = Depends(
         result = register_user(session, payload)
     except EmailAlreadyRegisteredError:
         raise HTTPException(status_code=409, detail=EMAIL_TAKEN_MESSAGE) from None
-    except InvalidJoinCodeError:
-        raise HTTPException(status_code=403, detail=INVALID_JOIN_CODE_MESSAGE) from None
+    except NicknameTakenError:
+        # Same array shape a 422 uses, so the form puts it under the nickname
+        # box through the loc it already reads.
+        raise HTTPException(
+            status_code=409,
+            detail=[
+                {"type": "nickname_taken", "loc": ["body", "nickname"], "msg": NICKNAME_TAKEN_MESSAGE}
+            ],
+        ) from None
     return _auth_response(SignupResponse, result)
 
 
@@ -354,7 +348,8 @@ def me(
         raise HTTPException(status_code=401, detail=SESSION_EXPIRED_MESSAGE)
 
     user_id = claims.get("sub")
-    if not user_id or not claims.get("team_id"):
+    # The key, not its value: an account with no team yet carries team_id: null.
+    if not user_id or "team_id" not in claims:
         raise HTTPException(status_code=401, detail=SESSION_EXPIRED_MESSAGE)
 
     user = session.get(User, user_id)
@@ -386,11 +381,12 @@ def me(
             team_id=membership.team_id,
             email=user.email,
             name=user.name,
+            nickname=user.nickname,
             role=membership.role,
         ),
         church=AuthChurch(
             id=church.id,
-            name=church.name,
+            name=team_church_label(membership.team, church),
             code=visible_join_code(membership.role, membership.team),
         ),
         issued_at=datetime.fromtimestamp(int(claims.get("iat", 0)), tz=UTC),

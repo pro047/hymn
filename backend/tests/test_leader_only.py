@@ -16,6 +16,7 @@ import pytest
 from PIL import Image
 
 import test_church_isolation as isolation
+from account_helpers import legacy_signup
 from app.deps import get_object_reader
 from app.main import app
 from song_helpers import file_usage
@@ -53,11 +54,11 @@ class Church:
     """One church: its leader, one member, and one song on this week."""
 
     def __init__(self, client):
-        founded = client.post("/auth/signup", json=LEADER_PAYLOAD)
+        founded = legacy_signup(client, LEADER_PAYLOAD)
         assert founded.status_code == 201, founded.text
-        joined = client.post(
-            "/auth/signup",
-            json={**LEADER_PAYLOAD, "email": "member@example.com", "join_code": founded.json()["church"]["code"]},
+        joined = legacy_signup(
+            client,
+            {**LEADER_PAYLOAD, "email": "member@example.com", "join_code": founded.json()["church"]["code"]},
         )
         assert joined.status_code == 201, joined.text
         assert joined.json()["user"]["role"] == "member"
