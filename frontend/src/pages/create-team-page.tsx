@@ -203,7 +203,7 @@ export default function CreateTeamPage() {
                 </p>
               ) : null}
               {search.status === "ready" ? (
-                <ul className="space-y-2">
+                <ul className="max-h-80 space-y-2 overflow-y-auto">
                   {search.results.map((candidate) => (
                     <li key={candidate.placeId}>
                       <button
@@ -243,6 +243,7 @@ export default function CreateTeamPage() {
                 <Input
                   id="manual-church-name"
                   type="text"
+                  placeholder="예: 사랑의교회"
                   autoComplete="organization"
                   value={manualName}
                   onChange={handleFieldChange("name", setManualName)}
@@ -262,6 +263,7 @@ export default function CreateTeamPage() {
                 <Input
                   id="manual-church-address"
                   type="text"
+                  placeholder="예: 서울 서초구 반포대로 121"
                   autoComplete="street-address"
                   value={manualAddress}
                   onChange={handleFieldChange("address", setManualAddress)}
