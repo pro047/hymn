@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 
 import { joinTeam } from "../../../api/teams";
 import { Alert, AlertDescription } from "../../../components/ui/alert";
@@ -72,6 +73,13 @@ export default function MyTeamsSection() {
             </li>
           ))}
         </ul>
+
+        <Link
+          to="/create-team"
+          className="text-sm font-medium text-ink-2 underline underline-offset-2"
+        >
+          팀 만들기
+        </Link>
 
         <form className="space-y-2" onSubmit={handleSubmit} noValidate>
           <Label htmlFor="team-join-code" className="text-muted">

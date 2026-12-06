@@ -144,3 +144,20 @@ describe("웹 소스의 옛 경로", () => {
     expect(hits).toEqual([]);
   });
 });
+
+describe("교회 검색 경로", () => {
+  // AC-35
+  it("AC-35 authCheckChurch 는 없어져야 한다", () => {
+    expect(API_PATHS.authCheckChurch).toBeUndefined();
+  });
+
+  // AC-35
+  it("AC-35 churchSearch 는 검색어를 인코딩한 주소를 만들어야 한다", () => {
+    expect(API_PATHS.churchSearch("사랑 교회&x")).toBe(
+      `${BASE}/churches/search?query=${encodeURIComponent("사랑 교회&x")}`
+    );
+    expect(API_PATHS.churchSearch("사랑 교회&x")).toBe(
+      `${BASE}/churches/search?query=%EC%82%AC%EB%9E%91%20%EA%B5%90%ED%9A%8C%26x`
+    );
+  });
+});

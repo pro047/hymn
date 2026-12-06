@@ -14,6 +14,7 @@ PATCHes file_uri, which it does only after the upload succeeds.
 import re
 from datetime import date, timedelta
 
+from account_helpers import legacy_signup
 from app.models import Score
 from song_helpers import file_usage
 
@@ -45,14 +46,14 @@ def _headers(body: dict) -> dict:
 
 
 def _found_church(client, payload: dict = LEADER_PAYLOAD) -> tuple[dict, str]:
-    response = client.post("/auth/signup", json=payload)
+    response = legacy_signup(client, payload)
     assert response.status_code == 201, response.text
     return _headers(response.json()), response.json()["church"]["code"]
 
 
 def _join_member(client, code: str, email: str) -> dict:
-    response = client.post(
-        "/auth/signup", json={**LEADER_PAYLOAD, "email": email, "join_code": code}
+    response = legacy_signup(
+        client, {**LEADER_PAYLOAD, "email": email, "join_code": code}
     )
     assert response.status_code == 201, response.text
     return _headers(response.json())

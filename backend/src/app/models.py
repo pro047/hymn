@@ -10,9 +10,11 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     String,
     UniqueConstraint,
     false,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -52,9 +54,22 @@ def generate_join_code() -> str:
 
 class Church(Base):
     __tablename__ = "churches"
+    __table_args__ = (
+        UniqueConstraint("kakao_place_id", name="uq_churches_kakao_place_id"),
+        Index("ix_churches_name_key", "name_key"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    name: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
+    # Not unique: two congregations can share a name. NOT NULL stays on purpose —
+    # a church picked from Kakao stores "" (the place name is never kept), and an
+    # older image rolled back onto this schema still validates "" but not NULL.
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Set only for a church picked from Kakao Local; NULL means "typed by hand".
+    kakao_place_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    kakao_place_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # normalize_title(name) for hand-typed churches, so a later screen can offer
+    # "same name already exists" without comparing raw spellings.
+    name_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Wider than the 8 the generator emits, so the format can grow without a
     # column change. Defaulted here rather than at every call site: a church
     # without a code cannot be joined, so there is no valid row to leave one off.
@@ -85,6 +100,9 @@ class Team(Base):
         ForeignKey("churches.id", ondelete="CASCADE"), nullable=False, index=True
     )
     name: Mapped[str] = mapped_column(String(255), nullable=False)
+    # The church name as the team's own people wrote it. NULL falls back to
+    # churches.name (see team_church_label).
+    church_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     is_default: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
@@ -149,11 +167,14 @@ class Conti(Base):
 
 class User(Base):
     __tablename__ = "users"
+    # Case-insensitive uniqueness lives in the index, not in a pre-check alone.
+    __table_args__ = (Index("uq_users_nickname_lower", text("lower(nickname)"), unique=True),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     email: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    nickname: Mapped[str | None] = mapped_column(String(12), nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Bumped whenever every session must end at once — a password change, or a
     # detected refresh-token replay. Access tokens carry the value they were

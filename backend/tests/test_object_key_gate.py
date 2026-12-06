@@ -13,6 +13,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from account_helpers import legacy_signup
 from app.models import Score, Song
 from app.routes import score as score_routes
 from song_helpers import file_usage
@@ -76,7 +77,7 @@ REFUSED_KEYS = [
 
 
 def _signup(client, payload: dict) -> dict:
-    response = client.post("/auth/signup", json=payload)
+    response = legacy_signup(client, payload)
     assert response.status_code == 201, response.text
     return response.json()
 

@@ -5,6 +5,7 @@ router wanting it had to import from a sibling router. It is the same check for
 every protected route, so it belongs beside the session dependency instead.
 """
 
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -14,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.models import User
+from app.services import kakao_local
 from app.services.auth import decode_token, parse_bearer_token
 from app.services.team import (
     TEAM_CHOICE_REQUIRED_MESSAGE,
@@ -197,3 +199,24 @@ def get_object_probe() -> ObjectProbe:
     same way as get_object_reader.
     """
     return object_exists
+
+
+ChurchSearcher = Callable[[str], kakao_local.ChurchSearchResult]
+
+
+def get_church_searcher() -> ChurchSearcher:
+    """How this request searches for churches.
+
+    The key is read per request, and urllib_fetch is looked up on the module
+    when it is called, so a test can unset the key or swap the fetch without
+    reloading anything. Overridable through app.dependency_overrides.
+    """
+
+    def search(query: str) -> kakao_local.ChurchSearchResult:
+        return kakao_local.search_churches(
+            query,
+            api_key=os.environ.get(kakao_local.KAKAO_API_KEY_ENV),
+            fetch=kakao_local.urllib_fetch,
+        )
+
+    return search

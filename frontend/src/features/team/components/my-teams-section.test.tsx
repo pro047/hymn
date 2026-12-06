@@ -202,3 +202,16 @@ describe("내 팀 목록과 초대 코드로 합류", () => {
     }
   );
 });
+
+describe("팀 만들기 입구", () => {
+  // AC-33
+  it("AC-33 내 팀 영역에 팀 만들기 링크(/create-team)가 있어야 한다", async () => {
+    mockApi();
+    renderSection();
+
+    await screen.findByText("작은샘골 찬양팀");
+
+    const create = screen.getByRole("link", { name: /팀 만들기/ });
+    expect(create.getAttribute("href")).toBe("/create-team");
+  });
+});

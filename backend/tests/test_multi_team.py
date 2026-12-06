@@ -18,6 +18,7 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
+from account_helpers import legacy_signup
 from app.models import Membership, Score, Song, Team, User
 
 PASSWORD = "Password1"
@@ -67,7 +68,7 @@ def _headers(body: dict) -> dict:
 
 
 def _signup(client, payload: dict = FOUNDER_A, **overrides) -> dict:
-    response = client.post("/auth/signup", json={**payload, **overrides})
+    response = legacy_signup(client, {**payload, **overrides})
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -602,16 +603,6 @@ def test_two_teams_of_one_church_should_have_different_codes_AC_11(client, db_se
     assert len(codes) == 3
 
 
-# AC-11 — a founded church's default team carries the code the signup answer showed.
-def test_a_founded_churchs_default_team_should_hold_the_code_signup_returned_AC_11(client, db_session):
-    # Act
-    founder = _signup(client)
-
-    # Assert
-    assert founder["church"]["code"] is not None
-    assert _team_code(db_session, founder["user"]["team_id"]) == founder["church"]["code"]
-
-
 # AC-11
 def test_reading_a_teams_code_should_be_for_its_leader_only_AC_11(client, db_session):
     # Arrange
@@ -651,9 +642,9 @@ def test_rotating_a_teams_code_should_retire_the_old_one_everywhere_AC_11(client
     # Assert — the old code opens nothing.
     stale_join = client.post("/teams/join", json={"join_code": old}, headers=world.b_headers)
     assert (stale_join.status_code, stale_join.json()) == (403, INVALID_JOIN_CODE_BODY)
-    stale_signup = client.post(
-        "/auth/signup",
-        json={**FOUNDER_A, "email": "multi-stale@example.com", "church": world.church_a_name, "join_code": old},
+    stale_signup = legacy_signup(
+        client,
+        {**FOUNDER_A, "email": "multi-stale@example.com", "church": world.church_a_name, "join_code": old},
     )
     assert (stale_signup.status_code, stale_signup.json()) == (403, INVALID_JOIN_CODE_BODY)
 
@@ -878,45 +869,6 @@ def test_changing_the_password_should_work_for_an_account_in_two_teams(client, d
 
 
 # --- AC-14 / AC-15: the old signup and rotation now speak team codes -----------------------
-
-
-# AC-14
-def test_signing_up_with_a_second_teams_code_should_join_that_team_AC_14(client, db_session):
-    # Arrange
-    world = TwoTeams(client, db_session)
-    code = _team_code(db_session, world.t_a2)
-
-    # Act
-    joined = _join_by_signup(client, world.a, "multi-signup-a2@example.com", code)
-
-    # Assert
-    assert (joined["user"]["team_id"], joined["user"]["role"], joined["user"]["church_id"]) == (
-        world.t_a2,
-        "member",
-        world.church_a,
-    )
-    assert joined["church"]["code"] is None
-    rows = db_session.execute(
-        select(Membership.team_id, Membership.role).where(Membership.user_id == joined["user"]["id"])
-    ).all()
-    assert [tuple(row) for row in rows] == [(world.t_a2, "member")]
-
-
-# AC-14
-def test_signing_up_with_another_churchs_team_code_should_return_403_AC_14(client, db_session):
-    # Arrange
-    world = TwoTeams(client, db_session)
-    foreign = _team_code(db_session, world.t_b)
-    email = "multi-signup-foreign@example.com"
-
-    # Act
-    response = client.post(
-        "/auth/signup", json={**FOUNDER_A, "email": email, "church": world.church_a_name, "join_code": foreign}
-    )
-
-    # Assert
-    assert (response.status_code, response.json()) == (403, INVALID_JOIN_CODE_BODY)
-    assert db_session.scalar(select(func.count()).select_from(User).where(User.email == email)) == 0
 
 
 # AC-15

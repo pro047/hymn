@@ -18,6 +18,7 @@ once as the object that drew it.
 
 from datetime import date, timedelta
 
+from account_helpers import legacy_signup
 from app.models import Score
 from app.schemas.score import MAX_EDIT_DOC_BYTES
 from song_helpers import file_usage, serve_anonymous_scores
@@ -59,7 +60,7 @@ def _headers(body: dict) -> dict:
 
 
 def _found_church(client, payload: dict = LEADER_PAYLOAD) -> dict:
-    response = client.post("/auth/signup", json=payload)
+    response = legacy_signup(client, payload)
     assert response.status_code == 201, response.text
     return _headers(response.json())
 

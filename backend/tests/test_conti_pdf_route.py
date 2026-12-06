@@ -24,6 +24,7 @@ from urllib.parse import unquote
 import pytest
 from PIL import Image
 
+from account_helpers import legacy_signup
 from app.deps import get_object_reader
 from app.main import app
 from app.models import Score
@@ -118,7 +119,7 @@ def _png(color: tuple[int, int, int], size: tuple[int, int] = (SLOT_W // 2, SLOT
 
 
 def _register(client, payload: dict = SIGNUP) -> dict:
-    response = client.post("/auth/signup", json=payload)
+    response = legacy_signup(client, payload)
     assert response.status_code == 201, response.text
     return {"Authorization": f"Bearer {response.json()['tokens']['access_token']}"}
 

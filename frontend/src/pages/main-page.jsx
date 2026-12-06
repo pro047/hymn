@@ -64,6 +64,11 @@ export default function MainPage() {
           <div className="space-y-1 text-sm text-ink-2">
             <p>아직 속한 팀이 없습니다.</p>
             <p>
+              <Link to="/create-team" className="font-medium underline underline-offset-2">
+                팀 만들기
+              </Link>
+            </p>
+            <p>
               받은 초대 코드가 있으면{" "}
               <Link to="/account" className="font-medium underline underline-offset-2">
                 마이페이지
