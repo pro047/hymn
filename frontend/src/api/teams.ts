@@ -96,6 +96,36 @@ export async function joinTeam(joinCode: string): Promise<JoinOutcome> {
   return { ok: true, team: toTeam(payload) };
 }
 
+export type InviteJoinOutcome =
+  | { kind: "joined"; team: Team }
+  | { kind: "already"; teamId: string | null }
+  | { kind: "invalid" }
+  | { kind: "failed"; error: ApiError };
+
+// The invite link's own reading of POST /teams/join: "already a member" and
+// "dead code" lead to different screens, which joinTeam's one error cannot say.
+export async function joinTeamByInvite(joinCode: string): Promise<InviteJoinOutcome> {
+  const response = await send(API_PATHS.teamsJoin, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ join_code: joinCode }),
+  });
+  if (isApiError(response)) return { kind: "failed", error: response };
+  if (response.status === 409) {
+    const body = (await response.json().catch(() => null)) as { team_id?: unknown } | null;
+    return { kind: "already", teamId: typeof body?.team_id === "string" ? body.team_id : null };
+  }
+  if (response.status === 403) return { kind: "invalid" };
+  if (response.status !== 201) {
+    return { kind: "failed", error: await readApiError(response, "팀에 합류하지 못했습니다.", []) };
+  }
+  const payload = (await response.json().catch(() => null)) as ServerTeam | null;
+  if (!payload) {
+    return { kind: "failed", error: toFormError("팀에 합류하지 못했습니다.") };
+  }
+  return { kind: "joined", team: toTeam(payload) };
+}
+
 export type CreateTeamBody = {
   church:
     | { kind: "kakao"; place_id: string; place_url: string }

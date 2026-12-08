@@ -11,6 +11,7 @@ import {
   wasPasswordReset,
 } from "../lib/auth-notice";
 import { setTokens } from "../lib/auth-storage";
+import { afterAuthPath, inviteCodeFromSearch, withInvite } from "../lib/invite";
 import { loginSchema, toValidationError } from "../lib/validation/auth-schema";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
@@ -33,6 +34,7 @@ export default function LoginPage() {
     : wasPasswordChanged(location)
       ? PASSWORD_CHANGED_NOTICE
       : "";
+  const inviteCode = inviteCodeFromSearch(location.search);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [apiError, setApiError] = useState<ApiError | null>(null);
@@ -77,7 +79,7 @@ export default function LoginPage() {
       }
 
       setTokens(outcome.tokens);
-      navigate("/", { replace: true });
+      navigate(afterAuthPath(inviteCode), { replace: true });
     } catch {
       // requestAuth already classified every request failure; anything left is
       // local (a blocked localStorage write), so it must not blame the network.
@@ -99,6 +101,11 @@ export default function LoginPage() {
               </Alert>
             ) : null}
             <p className="mb-4 text-center text-lg font-normal text-faint">H Y M N</p>
+            {inviteCode ? (
+              <p role="status" className="mb-4 text-center text-meta text-ink-2">
+                로그인하면 초대받은 팀에 바로 합류합니다.
+              </p>
+            ) : null}
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-muted">
@@ -153,7 +160,10 @@ export default function LoginPage() {
 
               <p className="my-8 text-center text-meta text-muted">
                 계정이 없으신가요?{" "}
-                <Link to="/signup" className="font-medium text-ink-2 underline underline-offset-2">
+                <Link
+                  to={withInvite("/signup", inviteCode)}
+                  className="font-medium text-ink-2 underline underline-offset-2"
+                >
                   회원가입
                 </Link>
               </p>

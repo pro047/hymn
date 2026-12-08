@@ -284,6 +284,101 @@ describe("팀 초대 코드", () => {
   });
 });
 
+// AC-12 · AC-13 — the invite link beside the code (F-3c, W19).
+describe("초대 링크 복사", () => {
+  const linkButton = (name: string) => screen.getByRole("button", { name });
+
+  it("AC-12 [초대 링크 복사] 는 origin/join/<코드> 를, 기존 [복사] 는 코드만 복사해야 한다", async () => {
+    const writeText = stubClipboard();
+    mockApi();
+    renderManagePage();
+    await screen.findByText("abcd2345");
+
+    fireEvent.click(linkButton("초대 링크 복사"));
+
+    expect(await screen.findByRole("button", { name: "링크 복사됨" })).toBeTruthy();
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/join/abcd2345`);
+    // The code's own button is untouched by the link one.
+    expect(copyButton("복사")).toBeTruthy();
+
+    fireEvent.click(copyButton("복사"));
+
+    expect(await screen.findByRole("button", { name: "복사됨" })).toBeTruthy();
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText).toHaveBeenLastCalledWith("abcd2345");
+  });
+
+  it("AC-12 링크 복사가 막히면 실패를 알리고 코드는 그대로 둬야 한다", async () => {
+    const writeText = stubClipboard();
+    writeText.mockRejectedValue(new Error("blocked"));
+    mockApi();
+    renderManagePage();
+    await screen.findByText("abcd2345");
+
+    fireEvent.click(linkButton("초대 링크 복사"));
+
+    expect(await screen.findByRole("button", { name: "링크 복사 실패" })).toBeTruthy();
+    expect(screen.getByText("abcd2345")).toBeTruthy();
+  });
+
+  it("AC-12 링크 버튼은 요청을 보내지 않아야 한다", async () => {
+    stubClipboard();
+    mockApi();
+    renderManagePage();
+    await screen.findByText("abcd2345");
+    await screen.findByText("팀원 3명");
+
+    fireEvent.click(linkButton("초대 링크 복사"));
+    await screen.findByRole("button", { name: "링크 복사됨" });
+
+    expect(requests).toHaveLength(2);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("AC-13 재발급 뒤에는 새 코드의 링크를 복사하고 링크 복사됨 표시는 처음으로 돌아가야 한다", async () => {
+    const writeText = stubClipboard();
+    mockApi({ rotate: { body: { code: "zzzz7777" } } });
+    renderManagePage();
+    await screen.findByText("abcd2345");
+    fireEvent.click(linkButton("초대 링크 복사"));
+    await screen.findByRole("button", { name: "링크 복사됨" });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    fireEvent.click(rotateButton());
+    await screen.findByText("zzzz7777");
+
+    // A "copied" left over from the dead code would read as "the new link is on
+    // your clipboard".
+    expect(screen.queryByRole("button", { name: "링크 복사됨" })).toBeNull();
+    expect(linkButton("초대 링크 복사")).toBeTruthy();
+
+    fireEvent.click(linkButton("초대 링크 복사"));
+
+    expect(await screen.findByRole("button", { name: "링크 복사됨" })).toBeTruthy();
+    expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/join/zzzz7777`);
+    expect(writeText.mock.calls.map(([text]) => text)).toEqual([
+      `${window.location.origin}/join/abcd2345`,
+      `${window.location.origin}/join/zzzz7777`,
+    ]);
+  });
+
+  it("AC-13 재발급을 취소하면 링크 복사됨 표시가 남아야 한다", async () => {
+    stubClipboard();
+    mockApi({ rotate: { body: { code: "zzzz7777" } } });
+    renderManagePage();
+    await screen.findByText("abcd2345");
+    fireEvent.click(linkButton("초대 링크 복사"));
+    await screen.findByRole("button", { name: "링크 복사됨" });
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    fireEvent.click(rotateButton());
+
+    await waitFor(() => expect(screen.getByText("abcd2345")).toBeTruthy());
+    expect(linkButton("링크 복사됨")).toBeTruthy();
+  });
+});
+
 // AC-420 — the member list (new in W19).
 describe("팀원 목록", () => {
   it("members 가 3명이면 인원수와 순서 그대로 이름 · 역할 · 합류일을 보여줘야 한다 AC-420", async () => {

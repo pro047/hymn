@@ -6,6 +6,7 @@ import {
   rotateTeamJoinCode,
   type TeamMember,
 } from "../api/teams";
+import InviteLinkCopy from "../components/invite-link-copy";
 import JoinCodeDisplay from "../components/join-code-display";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
@@ -100,6 +101,7 @@ export default function TeamManagePage({ teamId, team }: TeamManagePageProps) {
           ) : code ? (
             <>
               <JoinCodeDisplay code={code} labelledBy="team-code-label" />
+              <InviteLinkCopy code={code} />
               <p className="text-meta text-muted">
                 이 코드를 가진 사람은 누구나 이 팀에 팀원으로 합류할 수 있습니다. 외부에 노출됐다면
                 재발급해 주세요.

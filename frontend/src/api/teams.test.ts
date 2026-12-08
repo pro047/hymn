@@ -9,6 +9,7 @@ import {
   fetchTeamJoinCode,
   fetchTeamMembers,
   joinTeam,
+  joinTeamByInvite,
   rotateTeamJoinCode,
 } from "./teams";
 
@@ -238,6 +239,87 @@ describe("fetchTeamMembers", () => {
     const outcome = await fetchTeamMembers("t1");
 
     expect(outcome.ok ? "" : alertMessageOf(outcome.error)).toBe("팀을 찾을 수 없습니다.");
+  });
+});
+
+// AC-10 — the invite link's landing page needs four outcomes the plain
+// joinTeam folds into one: 409 and 403 lead to different screens.
+describe("joinTeamByInvite", () => {
+  it("AC-10 201 이면 POST /teams/join 본문 join_code 로 보내고 joined 와 변환한 팀을 돌려줘야 한다", async () => {
+    replyWith(201, { ...SERVER_TEAM, role: "member" });
+
+    const outcome = await joinTeamByInvite("abcd2345");
+
+    expect(outcome).toEqual({ kind: "joined", team: { ...CLIENT_TEAM, role: "member" } });
+    const call = lastCall();
+    expect(call.url).toBe(API_PATHS.teamsJoin);
+    expect(call.method).toBe("POST");
+    expect(JSON.parse(String(call.body))).toEqual({ join_code: "abcd2345" });
+  });
+
+  it("AC-10 409 본문에 team_id 문자열이 있으면 already 와 그 teamId 를 돌려줘야 한다", async () => {
+    replyWith(409, { detail: "이미 속한 팀입니다.", team_id: "t9" });
+
+    const outcome = await joinTeamByInvite("abcd2345");
+
+    expect(outcome).toEqual({ kind: "already", teamId: "t9" });
+  });
+
+  it.each([
+    ["team_id 없음", { detail: "이미 속한 팀입니다." }],
+    ["team_id 가 숫자", { detail: "이미 속한 팀입니다.", team_id: 9 }],
+    ["team_id 가 null", { detail: "이미 속한 팀입니다.", team_id: null }],
+    ["본문 없음", null],
+  ])("AC-10 409 에 %s 이면 already 와 teamId null 을 돌려줘야 한다", async (_name, body) => {
+    replyWith(409, body);
+
+    const outcome = await joinTeamByInvite("abcd2345");
+
+    expect(outcome).toEqual({ kind: "already", teamId: null });
+  });
+
+  it("AC-10 403 이면 invalid 를 돌려줘야 한다", async () => {
+    replyWith(403, { detail: INVALID_JOIN_CODE });
+
+    const outcome = await joinTeamByInvite("abcd2345");
+
+    expect(outcome).toEqual({ kind: "invalid" });
+  });
+
+  it("AC-10 429 면 failed 와 서버 문구를 돌려줘야 한다", async () => {
+    const tooMany = "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요.";
+    replyWith(429, { detail: tooMany });
+
+    const outcome = await joinTeamByInvite("abcd2345");
+
+    expect(outcome.kind).toBe("failed");
+    expect(outcome.kind === "failed" ? alertMessageOf(outcome.error) : "").toBe(tooMany);
+  });
+
+  it("AC-10 500 이면 failed 를 돌려줘야 한다", async () => {
+    replyWith(500, { detail: "서버 오류" });
+
+    const outcome = await joinTeamByInvite("abcd2345");
+
+    expect(outcome.kind).toBe("failed");
+    expect(outcome.kind === "failed" ? alertMessageOf(outcome.error) : "").toBe("서버 오류");
+  });
+
+  it("AC-10 요청이 예외를 던지면 failed 와 네트워크 문구를 돌려줘야 한다", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new TypeError("Failed to fetch"));
+
+    const outcome = await joinTeamByInvite("abcd2345");
+
+    expect(outcome.kind).toBe("failed");
+    expect(outcome.kind === "failed" ? alertMessageOf(outcome.error) : "").toBe(NETWORK_MESSAGE);
+  });
+
+  it("AC-10 201 인데 본문을 못 읽으면 joined 가 아니라 failed 여야 한다", async () => {
+    replyWith(201, null);
+
+    const outcome = await joinTeamByInvite("abcd2345");
+
+    expect(outcome.kind).toBe("failed");
   });
 });
 
