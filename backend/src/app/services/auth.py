@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 from passlib.exc import PasswordValueError
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,11 +28,9 @@ from app.schemas.auth import SignupRequest
 from app.services import token_sweep
 from app.services.team import (
     InvalidJoinCodeError,  # noqa: F401 -- re-exported: callers and tests import it from here
-    create_default_team,
-    default_team_of,
     oldest_membership,
     rotate_team_join_code,
-    team_of_church_by_code,
+    team_church_label,
 )
 
 if TYPE_CHECKING:
@@ -56,6 +55,10 @@ class AuthError(Exception):
 
 
 class EmailAlreadyRegisteredError(AuthError):
+    pass
+
+
+class NicknameTakenError(AuthError):
     pass
 
 
@@ -106,12 +109,15 @@ class AuthResult:
     """
 
     user_id: str
-    church_id: str
-    team_id: str
+    # The team fields are None for an account that has not made or joined a
+    # team yet — signup creates the person only.
+    church_id: str | None
+    team_id: str | None
     email: str
     name: str
-    role: str
-    church_name: str
+    nickname: str | None
+    role: str | None
+    church_name: str | None
     church_code: str | None
     tokens: TokenBundle
 
@@ -128,30 +134,39 @@ def visible_join_code(role: str, team: Team) -> str | None:
 
 def _snapshot(
     user: User,
-    membership: Membership,
-    church: Church,
+    membership: Membership | None,
+    church: Church | None,
     tokens: TokenBundle,
-    *,
-    reveal_code: bool,
 ) -> AuthResult:
-    """The payload /signup and /login share. `reveal_code` is what splits them.
+    """The payload /signup and /login share.
 
-    Only a founding signup has a reader for the code: it is the one unprompted
-    sight of it, and the page shows it before navigating away. Login has none —
-    the management page reads /auth/me instead — so sending it there put a live
-    credential into every response a leader's browser, devtools panel and proxy
-    log ever saw, for nobody. Keyword-only and without a default so a third
-    caller has to answer the question rather than inherit an answer.
+    The invite code is never part of it: the management page reads /auth/me
+    and the team's join-code route, so putting a live credential in every
+    session response only left copies in devtools and proxy logs.
     """
+    if membership is None or church is None:
+        return AuthResult(
+            user_id=user.id,
+            church_id=None,
+            team_id=None,
+            email=user.email,
+            name=user.name,
+            nickname=user.nickname,
+            role=None,
+            church_name=None,
+            church_code=None,
+            tokens=tokens,
+        )
     return AuthResult(
         user_id=user.id,
         church_id=church.id,
         team_id=membership.team_id,
         email=user.email,
         name=user.name,
+        nickname=user.nickname,
         role=membership.role,
-        church_name=church.name,
-        church_code=visible_join_code(membership.role, membership.team) if reveal_code else None,
+        church_name=team_church_label(membership.team, church),
+        church_code=None,
         tokens=tokens,
     )
 
@@ -213,91 +228,15 @@ def authenticate(session: Session, *, email: str, password: str) -> AuthResult:
     # and the token claim's placeholder — data routes read the membership row.
     membership = oldest_membership(user)
     church = session.get(Church, membership.team.church_id) if membership is not None else None
-    if membership is None or church is None:
+    if membership is not None and church is None:
+        # A team whose church row is gone is a data fault. An account with no
+        # team at all is the normal state right after signup.
         raise ChurchMissingError
 
     tokens = issue_token_bundle(session, user=user, membership=membership)
-    result = _snapshot(user, membership, church, tokens, reveal_code=False)
+    result = _snapshot(user, membership, church, tokens)
     session.commit()
     return result
-
-
-def _get_or_create_church(
-    session: Session, *, name: str, address: str, join_code: str | None
-) -> tuple[Church, Team, str]:
-    """The church and team this signup joins, and the role it gets there.
-
-    Founding a church elects you its leader: somebody has to be able to hand
-    the invite code out, and the first account is the only candidate. Joining
-    one costs a team's code and grants nothing beyond membership.
-
-    The name on its own used to be the whole gate: knowing what a congregation
-    calls itself made you a member of it, and a member passes the tenancy check
-    on every score that church owns. `join_code` must already be normalized —
-    SignupRequest folds case and whitespace before this sees it.
-    """
-    church = session.query(Church).filter(Church.name == name).first()
-    if church is not None:
-        # Checked before the address is filled in below: an uninvited caller
-        # must not be able to edit the church they were refused.
-        team = team_of_church_by_code(church, join_code)
-        if not church.address:
-            church.address = address
-        return church, team, "member"
-
-    created, joined_existing = create_or_join_church(session, name=name, address=address)
-    if not joined_existing:
-        return created, _default_team_or_missing(session, created), "leader"
-    # Another signup founded this church between the read above and the
-    # INSERT. The caller believed they were founding it, so they have no
-    # code to offer and get the same refusal as any other uninvited join —
-    # the alternative is making a stranger a member by accident of timing.
-    return created, team_of_church_by_code(created, join_code), "member"
-
-
-def _default_team_or_missing(session: Session, church: Church) -> Team:
-    team = default_team_of(session, church.id)
-    if team is None:
-        raise ChurchMissingError
-    return team
-
-
-def create_or_join_church(session: Session, *, name: str, address: str) -> tuple[Church, bool]:
-    """Inserts the church, or returns the one a concurrent signup just created.
-
-    The flag says which happened. The caller cannot tell from the row itself,
-    and the two outcomes differ: founding elects a leader, losing the race does
-    not and owes an invite code.
-
-    Split out of _get_or_create_church so the race branch below can be reached
-    on purpose. In place, it only runs when another transaction commits between
-    that function's read and this INSERT, which no single-session test can
-    arrange: a frozen snapshot blinds the re-read too, and READ COMMITTED makes
-    the read find the row and never get here at all.
-    """
-    created = Church(name=name, address=address)
-    try:
-        # A savepoint, so losing this race costs the INSERT and nothing else.
-        # Without it the failure would poison the whole transaction and take
-        # the caller's signup down with it.
-        with session.begin_nested():
-            session.add(created)
-            # Same savepoint: if the team INSERT fails the church goes with it,
-            # so a church without a default team can never be committed.
-            create_default_team(session, created)
-    except IntegrityError:
-        # churches.name is unique and somebody else got there first, so the
-        # row the caller wanted now exists — join it rather than fail.
-        # Under READ COMMITTED, which is what we run, this re-read always finds
-        # it: the conflicting transaction must have committed for the INSERT to
-        # have been rejected at all. The re-raise is only reachable if someone
-        # raises the isolation level, and staying loud there beats returning a
-        # church that is not in the caller's snapshot.
-        raced = session.query(Church).filter(Church.name == name).first()
-        if raced is None:
-            raise
-        return raced, True
-    return created, False
 
 
 def rotate_join_code(session: Session, *, caller: "Caller") -> str:
@@ -327,6 +266,8 @@ def rotate_join_code(session: Session, *, caller: "Caller") -> str:
 # Renaming either constraint breaks the two signup-race tests in
 # test_auth_concurrency.py, which are the only things that reach this branch.
 EMAIL_UNIQUE_CONSTRAINTS = frozenset({"uq_users_email", "uq_user_church_email"})
+# The case-insensitive unique index on lower(users.nickname).
+NICKNAME_UNIQUE_INDEX = "uq_users_nickname_lower"
 
 
 def _violated_constraint(error: IntegrityError) -> str | None:
@@ -336,64 +277,62 @@ def _violated_constraint(error: IntegrityError) -> str | None:
 
 
 def insert_new_user(session: Session, user: User) -> None:
-    """Inserts the account, turning only an address clash into a 409.
+    """Inserts the account, turning only an address or nickname clash into a 409.
 
     The savepoint keeps a lost race from poisoning the whole transaction, and
     the constraint check keeps 409 meaning what it says. Split out of
-    register_user so both outcomes can be reached deliberately: driving a
-    foreign-key failure through the full signup needs a committer to land
-    between the church read and this INSERT, which a frozen snapshot cannot
-    fake — it reports a serialization failure instead.
+    register_user so each outcome can be reached deliberately, without a
+    second committer landing between the pre-check and this INSERT.
     """
     try:
         with session.begin_nested():
             session.add(user)
     except IntegrityError as exc:
-        if _violated_constraint(exc) not in EMAIL_UNIQUE_CONSTRAINTS:
-            # Some other constraint gave way. Answering "이미 사용 중인
-            # 이메일입니다" would send the caller off to change an address that
-            # was never the problem, and would bury a real fault as an expected
-            # outcome. Let it surface.
-            raise
-        raise EmailAlreadyRegisteredError from exc
+        constraint = _violated_constraint(exc)
+        if constraint in EMAIL_UNIQUE_CONSTRAINTS:
+            raise EmailAlreadyRegisteredError from exc
+        if constraint == NICKNAME_UNIQUE_INDEX:
+            raise NicknameTakenError from exc
+        # Some other constraint gave way. Answering "이미 사용 중인
+        # 이메일입니다" would send the caller off to change a field that
+        # was never the problem, and would bury a real fault as an expected
+        # outcome. Let it surface.
+        raise
 
 
 def register_user(session: Session, payload: SignupRequest) -> AuthResult:
-    """Creates the account and its first token pair in one transaction."""
-    # Hashed before anything is read or written. bcrypt costs ~200ms, and once
-    # the church INSERT below has flushed it holds an uncommitted entry in the
-    # unique index on churches.name — every other signup for that same new
-    # church would then queue behind this hash, holding a pooled connection.
+    """Creates the account and its first token pair in one transaction.
+
+    The person only: no church, no team, no membership. Those come from
+    POST /teams or POST /teams/join afterwards.
+    """
+    # Hashed before anything is read or written: bcrypt costs ~200ms and
+    # nothing should hold a pooled connection open while it runs.
     password_hash = hash_password(payload.password)
 
     if session.query(User.id).filter(User.email == payload.email).first() is not None:
         raise EmailAlreadyRegisteredError
-
-    church, team, role = _get_or_create_church(
-        session,
-        name=payload.church,
-        address=payload.church_address,
-        join_code=payload.join_code,
+    taken = (
+        session.query(User.id)
+        .filter(func.lower(User.nickname) == payload.nickname.lower())
+        .first()
     )
+    if taken is not None:
+        raise NicknameTakenError
+
     user = User(
         email=payload.email,
         name=payload.name,
-        phone=payload.phone,
+        nickname=payload.nickname,
         password_hash=password_hash,
     )
-
     insert_new_user(session, user)
-    # team= as well as team_id=: the session does not autoflush, so a pending
-    # row built from the id alone has team None, and the token claims and the
-    # response read membership.team before the commit.
-    membership = Membership(user_id=user.id, team_id=team.id, team=team, role=role)
-    session.add(membership)
 
-    tokens = issue_token_bundle(session, user=user, membership=membership)
-    result = _snapshot(user, membership, church, tokens, reveal_code=True)
-    # One commit for the account, the church and the refresh token together.
-    # Committing the user first and the token second could leave a registered
-    # account whose signup response never arrived.
+    tokens = issue_token_bundle(session, user=user, membership=None)
+    result = _snapshot(user, None, None, tokens)
+    # One commit for the account and the refresh token together. Committing the
+    # user first and the token second could leave a registered account whose
+    # signup response never arrived.
     session.commit()
     return result
 
@@ -419,19 +358,26 @@ def decode_token(token: str) -> dict:
     return jwt.decode(token, _jwt_secret(), algorithms=[JWT_ALGORITHM])
 
 
-def issue_token_bundle(session: Session, *, user: User, membership: Membership) -> TokenBundle:
+def issue_token_bundle(
+    session: Session, *, user: User, membership: Membership | None
+) -> TokenBundle:
+    """A fresh access/refresh pair. With no membership the team claims are
+    present but null: the gates test for the key, and an account that has not
+    made a team yet is signed in all the same."""
     jti = str(uuid.uuid4())
     now = datetime.now(UTC)
-    church_id = membership.team.church_id
+    team_id = membership.team_id if membership is not None else None
+    church_id = membership.team.church_id if membership is not None else None
+    role = membership.role if membership is not None else None
     access = _encode_token(
         {
             "sub": user.id,
             # Only its presence is checked; for an account in several teams it
             # is the oldest one, a placeholder and not a data scope.
-            "team_id": membership.team_id,
+            "team_id": team_id,
             # Kept for clients that copy claims; nothing reads these two.
             "church_id": church_id,
-            "role": membership.role,
+            "role": role,
             "type": "access",
             # The version this token is valid under. A password change or a
             # replay revocation bumps user.token_version, and get_current_user
@@ -444,7 +390,7 @@ def issue_token_bundle(session: Session, *, user: User, membership: Membership) 
     refresh = _encode_token(
         {
             "sub": user.id,
-            "team_id": membership.team_id,
+            "team_id": team_id,
             "church_id": church_id,
             "type": "refresh",
             "jti": jti,
@@ -481,7 +427,9 @@ def _refresh_claims(refresh_token: str) -> dict:
         raise InvalidRefreshTokenError from exc
     if claims.get("type") != "refresh":
         raise InvalidRefreshTokenError
-    if not (claims.get("sub") and claims.get("team_id") and claims.get("jti")):
+    # The key must be there (a token minted before teams existed has none);
+    # its value may be null for an account that has no team yet.
+    if not (claims.get("sub") and "team_id" in claims and claims.get("jti")):
         raise InvalidRefreshTokenError
     return claims
 
@@ -524,9 +472,9 @@ def rotate_refresh_token(session: Session, refresh_token: str) -> TokenBundle:
     claims = _refresh_claims(refresh_token)
 
     user = session.get(User, claims["sub"])
-    membership = oldest_membership(user) if user is not None else None
-    if user is None or membership is None:
+    if user is None:
         raise InvalidRefreshTokenError
+    membership = oldest_membership(user)
 
     if _claim_refresh_token(session, jti=claims["jti"], user_id=claims["sub"]) != 1:
         _reject_or_revoke_reuse(session, jti=claims["jti"], user=user)

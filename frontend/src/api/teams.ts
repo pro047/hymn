@@ -96,6 +96,33 @@ export async function joinTeam(joinCode: string): Promise<JoinOutcome> {
   return { ok: true, team: toTeam(payload) };
 }
 
+export type CreateTeamBody = {
+  church:
+    | { kind: "kakao"; place_id: string; place_url: string }
+    | { kind: "manual"; address: string }
+    | { kind: "existing"; church_id: string };
+  church_name: string;
+  team_name: string;
+};
+
+export async function createTeam(body: CreateTeamBody): Promise<JoinOutcome> {
+  const response = await send(API_PATHS.teams, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (isApiError(response)) return { ok: false, error: response };
+  // 201 only, like joinTeam: anything else is not a team this call created.
+  if (response.status !== 201) {
+    return { ok: false, error: await readApiError(response, "팀을 만들지 못했습니다.", []) };
+  }
+  const payload = (await response.json().catch(() => null)) as ServerTeam | null;
+  if (!payload) {
+    return { ok: false, error: toFormError("팀을 만들지 못했습니다.") };
+  }
+  return { ok: true, team: toTeam(payload) };
+}
+
 export type CodeOutcome = { ok: true; code: string } | { ok: false; error: ApiError };
 
 export async function fetchTeamJoinCode(teamId: string): Promise<CodeOutcome> {

@@ -17,6 +17,7 @@ from uuid import uuid4
 
 import pytest
 
+from account_helpers import legacy_signup
 from app.main import app
 from app.models import Membership, Team
 from song_helpers import file_usage
@@ -39,7 +40,6 @@ NON_DATA_ROUTES = {
     ("GET", "/"),
     ("GET", "/health"),
     ("GET", "/health/ready"),
-    ("GET", "/auth/check-church"),
     ("GET", "/auth/check-email"),
     ("POST", "/auth/church/join-code"),
     ("POST", "/auth/login"),
@@ -54,6 +54,11 @@ NON_DATA_ROUTES = {
     # and joining by a code that is itself the credential.
     ("GET", "/teams"),
     ("POST", "/teams/join"),
+    # F-3a: making a team is about the caller too — it creates the caller's own
+    # team (and church, at most one) and reads no other team's data. Church
+    # search reads Kakao, not the database.
+    ("POST", "/teams"),
+    ("GET", "/churches/search"),
 }
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 
@@ -128,7 +133,7 @@ class World:
 
     @staticmethod
     def _signup(client, payload: dict) -> dict:
-        response = client.post("/auth/signup", json=payload)
+        response = legacy_signup(client, payload)
         assert response.status_code == 201, response.text
         return response.json()
 

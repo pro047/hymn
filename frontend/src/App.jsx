@@ -1,11 +1,12 @@
-import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 
-import { logout } from "./api/client";
-import AppHeader from "./components/app-header";
-import { Button } from "./components/ui/button";
+import AppShell from "./components/app-shell";
+import { useUpcomingSunday } from "./features/home/hooks/use-upcoming-sunday";
 import MyTeamsSection from "./features/team/components/my-teams-section";
+import { useMyTeams } from "./features/team/hooks/use-my-teams";
 import { isAuthenticated } from "./lib/auth-storage";
 import AccountPage from "./pages/account-page";
+import CreateTeamPage from "./pages/create-team-page";
 import ForgotPasswordPage from "./pages/forgot-password-page";
 import LoginPage from "./pages/login-page";
 import MainPage from "./pages/main-page";
@@ -24,27 +25,48 @@ function ProtectedMainPage() {
   return <MainPage />;
 }
 
+// The sidebar asks GET /teams on its own here, apart from the teams section
+// below: a team joined on this page shows in the sidebar after the next load.
+function AccountShell() {
+  const { teams } = useMyTeams();
+  const weekOf = useUpcomingSunday();
+  return (
+    <AppShell
+      teams={teams}
+      weekOf={weekOf}
+      crumb={<span className="font-medium text-ink">마이페이지</span>}
+    >
+      <AccountPage teamsSection={<MyTeamsSection />} />
+    </AppShell>
+  );
+}
+
+function CreateTeamShell() {
+  const { teams } = useMyTeams();
+  const weekOf = useUpcomingSunday();
+  return (
+    <AppShell
+      teams={teams}
+      weekOf={weekOf}
+      crumb={<span className="font-medium text-ink">팀 만들기</span>}
+    >
+      <CreateTeamPage />
+    </AppShell>
+  );
+}
+
 function ProtectedAccountPage() {
   if (!isAuthenticated()) {
     return <Navigate to="/login" replace />;
   }
-  return (
-    <>
-      <AppHeader
-        actions={
-          <>
-            <Button type="button" variant="outline" size="sm" asChild>
-              <Link to="/">메인</Link>
-            </Button>
-            <Button type="button" variant="outline" size="sm" onClick={logout}>
-              로그아웃
-            </Button>
-          </>
-        }
-      />
-      <AccountPage teamsSection={<MyTeamsSection />} />
-    </>
-  );
+  return <AccountShell />;
+}
+
+function ProtectedCreateTeamPage() {
+  if (!isAuthenticated()) {
+    return <Navigate to="/login" replace />;
+  }
+  return <CreateTeamShell />;
 }
 
 function LoginRoute() {
@@ -74,6 +96,7 @@ function App() {
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/account" element={<ProtectedAccountPage />} />
+      <Route path="/create-team" element={<ProtectedCreateTeamPage />} />
       <Route path="/teams/:teamId/conti/:week" element={<TeamContiRoute />} />
       <Route path="/teams/:teamId/library" element={<TeamLibraryRoute />} />
       <Route path="/teams/:teamId/manage" element={<TeamManageRoute />} />

@@ -24,6 +24,7 @@ from uuid import uuid4
 import pytest
 from jose import jwt
 
+from account_helpers import legacy_signup
 from app.deps import SESSION_EXPIRED_MESSAGE
 from app.models import Score, User
 from app.services.auth import JWT_ALGORITHM, _encode_token, decode_token
@@ -80,7 +81,7 @@ def _serve_anonymous(monkeypatch, account: dict) -> None:
 
 
 def _signup(client, payload: dict) -> dict:
-    response = client.post("/auth/signup", json=payload)
+    response = legacy_signup(client, payload)
     assert response.status_code == 201, response.text
     return response.json()
 

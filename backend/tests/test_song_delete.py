@@ -15,6 +15,7 @@ from uuid import uuid4
 import pytest
 from PIL import Image
 
+from account_helpers import legacy_signup
 from app.deps import get_object_reader
 from app.main import app
 from app.models import Score, Song
@@ -51,7 +52,7 @@ EDIT_DOC = {"version": "1", "objects": [{"type": "i-text", "text": "3부", "left
 
 
 def _signup(client, payload: dict = LEADER) -> dict:
-    response = client.post("/auth/signup", json=payload)
+    response = legacy_signup(client, payload)
     assert response.status_code == 201, response.text
     return response.json()
 

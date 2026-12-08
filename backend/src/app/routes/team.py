@@ -4,22 +4,26 @@ from sqlalchemy.orm import Session
 from app.db import get_session
 from app.deps import Caller, get_signed_in_user, require_leader
 from app.models import Team, User
-from app.rate_limit import JOIN_TEAM_LIMIT, ROTATE_JOIN_CODE_LIMIT, limiter
+from app.rate_limit import CREATE_TEAM_LIMIT, JOIN_TEAM_LIMIT, ROTATE_JOIN_CODE_LIMIT, limiter
 from app.routes.auth import INVALID_JOIN_CODE_MESSAGE
 from app.schemas.auth import JoinCodeResponse
-from app.schemas.team import JoinTeamRequest, TeamMember, TeamSummary
+from app.schemas.team import CreateTeamRequest, JoinTeamRequest, TeamMember, TeamSummary
 from app.services.team import (
     AlreadyMemberError,
+    ChurchNotFoundError,
     InvalidJoinCodeError,
+    create_team,
     join_team_by_code,
     my_teams,
     rotate_team_join_code,
+    team_church_label,
     team_members,
 )
 
 # Rendered straight to the user, like the other routers' messages.
 ALREADY_MEMBER_MESSAGE = "이미 속한 팀입니다."
 TEAM_MISSING_MESSAGE = "팀을 찾을 수 없습니다."
+CHURCH_NOT_FOUND_MESSAGE = "교회를 찾을 수 없습니다."
 
 # The account's own teams and joining one: about the person, not about any one
 # team, so nothing here asks which team the request is for.
@@ -40,7 +44,7 @@ def list_my_teams(
             id=team.id,
             name=team.name,
             church_id=church.id,
-            church_name=church.name,
+            church_name=team_church_label(team, church),
             role=membership.role,
         )
         for membership, team, church in my_teams(session, user_id=user.id)
@@ -67,7 +71,41 @@ def join_team(
         id=team.id,
         name=team.name,
         church_id=church.id,
-        church_name=church.name,
+        church_name=team_church_label(team, church),
+        role=membership.role,
+    )
+    session.commit()
+    return summary
+
+
+@router.post("", response_model=TeamSummary, status_code=201)
+@limiter.limit(CREATE_TEAM_LIMIT)
+def create_my_team(
+    request: Request,
+    payload: CreateTeamRequest,
+    user: User = Depends(get_signed_in_user),
+    session: Session = Depends(get_session),
+):
+    """Makes a team with the caller as its leader, under the church they chose."""
+    try:
+        membership, team, church = create_team(
+            session,
+            user=user,
+            choice=payload.church,
+            church_name=payload.church_name,
+            team_name=payload.team_name,
+        )
+    except ChurchNotFoundError:
+        # Same answer for a church that does not exist and one the caller has
+        # no team in, so the status says nothing about which ids are real.
+        raise HTTPException(status_code=404, detail=CHURCH_NOT_FOUND_MESSAGE) from None
+    # Column defaults mint the ids at flush, so flush before reading them.
+    session.flush()
+    summary = TeamSummary(
+        id=team.id,
+        name=team.name,
+        church_id=church.id,
+        church_name=team_church_label(team, church),
         role=membership.role,
     )
     session.commit()

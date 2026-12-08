@@ -64,18 +64,18 @@ logger = logging.getLogger(__name__)
 # LOGIN is the loosest of the credential paths because a church shares one public
 # address behind NAT and a tight limit there would lock out everyone at once.
 CHECK_EMAIL_LIMIT = "10/minute"
-# CHECK_CHURCH is the same shape of unauthenticated oracle as CHECK_EMAIL — it
-# answers whether a name is registered — so it gets the same budget. It reveals
-# less: a church name is public where an address is not, and the answer no
-# longer carries the invite code that would make knowing the name worth
-# anything. ROTATE is authenticated and once-in-a-while, and is limited only so
+# ROTATE is authenticated and once-in-a-while, and is limited only so
 # a stolen token cannot churn a church's code faster than its members can be told.
-CHECK_CHURCH_LIMIT = "10/minute"
 ROTATE_JOIN_CODE_LIMIT = "10/minute"
 # Authenticated, but the code is a guessable-in-principle secret and this is the
 # route that tests guesses against every team at once, so it is capped like the
 # other credential checks.
 JOIN_TEAM_LIMIT = "10/minute"
+# Both authenticated. A team is made once in a while; a search runs per
+# keystroke burst (the screen waits 400ms), and each one is a call to Kakao on
+# our quota, so it is the looser of the two but still bounded.
+CREATE_TEAM_LIMIT = "10/minute"
+CHURCH_SEARCH_LIMIT = "30/minute"
 LOGIN_LIMIT = "10/minute"
 # Authenticated and once-in-a-while, like ROTATE. It is capped anyway because a
 # wrong current password is refused without touching login_guard — on purpose,

@@ -1,15 +1,113 @@
-@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Pretendard:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 @source "./src/**/*.{js,jsx,ts,tsx}";
 
+/* Dark is an attribute, not the OS setting: the person picks it in the app and
+   index.html applies the saved choice before the first paint. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Pretendard 1.3.9 (SIL OFL 1.1, ./assets/fonts/Pretendard-OFL.txt), KS X 1001
+   subset: the 2,350 common Hangul syllables plus Latin, about 0.27 MB a weight
+   against 2.06 MB for the full variable font. Only the two weights the type
+   scale uses are shipped. A syllable outside the subset falls back to the
+   system font for that glyph alone. */
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("./assets/fonts/Pretendard-Regular.subset.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Pretendard";
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url("./assets/fonts/Pretendard-Medium.subset.woff2") format("woff2");
+}
+
+/* Design tokens — docs/screens/style-linear.html. Colour is spent on state and
+   on the one brand hue; surfaces stay neutral. */
 :root {
-  font-family:
-    "Geist",
-    "Pretendard",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+  --bg: #f3f3f4;
+  --panel: #ffffff;
+  --panel-2: #f8f8f9;
+  --hover: rgb(0 0 0 / 0.035);
+  --line: rgb(0 0 0 / 0.08);
+  --line-2: rgb(0 0 0 / 0.13);
+  --ink: #1a1a1e;
+  --ink-2: #46464e;
+  --muted: #6c6c75;
+  --faint: #a0a0a8;
+  /* Linear brand indigo; white text on it is 4.70:1, ink on white 6.59:1 */
+  --accent: #5e6ad2;
+  --accent-ink: #4a54b0;
+  --on-accent: #ffffff;
+  --sel: rgb(94 106 210 / 0.07);
+  --side-on: rgb(94 106 210 / 0.09);
+  --danger: #b42318;
+  --danger-bg: #fef3f2;
+  --danger-line: rgb(180 35 24 / 0.2);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg: #0e0e10;
+  --panel: #151517;
+  --panel-2: #1a1a1d;
+  --hover: rgb(255 255 255 / 0.035);
+  --line: rgb(255 255 255 / 0.07);
+  --line-2: rgb(255 255 255 / 0.12);
+  --ink: #ececef;
+  --ink-2: #b9b9c1;
+  --muted: #8b8b95;
+  --faint: #5d5d66;
+  /* Same accent as light: white text on it must stay >= 4.5:1 (now 4.70).
+     The old #3fb8ad gave 2.42. accent-ink on --panel is 6.36:1. */
+  --accent: #5e6ad2;
+  --accent-ink: #828fff;
+  --on-accent: #ffffff;
+  --sel: rgb(94 106 210 / 0.1);
+  --side-on: rgb(94 106 210 / 0.12);
+  --danger: #f97066;
+  --danger-bg: rgb(249 112 102 / 0.1);
+  --danger-line: rgb(249 112 102 / 0.25);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-on-accent: var(--on-accent);
+  --color-sel: var(--sel);
+  --color-side-on: var(--side-on);
+  --color-danger: var(--danger);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-line: var(--danger-line);
+
+  /* Three sizes. Radii stay Tailwind's sm 4 · md 6 · lg 8 — nothing above lg. */
+  --text-meta: 12px;
+  --text-meta--line-height: 16px;
+  --text-body: 13px;
+  --text-body--line-height: 20px;
+  --text-title: 15px;
+  --text-title--line-height: 22px;
+}
+
+:root {
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum";
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -24,7 +122,10 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  background: #ffffff;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 20px;
 }
 
 #root {

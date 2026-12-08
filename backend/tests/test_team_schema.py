@@ -14,6 +14,7 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
+from account_helpers import legacy_signup
 from app.deps import SESSION_EXPIRED_MESSAGE
 from app.models import Church, Conti, Membership, RefreshToken, Score, Song, Team, User
 from app.services.auth import _encode_token, decode_token
@@ -68,7 +69,7 @@ def _headers(body: dict) -> dict:
 
 
 def _signup(client, payload: dict = FOUNDER, **overrides) -> dict:
-    response = client.post("/auth/signup", json={**payload, **overrides})
+    response = legacy_signup(client, {**payload, **overrides})
     assert response.status_code == 201, response.text
     return response.json()
 
@@ -256,76 +257,6 @@ def test_a_church_should_take_any_number_of_non_default_teams(client, db_session
 
 
 # --- signup, /auth/me, tokens ------------------------------------------------
-
-
-# AC-5
-def test_founding_a_church_should_make_one_default_team_with_its_own_id_and_a_leader_membership_AC_5(
-    client, db_session
-):
-    # Act
-    body = _signup(client)
-
-    # Assert
-    church_id = body["user"]["church_id"]
-    teams = db_session.scalars(select(Team).where(Team.church_id == church_id)).all()
-    assert [(t.is_default, t.name) for t in teams] == [(True, "찬양팀")]
-    assert _default_team_name() == "찬양팀"
-    team = teams[0]
-    assert team.id != church_id
-    memberships = db_session.scalars(select(Membership).where(Membership.user_id == body["user"]["id"])).all()
-    assert [(m.team_id, m.role) for m in memberships] == [(team.id, "leader")]
-    assert (body["user"]["team_id"], body["user"]["role"], body["church"]["id"]) == (team.id, "leader", church_id)
-    assert default_team_of(db_session, church_id).id == team.id
-
-
-def test_two_founded_churches_should_each_get_a_different_default_team(client, db_session):
-    # Act
-    first = _signup(client)
-    second = _signup(client, OTHER_FOUNDER)
-
-    # Assert
-    assert first["user"]["team_id"] != second["user"]["team_id"]
-    assert default_team_of(db_session, first["user"]["church_id"]).id == first["user"]["team_id"]
-    assert default_team_of(db_session, second["user"]["church_id"]).id == second["user"]["team_id"]
-
-
-# AC-6
-def test_joining_with_the_invite_code_should_add_a_member_to_the_default_team_and_no_team_AC_6(client, db_session):
-    # Arrange
-    founder = _signup(client)
-    church_id = founder["user"]["church_id"]
-
-    # Act
-    joined = _join(client, founder, "team-member@example.com")
-
-    # Assert
-    assert db_session.scalar(select(func.count()).select_from(Team).where(Team.church_id == church_id)) == 1
-    memberships = db_session.scalars(select(Membership).where(Membership.user_id == joined["user"]["id"])).all()
-    assert [(m.team_id, m.role) for m in memberships] == [(founder["user"]["team_id"], "member")]
-    assert (joined["user"]["team_id"], joined["user"]["role"], joined["user"]["church_id"]) == (
-        founder["user"]["team_id"],
-        "member",
-        church_id,
-    )
-
-
-# AC-6
-def test_joining_with_a_wrong_invite_code_should_return_403_and_add_no_membership_AC_6(client, db_session):
-    # Arrange
-    founder = _signup(client)
-
-    # Act
-    response = client.post(
-        "/auth/signup",
-        json={**FOUNDER, "email": "team-wrong@example.com", "join_code": "zzzzzzzz"},
-    )
-
-    # Assert
-    assert response.status_code == 403, response.text
-    assert response.json() == INVALID_JOIN_CODE_BODY
-    assert db_session.scalar(select(func.count()).select_from(Membership)) == 1
-    assert db_session.scalar(select(func.count()).select_from(User).where(User.email == "team-wrong@example.com")) == 0
-    assert founder["user"]["team_id"]
 
 
 # AC-7

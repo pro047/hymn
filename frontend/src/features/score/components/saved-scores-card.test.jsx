@@ -1,12 +1,12 @@
 /** @vitest-environment jsdom */
 
 /**
- * Pins the library card's two entry points per song: the tile places it on a
- * week, the ⋮ menu beside it opens 수정, which edits the song itself.
+ * Pins the library card's two entry points per song: the tile opens the
+ * viewer, the ⋮ menu beside it opens 수정, which edits the song itself.
  *
  * The menu button is a sibling of the tile, never inside it. A button nested in
  * a button is invalid HTML, and its click would bubble into the tile and open
- * the placement dialog on top of the edit one.
+ * the viewer on top of the edit one.
  */
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -100,18 +100,27 @@ it("메뉴의 수정을 누르면 그 곡으로 onEditRequest 만 한 번 부르
   expect(screen.queryByRole("button", { name: "주의 사랑 수정" })).toBeNull();
 });
 
-// AC-303
-it("타일을 누르면 그 곡으로 onApplyRequest 를 부르고 onEditRequest 는 부르지 않아야 한다", () => {
+// AC-303 · AC-12
+it("타일을 누르면 그 곡으로 onViewRequest 를 한 번 부르고 onEditRequest 는 부르지 않아야 한다", () => {
   // Arrange
+  const onViewRequest = vi.fn();
   const onEditRequest = vi.fn();
-  const { onApplyRequest } = renderCard({ onEditRequest });
+  render(
+    <SavedScoresCard
+      scores={SONGS}
+      onViewRequest={onViewRequest}
+      onQuickUpload={vi.fn()}
+      onEditRequest={onEditRequest}
+      onDeleteRequest={vi.fn()}
+    />
+  );
 
-  // Act
-  fireEvent.click(tileOf("은혜"));
+  // Act — the second song, so a handler bound to the first one would show
+  fireEvent.click(tileOf("주의 사랑"));
 
   // Assert
-  expect(onApplyRequest).toHaveBeenCalledTimes(1);
-  expect(onApplyRequest).toHaveBeenCalledWith(SONGS[0]);
+  expect(onViewRequest).toHaveBeenCalledTimes(1);
+  expect(onViewRequest).toHaveBeenCalledWith(SONGS[1]);
   expect(onEditRequest).not.toHaveBeenCalled();
 });
 

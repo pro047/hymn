@@ -9,6 +9,7 @@ The row is the truth; the claim is only what was true when the token was
 minted.
 """
 
+from account_helpers import legacy_signup
 from app.deps import SESSION_EXPIRED_MESSAGE
 from app.models import Membership, Team
 from app.services.auth import _encode_token
@@ -32,7 +33,7 @@ CHURCH_B_PAYLOAD = {
 
 
 def _signup(client, payload: dict) -> dict:
-    response = client.post("/auth/signup", json=payload)
+    response = legacy_signup(client, payload)
     assert response.status_code == 201, response.text
     return response.json()
 

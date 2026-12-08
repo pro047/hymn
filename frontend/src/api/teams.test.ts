@@ -4,6 +4,7 @@ import { alertMessageOf } from "../lib/api-error";
 import { apiFetch } from "./client";
 import { API_PATHS } from "./paths";
 import {
+  createTeam,
   fetchMyTeams,
   fetchTeamJoinCode,
   fetchTeamMembers,
@@ -237,5 +238,54 @@ describe("fetchTeamMembers", () => {
     const outcome = await fetchTeamMembers("t1");
 
     expect(outcome.ok ? "" : alertMessageOf(outcome.error)).toBe("팀을 찾을 수 없습니다.");
+  });
+});
+
+describe("createTeam", () => {
+  const BODY = {
+    church: { kind: "manual" as const, address: "서울 강남구" },
+    church_name: "한빛교회",
+    team_name: "청년부 찬양팀",
+  };
+
+  // AC-35
+  it("AC-35 본문을 그대로 POST /teams 로 보내고 201 이면 만든 팀을 camelCase 로 돌려줘야 한다", async () => {
+    replyWith(201, SERVER_TEAM);
+
+    const outcome = await createTeam(BODY);
+
+    expect(outcome).toEqual({ ok: true, team: CLIENT_TEAM });
+    const call = lastCall();
+    expect(call.url).toBe(API_PATHS.teams);
+    expect(call.method).toBe("POST");
+    expect(JSON.parse(String(call.body))).toEqual(BODY);
+  });
+
+  // AC-35
+  it("AC-35 201 이 아닌 2xx(200) 이면 성공으로 치지 않아야 한다", async () => {
+    replyWith(200, SERVER_TEAM);
+
+    const outcome = await createTeam(BODY);
+
+    expect(outcome.ok).toBe(false);
+  });
+
+  // AC-35
+  it("AC-35 422 면 ok:false 를 돌려줘야 한다", async () => {
+    replyWith(422, { detail: [{ loc: ["body", "team_name"], msg: "필수", type: "missing" }] });
+
+    const outcome = await createTeam(BODY);
+
+    expect(outcome.ok).toBe(false);
+  });
+
+  // AC-35
+  it("AC-35 요청이 예외를 던지면 네트워크 문구로 ok:false 를 돌려줘야 한다", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new TypeError("Failed to fetch"));
+
+    const outcome = await createTeam(BODY);
+
+    expect(outcome.ok).toBe(false);
+    expect(outcome.ok ? null : alertMessageOf(outcome.error)).toBe(NETWORK_MESSAGE);
   });
 });

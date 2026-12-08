@@ -1,5 +1,7 @@
 import re
 
+from account_helpers import legacy_signup
+
 SIGNUP_PAYLOAD = {
     "name": "uploader",
     "email": "uploader@example.com",
@@ -12,7 +14,7 @@ SIGNUP_PAYLOAD = {
 
 
 def _auth_headers(client) -> dict:
-    response = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    response = legacy_signup(client, SIGNUP_PAYLOAD)
     assert response.status_code == 201, response.text
     return {"Authorization": f"Bearer {response.json()['tokens']['access_token']}"}
 

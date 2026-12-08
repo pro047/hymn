@@ -9,6 +9,7 @@ out, the caller included, with nothing issued in return — refresh tokens *and*
 the access tokens already handed out, retired through the user's token_version.
 """
 
+from account_helpers import legacy_signup
 from app.rate_limit import PASSWORD_CHANGE_LIMIT
 
 PASSWORD_CHANGES_PER_MINUTE = int(PASSWORD_CHANGE_LIMIT.split("/")[0])
@@ -30,7 +31,7 @@ CALLER = {"X-Real-IP": "203.0.113.10"}
 
 
 def _signup(client) -> dict:
-    response = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    response = legacy_signup(client, SIGNUP_PAYLOAD)
     assert response.status_code == 201, response.text
     return response.json()["tokens"]
 
@@ -258,9 +259,9 @@ def test_changing_one_password_should_not_sign_other_accounts_out(client):
     account this file passes with the WHERE clause deleted.
     """
     tokens = _signup(client)
-    bystander = client.post(
-        "/auth/signup",
-        json={
+    bystander = legacy_signup(
+        client,
+        {
             **SIGNUP_PAYLOAD,
             "email": "bystander@example.com",
             "church": "Other Church",

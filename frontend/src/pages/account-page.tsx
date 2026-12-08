@@ -91,17 +91,17 @@ export default function AccountPage({ teamsSection = null }: { teamsSection?: Re
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-white px-4 text-stone-900 sm:px-6 lg:px-8">
+    <div className="flex min-h-screen items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md space-y-4 py-6">
         {/* A slot, not an import: the teams list asks the server on mount, and
             this page's own tests answer nothing but /auth/password. */}
         {teamsSection}
-        <Card className="border-stone-200">
+        <Card className="border-line">
           <CardContent className="pt-6">
-            <h1 className="mb-4 text-[15px] font-medium text-stone-800">비밀번호 변경</h1>
+            <h1 className="mb-4 text-title font-medium text-ink-2">비밀번호 변경</h1>
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div className="space-y-2">
-                <Label htmlFor="current-password" className="text-stone-500">
+                <Label htmlFor="current-password" className="text-muted">
                   현재 비밀번호
                 </Label>
                 <Input
@@ -116,14 +116,14 @@ export default function AccountPage({ teamsSection = null }: { teamsSection?: Re
                   }
                 />
                 {fieldErrors.current_password ? (
-                  <p id="current-password-error" className="text-[12px] text-red-500">
+                  <p id="current-password-error" className="text-meta text-danger">
                     {fieldErrors.current_password}
                   </p>
                 ) : null}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="new-password" className="text-stone-500">
+                <Label htmlFor="new-password" className="text-muted">
                   새 비밀번호
                 </Label>
                 <Input
@@ -138,20 +138,20 @@ export default function AccountPage({ teamsSection = null }: { teamsSection?: Re
                   }
                 />
                 {fieldErrors.new_password ? (
-                  <p id="new-password-error" className="text-[12px] text-red-500">
+                  <p id="new-password-error" className="text-meta text-danger">
                     {fieldErrors.new_password}
                   </p>
                 ) : (
                   // Shown at all times rather than after a rejection, so the
                   // rules do not have to be discovered one submit at a time.
-                  <p id="new-password-hint" className="text-[12px] text-stone-500">
+                  <p id="new-password-hint" className="text-meta text-muted">
                     {PASSWORD_RULE_HINT}
                   </p>
                 )}
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="new-password-confirm" className="text-stone-500">
+                <Label htmlFor="new-password-confirm" className="text-muted">
                   새 비밀번호 확인
                 </Label>
                 <Input
@@ -166,7 +166,7 @@ export default function AccountPage({ teamsSection = null }: { teamsSection?: Re
                   }
                 />
                 {fieldErrors.new_password_confirm ? (
-                  <p id="new-password-confirm-error" className="text-[12px] text-red-500">
+                  <p id="new-password-confirm-error" className="text-meta text-danger">
                     {fieldErrors.new_password_confirm}
                   </p>
                 ) : null}
@@ -179,7 +179,7 @@ export default function AccountPage({ teamsSection = null }: { teamsSection?: Re
                 </Alert>
               ) : null}
 
-              <p className="text-[12px] text-stone-500">
+              <p className="text-meta text-muted">
                 변경하면 모든 기기에서 로그아웃되고, 새 비밀번호로 다시 로그인해야 합니다.
               </p>
 
@@ -188,9 +188,9 @@ export default function AccountPage({ teamsSection = null }: { teamsSection?: Re
               </Button>
             </form>
 
-            <p className="mt-4 text-center text-[12px] text-stone-500">
-              <Link to="/" className="font-medium text-stone-700 underline underline-offset-2">
-                홈으로
+            <p className="mt-4 text-center text-meta text-muted">
+              <Link to="/" className="font-medium text-ink-2 underline underline-offset-2">
+                메인으로
               </Link>
             </p>
           </CardContent>

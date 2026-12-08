@@ -10,9 +10,9 @@ import { useFabricSheet } from "../hooks/use-fabric-sheet";
 // the same colour spelled for the button, keeping the palette in Tailwind
 // rather than in an inline style.
 const COLORS = [
-  { value: "#dc2626", swatch: "bg-red-600", label: "빨강" },
-  { value: "#2563eb", swatch: "bg-blue-600", label: "파랑" },
-  { value: "#1c1917", swatch: "bg-stone-900", label: "검정" },
+  { value: "#dc2626", swatch: "bg-[#dc2626]", label: "빨강" },
+  { value: "#2563eb", swatch: "bg-[#2563eb]", label: "파랑" },
+  { value: "#1c1917", swatch: "bg-[#1c1917]", label: "검정" },
 ];
 
 // Three steps for now; a slider may replace them later. `value` is in the
@@ -159,15 +159,13 @@ export default function ScoreEditorDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-stone-950/40 px-4 py-10 backdrop-blur-sm">
-      <div className="mx-auto w-full max-w-5xl rounded-2xl border border-stone-200 bg-white p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 px-4 py-10 backdrop-blur-sm">
+      <div className="mx-auto w-full max-w-5xl rounded-2xl border border-line bg-panel p-6 shadow-xl">
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-stone-500">
-              악보 편집
-            </p>
-            <h2 className="mt-1 text-xl font-semibold text-stone-950">{title}</h2>
-            <p className="mt-1 text-xs text-stone-500">이 주차에만 적용됩니다.</p>
+            <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted">악보 편집</p>
+            <h2 className="mt-1 text-xl font-semibold text-ink">{title}</h2>
+            <p className="mt-1 text-xs text-muted">이 주차에만 적용됩니다.</p>
           </div>
           {/* Disabled mid-save for the same reason the score dialog's is: the
               request lives in the page's hook and would finish regardless, so
@@ -178,7 +176,7 @@ export default function ScoreEditorDialog({
         </div>
 
         {error || exportError ? (
-          <p role="alert" className="mb-4 text-sm text-red-600">
+          <p role="alert" className="mb-4 text-sm text-danger">
             {error || exportError}
           </p>
         ) : null}
@@ -198,7 +196,7 @@ export default function ScoreEditorDialog({
             </Button>
           ))}
 
-          <span aria-hidden="true" className="h-5 w-px bg-stone-200" />
+          <span aria-hidden="true" className="h-5 w-px bg-line" />
 
           {COLORS.map((item) => (
             <button
@@ -210,11 +208,11 @@ export default function ScoreEditorDialog({
               onClick={() => setColor(item.value)}
               className={`h-7 w-7 rounded-full border-2 transition-colors disabled:opacity-40 ${
                 item.swatch
-              } ${color === item.value ? "border-stone-900" : "border-stone-200"}`}
+              } ${color === item.value ? "border-accent" : "border-line"}`}
             />
           ))}
 
-          <span aria-hidden="true" className="h-5 w-px bg-stone-200" />
+          <span aria-hidden="true" className="h-5 w-px bg-line" />
 
           {WIDTHS.map((item) => (
             <button
@@ -225,14 +223,14 @@ export default function ScoreEditorDialog({
               disabled={!isReady || busy}
               onClick={() => setBrushWidth(item.value)}
               className={`flex h-7 w-8 items-center justify-center rounded-md border-2 transition-colors disabled:opacity-40 ${
-                brushWidth === item.value ? "border-stone-900" : "border-stone-200"
+                brushWidth === item.value ? "border-accent" : "border-line"
               }`}
             >
-              <span aria-hidden="true" className={`w-4 rounded-full bg-stone-900 ${item.bar}`} />
+              <span aria-hidden="true" className={`w-4 rounded-full bg-ink ${item.bar}`} />
             </button>
           ))}
 
-          <span aria-hidden="true" className="h-5 w-px bg-stone-200" />
+          <span aria-hidden="true" className="h-5 w-px bg-line" />
 
           {SIZES.map((item) => (
             <button
@@ -242,15 +240,15 @@ export default function ScoreEditorDialog({
               aria-pressed={textSize === item.value}
               disabled={!isReady || busy}
               onClick={() => chooseTextSize(item.value)}
-              className={`flex h-7 w-8 items-center justify-center rounded-md border-2 font-semibold leading-none text-stone-900 transition-colors disabled:opacity-40 ${
+              className={`flex h-7 w-8 items-center justify-center rounded-md border-2 font-semibold leading-none text-ink transition-colors disabled:opacity-40 ${
                 item.glyph
-              } ${textSize === item.value ? "border-stone-900" : "border-stone-200"}`}
+              } ${textSize === item.value ? "border-accent" : "border-line"}`}
             >
               <span aria-hidden="true">가</span>
             </button>
           ))}
 
-          <span aria-hidden="true" className="h-5 w-px bg-stone-200" />
+          <span aria-hidden="true" className="h-5 w-px bg-line" />
 
           {/* Named 실행 취소, not 되돌리기: the button at the bottom of this
               same dialog is 원본으로 되돌리기, which throws the whole week's
@@ -292,7 +290,7 @@ export default function ScoreEditorDialog({
             {/* Against the file's own size, so 100% means "as sharp as this
                 scan gets". Most scores are under 600px wide, so the fit on a
                 full-height box is well under that. */}
-            <span className="w-10 text-right text-xs tabular-nums text-stone-500">
+            <span className="w-10 text-right text-xs tabular-nums text-muted">
               {isReady ? `${zoomPercent}%` : ""}
             </span>
             <Button
@@ -314,11 +312,11 @@ export default function ScoreEditorDialog({
             an enlarged sheet would have no way to be reached at all. */}
         <div
           ref={containerRef}
-          className="flex h-[62vh] items-start justify-center overflow-auto rounded-xl border border-stone-200 bg-stone-50"
+          className="flex h-[62vh] items-start justify-center overflow-auto rounded-xl border border-line bg-panel-2"
         >
-          {isLoading ? <p className="p-4 text-sm text-stone-500">악보를 불러오는 중…</p> : null}
+          {isLoading ? <p className="p-4 text-sm text-muted">악보를 불러오는 중…</p> : null}
           {loadFailed ? (
-            <p className="p-4 text-sm text-red-600">악보 이미지를 불러오지 못했습니다.</p>
+            <p className="p-4 text-sm text-danger">악보 이미지를 불러오지 못했습니다.</p>
           ) : null}
           {/* Rendered even while loading: fabric needs the element to exist
               before it can attach, and hiding it behind the spinner would
@@ -343,7 +341,7 @@ export default function ScoreEditorDialog({
                 throws away work that cannot be recovered, and a native dialog
                 is the one control on this screen that tests cannot press. */}
             {hasEdit && confirmingClear ? (
-              <span className="flex items-center gap-2 text-sm text-stone-700">
+              <span className="flex items-center gap-2 text-sm text-ink-2">
                 이 곡에 그린 편집을 모두 지웁니다.
                 <Button
                   type="button"

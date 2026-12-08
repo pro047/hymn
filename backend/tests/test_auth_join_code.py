@@ -8,6 +8,8 @@ live in test_auth_signup.py; what is here is the gating those rules feed.
 
 import unicodedata
 
+from account_helpers import legacy_signup
+
 SIGNUP_PAYLOAD = {
     "name": "founder",
     "email": "founder@example.com",
@@ -25,7 +27,7 @@ def _payload(**overrides) -> dict:
 
 def _found_church(client) -> str:
     """Registers the first account of the church and returns its invite code."""
-    response = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    response = legacy_signup(client, SIGNUP_PAYLOAD)
     assert response.status_code == 201, response.text
     code = response.json()["church"]["code"]
     assert code, "the founding account must be shown the code it has to hand out"
@@ -33,14 +35,14 @@ def _found_church(client) -> str:
 
 
 def _join(client, code, **overrides):
-    return client.post(
-        "/auth/signup",
-        json=_payload(**{"email": "joiner@example.com", "join_code": code, **overrides}),
+    return legacy_signup(
+        client,
+        _payload(**{"email": "joiner@example.com", "join_code": code, **overrides}),
     )
 
 
 def test_signup_founding_a_church_should_be_shown_its_invite_code(client):
-    response = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    response = legacy_signup(client, SIGNUP_PAYLOAD)
 
     assert response.status_code == 201, response.text
     body = response.json()
@@ -61,15 +63,6 @@ def test_signup_with_the_right_invite_code_should_join_as_a_member(client):
     assert response.json()["user"]["role"] == "member"
 
 
-def test_signup_into_an_existing_church_without_a_code_should_return_403(client):
-    _found_church(client)
-
-    response = client.post("/auth/signup", json=_payload(email="joiner@example.com"))
-
-    assert response.status_code == 403, response.text
-    assert response.json()["detail"] == "초대 코드가 올바르지 않습니다. 교회 리더에게 확인해 주세요."
-
-
 def test_signup_into_an_existing_church_with_a_wrong_code_should_return_403(client):
     _found_church(client)
 
@@ -79,18 +72,6 @@ def test_signup_into_an_existing_church_with_a_wrong_code_should_return_403(clie
     # Same wording as the missing-code case: telling the caller their guess was
     # the right shape narrows the search for them and changes nothing they do.
     assert response.json()["detail"] == "초대 코드가 올바르지 않습니다. 교회 리더에게 확인해 주세요."
-
-
-def test_signup_with_a_refused_code_should_not_create_the_account(client):
-    _found_church(client)
-
-    refused = client.post("/auth/signup", json=_payload(email="joiner@example.com"))
-    assert refused.status_code == 403, refused.text
-
-    # A 403 that still registers the account would leave a user with no church
-    # to belong to, and would burn the address they wanted.
-    available = client.get("/auth/check-email", params={"email": "joiner@example.com"})
-    assert available.json() == {"available": True}
 
 
 def test_signup_with_an_uppercased_invite_code_should_be_accepted(client):
@@ -130,7 +111,7 @@ def test_a_member_should_not_be_told_the_invite_code(client):
 
 
 def test_a_leader_should_be_told_the_invite_code_on_the_session_route(client):
-    signup = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    signup = legacy_signup(client, SIGNUP_PAYLOAD)
     assert signup.status_code == 201, signup.text
 
     session = client.get(
@@ -167,44 +148,6 @@ def test_login_should_not_return_the_invite_code_to_a_leader(client):
     assert session.json()["church"]["code"] == code
 
 
-def test_check_church_for_an_unregistered_name_should_report_it_free(client):
-    response = client.get("/auth/check-church", params={"name": SIGNUP_PAYLOAD["church"]})
-
-    assert response.status_code == 200, response.text
-    assert response.json() == {"exists": False}
-
-
-def test_check_church_for_a_registered_name_should_report_it_taken_and_nothing_else(client):
-    _found_church(client)
-
-    response = client.get("/auth/check-church", params={"name": SIGNUP_PAYLOAD["church"]})
-
-    assert response.status_code == 200, response.text
-    # Equality, not a key lookup: this route is unauthenticated, so anything it
-    # adds to the body is public. Returning the code here would leave the church
-    # open to whoever guessed its name, which is the hole the code closes.
-    assert response.json() == {"exists": True}
-
-
-def test_check_church_should_match_the_name_the_way_signup_stores_it(client):
-    _found_church(client)
-
-    response = client.get(
-        "/auth/check-church", params={"name": f"  {SIGNUP_PAYLOAD['church']}  "}
-    )
-
-    # SignupRequest.church is trimmed before it is stored, so an untrimmed
-    # lookup that missed would tell the form to offer to found a church whose
-    # name is already taken — and the signup would then fail on 403.
-    assert response.json() == {"exists": True}
-
-
-def test_check_church_with_a_blank_name_should_return_422(client):
-    response = client.get("/auth/check-church", params={"name": "   "})
-
-    assert response.status_code == 422, response.text
-
-
 # An invisible spelling difference — NFD Korean off a macOS filename, a BOM
 # picked up in a paste — used to miss the existing row entirely. The signup
 # then founded a same-looking church, asked for no invite code, and made the
@@ -220,54 +163,17 @@ def _nfd(value: str) -> str:
     return decomposed
 
 
-def test_signup_with_an_nfd_spelling_should_join_not_found(client):
-    founding = client.post("/auth/signup", json=_payload(church=KOREAN_CHURCH))
-    assert founding.status_code == 201, founding.text
-    code = founding.json()["church"]["code"]
-
-    response = _join(client, code, church=_nfd(KOREAN_CHURCH))
-
-    assert response.status_code == 201, response.text
-    # A member of the existing church, not the leader of a lookalike.
-    assert response.json()["user"]["role"] == "member"
-
-
-def test_signup_with_an_nfd_spelling_and_no_code_should_return_403(client):
-    """The other half of the same pin: reaching the existing church means the
-    invite gate applies. 201 here would mean a lookalike church was founded."""
-    founding = client.post("/auth/signup", json=_payload(church=KOREAN_CHURCH))
-    assert founding.status_code == 201, founding.text
-
-    response = client.post(
-        "/auth/signup",
-        json=_payload(email="joiner@example.com", church=_nfd(KOREAN_CHURCH)),
-    )
-
-    assert response.status_code == 403, response.text
-
-
-def test_check_church_should_see_through_nfd_and_a_bom(client):
-    founding = client.post("/auth/signup", json=_payload(church=KOREAN_CHURCH))
-    assert founding.status_code == 201, founding.text
-
-    response = client.get(
-        "/auth/check-church", params={"name": "\ufeff" + _nfd(KOREAN_CHURCH)}
-    )
-
-    assert response.json() == {"exists": True}
-
-
 def test_a_church_founded_with_an_nfd_name_should_be_stored_in_nfc(client):
     """Normalizing lookups but not storage would flip the bug around: the NFD
     row would be the one no normalized lookup can ever find again."""
-    response = client.post("/auth/signup", json=_payload(church=_nfd(KOREAN_CHURCH)))
+    response = legacy_signup(client, _payload(church=_nfd(KOREAN_CHURCH)))
 
     assert response.status_code == 201, response.text
     assert response.json()["church"]["name"] == KOREAN_CHURCH
 
 
 def test_rotating_the_invite_code_should_retire_the_old_one(client):
-    founding = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    founding = legacy_signup(client, SIGNUP_PAYLOAD)
     assert founding.status_code == 201, founding.text
     old_code = founding.json()["church"]["code"]
     access = founding.json()["tokens"]["access_token"]
@@ -285,7 +191,7 @@ def test_rotating_the_invite_code_should_retire_the_old_one(client):
     refused = _join(client, old_code)
     assert refused.status_code == 403, refused.text
 
-    accepted = _join(client, new_code)
+    accepted = _join(client, new_code, email="rejoiner@example.com")
     assert accepted.status_code == 201, accepted.text
 
 

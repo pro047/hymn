@@ -6,7 +6,7 @@ function Separator({ className, orientation = "horizontal", ...props }) {
       role="separator"
       data-orientation={orientation}
       className={cn(
-        "shrink-0 bg-stone-200",
+        "shrink-0 bg-line",
         orientation === "horizontal" ? "h-px w-full" : "h-full w-px",
         className
       )}

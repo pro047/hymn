@@ -14,6 +14,7 @@ from app.db import get_session
 from app.rate_limit import HEALTH_READY_LIMIT, limiter, rate_limit_handler
 from app.routes.auth import PASSWORD_RESET_ENABLED, password_reset_router
 from app.routes.auth import router as auth_router
+from app.routes.church import router as church_router
 from app.routes.conti import router as conti_router
 from app.routes.score import router as score_router
 from app.routes.song import router as song_router
@@ -67,6 +68,7 @@ app.include_router(auth_router)
 app.include_router(song_router)
 app.include_router(conti_router)
 app.include_router(team_router)
+app.include_router(church_router)
 # The same data routers a second time, under the team in the path. The handlers
 # only read caller.team_id, and get_current_caller takes the team from
 # request.path_params, so the prefix is all it takes. The unprefixed mounts

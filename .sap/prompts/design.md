@@ -1,50 +1,63 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### F-2b 팀 주소 웹 화면 + 팀원 목록 API (2026-11-29, 사람 결정)
+#### F-3a 가입 핵심 — 계정 먼저 · 교회 고르기 · 팀 만들기 (2026-12-04, 사람 결정 — PRD `docs/prd/f-3-signup.md` §9-0)
 
-정본: `docs/screens/f-2b-web.html`(화면 설계서 — 화면 배치 · 상태 · 부르는 API · 8절 API 대조표) · `docs/prd/f-2-multi-team.md` §9(결정).
-배경: F-2(`9541781`, develop `9a7096b`)가 백엔드에 `/teams/{team_id}/…` 경로 · `GET /teams` · `POST /teams/join` · `GET/POST /teams/{team_id}/join-code` 를 만들었다.
-웹은 아직 팀 없는 옛 경로(`frontend/src/api/paths.ts` 의 `/scores` · `/songs` · `/weeks`)를 불러서, 소속이 2개 이상인 계정은 409 로 멈춘다.
-PRD 의 US-1~US-5 중 백엔드 몫은 F-2 가 끝냈다 — 이번 과제는 **웹 화면 전부 + 백엔드 라우트 1개**다.
+배경: 지금 가입은 폼 하나에 교회 이름 · 주소 · 전화번호까지 받고, 교회 이름이 교회의 신원이다
+(`churches.name` UNIQUE, `backend/src/app/models.py` Church). 같은 이름의 다른 교회는 자기 교회를 못 만든다.
+F-3 을 3a(이것) · 3b(이메일 확인) · 3c(초대 링크 · 첫 사용 안내 · 약관)로 쪼갰다. 정본: PRD US-1 · US-3 · US-4 · FR-1~3 · FR-9 · FR-10 + §9-0 결정, 화면은 `.claude/screens-and-flows.md` W05 · W06 · W07 · W08 · 흐름 B(§3).
 
 요구 (번호가 검증 기준이 된다):
-1. 백엔드: `GET /teams/{team_id}/members` 추가 — 인도자 전용(무토큰 401 · 팀원 403 "인도자만 할 수 있는 작업입니다." · 소속 아닌 팀 · 없는 팀 404).
-   응답은 목록 `[{user_id, name, role, joined_at}]` — **키가 정확히 이 4개**다(이메일 · 전화번호 없음, 테스트로 고정). `joined_at` = `memberships.created_at`.
-   정렬: 인도자 먼저, 같은 역할 안에서는 `joined_at` 오름차순. 로직은 `services/team.py`, 라우터는 파싱 · 응답만
-2. 새 라우트를 `backend/tests/test_leader_only.py` `LEADER_ONLY` 와 `backend/tests/test_church_isolation.py` 의 팀 경로 격리 케이스에 등록한다.
-   **사람 승인(2026-11-29)**: `test_leader_only.py:221` `== 18` → `== 19`, `:222` `== 20` → `== 21` 두 숫자만 바꾼다. 다른 기대값은 바꾸지 않는다
-3. `frontend/src/api/paths.ts`: 팀 데이터 경로(scores · songs · weeks · join-code)는 전부 `teamId` 를 받아 `/teams/{teamId}/…` 를 만든다.
-   팀 없는 옛 경로 키와 `authChurchJoinCode` 는 지운다. 완료 조건: `frontend/src` 의 테스트 아닌 파일에서 팀 없는 `/scores` · `/songs` · `/weeks` · `/auth/church/join-code` 호출 0건(grep)
-4. 라우트(`frontend/src/App.jsx`): `/` = W00 메인 · `/teams/:teamId/conti/:week` = W10 · `/teams/:teamId/library` = W11 · `/teams/:teamId/manage` = W19 · `/account` = W17.
-   `/conti/:week` · `/church` 라우트는 **지운다**(팀 주소로 보내지 않는다). `*` 는 지금의 `Navigate to="/"` 대신 **"없는 주소입니다" 화면** —
-   로그인 상태면 [메인으로](`/`), 비로그인이면 [로그인](`/login`). 로그인 성공 뒤에는 팀 수와 상관없이 `/`
-5. W00 메인: `GET /teams` 의 팀마다 카드 1개(팀 이름 · 역할 배지 · 교회 이름 · 다가오는 주일 날짜 · 그 주 곡 제목을 순서대로). 곡 목록은 인도자 · 팀원 모두
-   `GET /teams/{id}/scores` 를 `week_of` 로 거른다(`/weeks/…/conti` 는 인도자 전용이라 쓰지 않는다). 곡이 없으면 "이번 주 콘티가 아직 비었습니다".
-   카드를 누르면 `/teams/{id}/conti/{다가오는 주일}`. 팀 0개면 "아직 속한 팀이 없습니다" + 마이페이지 링크
-6. 팀 안 화면(W10 · W11 · W19) 헤더: "메인 › 팀 이름 + 역할 배지" 와 메뉴 — 인도자 [콘티][보관함][팀 관리], 팀원 [콘티]. 팀 이름 · 역할은 `GET /teams` 에서 주소의 팀 id 로 찾는다.
-   **화면 분기용 역할은 `/auth/me` 의 `role` 이 아니라 그 팀의 `role` 이다.** 팀 전환 드롭다운은 두지 않는다
-7. W10 콘티: 인도자는 지금 `/conti/:week` 화면의 기능(드래그 · 편집기 · PDF · 곡 넣기 …)이 **팀 경로로 그대로** 동작한다.
-   팀원은 **읽기 전용** — 그 주의 곡 제목 · 악보 이미지만, `GET /teams/{id}/scores` 를 주차로 거른다(드래그 · 편집 · 삭제 · PDF 없음).
-   주소의 팀이 `GET /teams` 에 없거나 API 가 404 면 "이 팀의 화면을 볼 수 없습니다" + [메인으로], 데이터는 하나도 그리지 않는다
-8. W11 보관함: 지금 홈의 "보관함" 탭(`SavedScoresCard`)과 "총 곡 수" · [새 악보 올리기]를 이 페이지로 옮긴다(인도자). 팀원이 주소를 치면 "보관함은 인도자만 볼 수 있습니다" + [이 팀 콘티로].
-   지금 홈의 이번 주 콘티 카드(`StageCard`)는 W00 카드 → W10 으로 대체되므로 홈과 함께 없어진다
-9. W17 마이페이지(`/account`): 비밀번호 변경 위에 "내 팀" 목록(`GET /teams` — 팀 이름 · 역할 · 교회 이름)과 "초대 코드로 합류" 폼(`POST /teams/join`).
-   201 이면 목록에 더하고 입력칸을 비우고 성공 문구를 보인다(메인으로 자동 이동 없음). 403 · 409 · 429 는 서버 `detail` 을 그대로 보인다(기존 오류 표시 방식).
-   입력은 zod 스키마로 검증한다(빈 값 거부 — 기존 `auth-schema.ts` 의 초대 코드 규칙 재사용)
-10. W19 팀 관리: 초대 코드 보기(`GET /teams/{id}/join-code`) · 재발급(`POST`, 기존 확인창 문구 유지 — "교회" 를 "팀" 으로) · 팀원 목록(요구 1의 API, "팀원 N명", 이름 · 역할 · 합류일, 본인에 "(나)").
-    지금 `/church` 가 `/auth/me` 의 `churchCode` 를 읽던 것은 쓰지 않는다. 팀원이 주소를 치면 "팀 관리는 인도자만 할 수 있습니다" + [이 팀 콘티로]
-11. 기존 웹 테스트 중 **옮겨진 화면의 테스트는 새 화면으로 옮긴다** — 사람 승인(2026-11-29) 범위: `App.test.jsx` · `pages/home-page.test.jsx` · `pages/church-page.test.tsx` ·
-    `features/home/sections/stage-card.test.jsx` · `features/score/hooks/use-scores.test.jsx` · `pages/conti-page.test.jsx` · `pages/conti-page-edit.test.jsx`.
-    허용되는 수정: 라우트 주소 · API 경로 · import 대상을 새 구조에 맞추는 것, 지워진 화면(홈 · 교회 관리)의 테스트를 그 기능을 넘겨받은 화면의 테스트로 옮기는 것.
-    **단언하는 동작(무엇이 보이고 무엇이 요청되는가)은 약하게 만들지 않는다.** 옮기지 못하고 지우는 테스트가 있으면 구현으로 메우지 말고 [결정]으로 올린다.
-    이 목록 밖의 기존 테스트가 깨지면 역시 [결정]으로 올린다
-12. 두 팀 계정 시나리오를 테스트로 고정: A팀 인도자 · B팀 팀원인 계정에서 (a) W00 에 카드 2개 (b) A팀 W10 은 편집 가능 · B팀 W10 은 읽기 전용
-    (c) 어느 화면에서도 팀 없는 옛 경로를 부르지 않는다(요청 URL 단언)
+1. `POST /auth/signup` 은 이름 · 이메일 · 비밀번호 · **닉네임** · 약관 동의만 받고 **계정만** 만든다 — 교회 · 팀 · membership 을 만들지 않는다. 교회 이름 · 주소 · 전화번호 · 초대 코드 필드는 받지 않는다
+2. 닉네임 규칙: 2~12자 · 한글 · 영문 · 숫자 · 밑줄만 · 공백 금지 · **대소문자를 무시하고 중복 금지**(DB 제약으로 보장 — 앱 if 검사만으로 두지 않는다). 중복이면 가입이 거부되고 프론트는 그 이유를 닉네임 칸 옆에 보인다. 기존 계정(운영 1명)은 닉네임이 없어도 그대로 로그인 · 사용한다(nullable)
+3. `GET /auth/check-church` 를 없앤다(404). 프론트의 호출처(`frontend/src/lib/church-check.ts` 등)도 함께 없앤다
+4. **팀 없는 계정도 로그인할 수 있고 W08 "팀 시작" 화면으로 간다** — [팀 만들기] · [초대 코드로 합류](기존 `POST /teams/join`). ★ 지금 토큰은 `team_id` 클레임이 없으면 거부된다(`deps.py:85-87` · `routes/auth.py` `/me` 의 `not claims.get("team_id")` → 401). 팀 없는 계정의 토큰 · `/me` 응답을 설계할 것
+5. 교회 검색 중계 API — 백엔드가 카카오 로컬 키워드 검색을 대신 부르고 장소 id · URL · 이름 · 주소를 **화면 표시용으로만** 돌려준다(저장 안 함). 키는 환경 변수(예: `KAKAO_REST_API_KEY`)로만, 브라우저에 노출 금지(FR-10). 키가 없거나 카카오 호출이 실패하면 5xx 대신 "검색을 쓸 수 없다" 는 정해진 응답을 주고 프론트는 직접 입력을 안내한다. 라우트별 횟수 제한(`rate_limit.py` 방식). **테스트는 카카오를 부르지 않는다**(가짜 응답 주입)
+   - **교회만 보인다**: `category_name` 을 `" > "` 로 나눈 단계에 `종교` · `기독교` · `교회` 가 모두 있는 문서만 돌려준다(아래 실측 — 교회는 `문화,예술 > 종교 > 기독교 > 교회`, 같은 주소의 `사회,공공기관 > 단체,협회 > 사회복지시설` 은 빠져야 한다). `category_group_code` 로는 거를 수 없다(교회 코드 없음 · 실측 전부 빈 문자열)
+6. 팀 만들기 API — 입력: 교회(카카오 장소 id + URL **또는** 직접 입력 이름 + 주소) · **교회 이름(사용자가 직접 입력)** · 팀 이름. 만든 사람이 그 팀의 `leader`. 응답 뒤 프론트는 그 팀 콘티(`/teams/:팀/conti/:이번주`)로 가고, **다시 로그인하지 않아도** 팀 라우트가 동작한다
+7. **카카오 장소 데이터는 장소 id · URL 만 DB 에 저장한다**(카카오 정책 — PRD §9-0). 장소명 · 주소를 저장하지 않고, **W07 의 교회 이름 칸을 검색 결과로 미리 채우지 않는다**(미리 채운 값을 사용자가 확인해도 저장 불가). 교회 이름은 **팀 쪽에** 저장하고, 화면 · 응답의 교회 이름은 그 값을 쓴다
+8. 같은 카카오 장소 id 를 고른 두 팀은 `churches` 한 행을 가리킨다(장소 id UNIQUE, 동시 요청에도 한 행). 이름이 같고 장소가 다른 교회는 다른 행. `churches.name` UNIQUE 를 푼다
+9. 직접 입력 교회(장소 id 없음)는 미검증으로 저장하고 `name_key`(NFC → 공백 제거 → 소문자, `services/song.py` `normalize_title` 과 같은 규칙)를 남긴다 — 중복은 허용, 키는 나중 백오피스 합치기 후보용(유니크 아님)
+10. 이미 팀이 있는 계정도 팀을 하나 더 만들 수 있다 — 입구는 계정 화면(`/account`)의 [팀 만들기] 하나. 교회 고르기에 기존 교회가 기본으로 들어가 있고 [다른 교회]로 바꿀 수 있다(N3-16)
+11. **새로 만든 팀은 `is_default` 가 거짓이다.** 무토큰 `GET /scores`(태블릿, `routes/score.py` `default_team_of`)의 응답이 이 과제 전후로 같다 — 테스트로 고정
+12. 새 라우트는 전부 `backend/tests/test_leader_only.py` 분류에 넣는다(FR-9) — 분류 안 된 라우트가 있으면 실패하는 기존 장치를 유지
+13. 마이그레이션: up/down · 운영 데이터(교회 1 · 팀 1 · 계정 1, `.claude/handoff.md` 머신 상태)의 처리와 rowcount 단언. 우리 교회 행의 장소 id 는 비워 둔다(FR-8 은 키가 생긴 뒤)
+14. **기존 테스트 수정 — 사람 승인됨(2026-12-04)**: (a) 가입을 준비 단계로 쓰는 테스트(`backend/tests` 27개 파일 · `grep -rlE 'check-church|check_church|/auth/signup|church_address'`)의 준비 코드를 공용 헬퍼("계정 → 팀 만들기 → 인도자") 하나로 바꾼다 — **검증문(assert)은 바꾸지 않는다** (b) 없어지는 동작(교회 이름으로 가입 · 가입 때 교회 코드로 합류 · `check-church` · 가입 폼의 교회 · 주소 · 전화 칸)을 검증하던 테스트는 삭제하거나 새 동작 테스트로 바꾼다(`test_auth_signup.py` · `test_auth_join_code.py` 의 해당 케이스 · `frontend/src/pages/signup-page.test.tsx` · `frontend/src/lib/validation/auth-schema.test.ts` 등). **(a) · (b) 밖의 기존 테스트는 수정하지 않는다.** 바꾼 테스트 목록을 구현 보고에 적는다
+15. 요구 1~12 를 커밋된 테스트로 고정한다(백엔드 + 프론트 페이지 테스트: W05 → W08 → W06 직접 입력 → W07 → 콘티 주소)
+16. 색 · 글자는 디자인 토큰만 — 새 파일 포함 `rg "stone-|text-\[[0-9]|bg-white|text-white|red-[0-9]"` 0건. 새 화면 모양은 기존 인증 화면(`login-page.tsx` · `signup-page.tsx`)을 따른다
+17. **[사람 확인 필요]** dev 에서 처음 보는 이메일로 가입 → W08 → [목록에 없어요] 직접 입력 → 팀 만들기 → 첫 콘티 화면까지, 라이트 · 다크 캡처 — 파이프라인 밖에서 한다(카카오 키가 없어 검색 경로는 dev 에서 못 본다)
+
+
+**카카오 실측 (2026-12-05, 사람이 발급한 키로 런처 세션이 호출 — 응답은 저장하지 않았다. 설계 단계는 키가 없으니 다시 재지 말고 이 값을 쓴다)**:
+- 엔드포인트 `GET https://dapi.kakao.com/v2/local/search/keyword.json` · 헤더 `Authorization: KakaoAK <REST 키>` · `query` 필수 · `size` 1~15 · `page` 1~45(공식 문서 `developers.kakao.com/docs/ko/local/dev-guide` #search-by-keyword)
+- 문서 필드 `id`(숫자 문자열) · `place_name` · `category_name` · `category_group_code` · `road_address_name` · `address_name` · `place_url` — 4개 질의 26건 전부 존재
+- `place_url` = `http://place.map.kakao.com/<id>` (끝 슬래시 없음, http). 예: 우리 교회 `23965497`
+- 교회 `category_name` = `문화,예술 > 종교 > 기독교 > 교회` (26건 중 25건). 나머지 1건 = `사회,공공기관 > 단체,협회 > 사회복지시설`(작은샘골공동체 — 우리 교회와 같은 주소)
+- `category_group_code` = `""` (26건 전부)
+- `meta.pageable_count` 최대 45 (`교회` total 63,263 · pageable 45)
+- 키가 있어도 앱에서 카카오맵 사용 설정이 꺼져 있으면 `403 NotAuthorizedError "App(...) disabled OPEN_MAP_AND_LOCAL service."` — "검색을 쓸 수 없다" 응답으로 처리할 대상
+- 형식이 틀린 키면 `AccessDeniedError "wrong appKey(<키 원문>) format"` — **카카오가 키를 메시지에 되돌려준다. 이 메시지를 로그 · 응답에 그대로 내보내지 않는다**
+
+**이미 사람이 답한 결정 (2026-12-05, 이전 주행 설계 게이트 — 다시 [결정] 으로 묻지 않는다)**:
+- 닉네임의 한글은 완성형 음절(가-힣)만, 자모(ㄱ · ㅏ 등) 거부
+- 가입 요청에 옛 필드(church · join_code · church_address · phone)가 오면 **422 로 거부**(`extra="forbid"`)
+- 팀 없는 계정의 `GET /auth/me` 는 지금처럼 404 CHURCH_MISSING (웹 프론트는 `/auth/me` 를 부르지 않는다 — 팀 없는 계정은 `GET /teams` → `[]` → W08)
+- 카카오 검색 결과는 **교회만** 보인다(요구 5 의 필터)
+- W08 은 새 주소 대신 `/` 의 빈 상태 자리에 그린다
+- 테스트 헬퍼가 만든 팀은 DB 에서 기본 팀(`is_default=True`)으로 표시해 옛 "창립" 상태를 재현한다(무토큰 경로 테스트 유지용 — 제품 코드의 새 팀은 요구 11 대로 거짓)
+- "미검증 교회" = `kakao_place_id IS NULL`, 별도 플래그 칸 없음
+- 카카오 응답 계약은 위 실측 형태로 고정하고, 실물이 다르면 그 항목이 결과에서 빠져 직접 입력으로 우회되는 것을 받아들인다
+- 이미 팀이 있는 사람이 기존 교회로 팀을 만들 때 W07 교회 이름 칸은 그 팀에 전에 직접 입력해 둔 교회 이름으로 미리 채운다(사용자가 쓴 값이라 카카오 정책과 무관)
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 백엔드의 팀 없는 옛 라우트(`/scores` · `/songs` · `/weeks` …)는 **지우지 않는다** — 태블릿 앱과 배포 순서 때문. 무토큰 `GET /scores` 계약도 그대로
-- `/auth/me` 응답 변경 · 팀 나가기 · 내보내기 · 역할 바꾸기 · 팀 이름 · 삭제 · [인도자 맡기] · 게시판 · 할 일 안내 · 주차 이동(이전 · 다음 주) · 초대 링크 `/join/:코드` · 팀 만들기 · 가입(F-3)
-- Flutter 앱 · 새 패키지 · 스키마 변경(마이그레이션 없음)
+- 이메일 확인(US-2, F-3b) · 초대 링크 `/join/:코드`(US-5) · 첫 사용 안내 W09(US-6) · 약관 · 처리방침 페이지(US-7) — F-3b · 3c
+- 역할 바꾸기(인도자 위임) — 사람 결정 2026-12-04 "아직 안 넣어도 된다"
+- 기존 계정에게 닉네임을 받는 화면(FR-7 의 닉네임 부분)
+- 카카오 키 발급 · 우리 교회 장소 id 채우기(FR-8) · SES · 백오피스 합치기
+- `users.phone` · `users.church_id` 등 옛 칸 드롭(F-1b) — 가입에서 받지 않는 것까지만
+- Flutter 앱 · 무토큰 `GET /scores` 응답 형태
+- 새 패키지 추가 — 런타임 HTTP 클라이언트가 없다(`httpx` 는 `requirements-dev.txt` 에만 있다). 카카오 호출은 표준 라이브러리(`urllib.request`)로 하고 `requirements.txt` 를 바꾸지 않는다
+
+알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:652` "상자를 나중에 재도 악보가 상자를 채워야 한다"(`expected 620 to be less than or equal to 600`) — 머신 부하가 높을 때만 실패하고 그 파일만 다시 돌리면 통과한다(2026-11-29 실측 2회). 이 과제의 회귀로 판정하지 않는다
 
 > **낡은 과제 서술을 남겨두면 다음 실행이 그걸 읽는다.** 새 과제를 여기 쓰고,
 > 요구는 번호를 매겨 검증 가능한 문장으로 적는다 — 그 번호가 설계의 검증 기준이 된다.

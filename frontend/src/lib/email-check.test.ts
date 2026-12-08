@@ -8,9 +8,7 @@ const signupWith = (email: string) =>
     name: "tester",
     email,
     password: "Password1",
-    church: "Test Church",
-    church_address: "Seoul",
-    phone: "01012345678",
+    nickname: "tester_1",
     agreed_terms: true as const,
   });
 

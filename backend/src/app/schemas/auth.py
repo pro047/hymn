@@ -7,6 +7,7 @@ from pydantic import (
     AfterValidator,
     BaseModel,
     BeforeValidator,
+    ConfigDict,
     EmailStr,
     Field,
     field_validator,
@@ -18,8 +19,6 @@ from pydantic import (
 PASSWORD_MIN_LENGTH = 8
 PASSWORD_MAX_LENGTH = 16
 NAME_MAX_LENGTH = 255
-PHONE_MIN_LENGTH = 8
-PHONE_MAX_LENGTH = 32
 # Matches the churches.join_code column, not the 8 the generator emits: the
 # column is deliberately wider so the format can grow, and a request carrying an
 # older or longer code should reach the comparison rather than be rejected here.
@@ -89,11 +88,9 @@ _INVISIBLE_CHARS = re.compile(r"[\ufeff\u200b-\u200d\u2060]")
 def normalize_church_name(value: object) -> object:
     """Folds a church name to the one spelling lookups and storage share.
 
-    churches.name is a unique key compared byte-for-byte, so any spelling
-    difference the eye cannot see splits a congregation in two: macOS copies
-    Korean out of filenames in NFD, and a pasted name can carry a BOM. Either
-    variant used to miss the existing row, found a same-looking church with no
-    invite code asked, and make the signer-up its leader. NFC + stripping the
+    The name feeds name_key and is shown back to the church, so spellings the
+    eye cannot tell apart must not be stored apart: macOS copies Korean out of
+    filenames in NFD, and a pasted name can carry a BOM. NFC + stripping the
     invisibles closes that; case is left alone because the name is also what
     the church sees displayed.
     """
@@ -105,8 +102,7 @@ def normalize_church_name(value: object) -> object:
 # BeforeValidator runs ahead of the Field constraints (verified against pydantic
 # 2.x), so min_length sees the trimmed value: "   " is rejected as
 # string_too_short with ctx, which the client already words itself. Trimming
-# afterwards instead would let it through and store an empty church name, and
-# Church.name is unique — every such signup would then join one shared "" church.
+# afterwards instead would let it through and store an empty church name.
 TrimmedStr = Annotated[str, BeforeValidator(_strip)]
 NormalizedEmail = Annotated[EmailStr, BeforeValidator(normalize_email)]
 JoinCode = Annotated[str, BeforeValidator(normalize_join_code)]
@@ -127,10 +123,24 @@ NewPassword = Annotated[
 # deliberately not strength-checked: rules on this side lock out accounts that
 # predate the rule. The gate belongs on the way in, not on the way back.
 CurrentPassword = Annotated[str, Field(min_length=PASSWORD_MIN_LENGTH, max_length=128)]
-# The church name arrives as a query string on /auth/check-church, where nothing
-# else bounds its length. Normalized the same way SignupRequest.church is, so the
-# lookup asks about the row a signup with that name would actually reach.
-ChurchNameQuery = Annotated[ChurchName, Field(min_length=1, max_length=NAME_MAX_LENGTH)]
+
+# Rule is the same in frontend/src/lib/validation/auth-schema.ts. NFC only, no
+# strip: a trailing newline would otherwise pass here and fail the zod mirror.
+NICKNAME_PATTERN = r"[가-힣A-Za-z0-9_]{2,12}"
+NICKNAME_RULE_MESSAGE = "닉네임은 2~12자의 한글·영문·숫자·밑줄(_)만 쓸 수 있습니다."
+
+
+def normalize_nickname(value: object) -> object:
+    return unicodedata.normalize("NFC", value) if isinstance(value, str) else value
+
+
+def validate_nickname(value: str) -> str:
+    if re.fullmatch(NICKNAME_PATTERN, value) is None:
+        raise ValueError(NICKNAME_RULE_MESSAGE)
+    return value
+
+
+Nickname = Annotated[str, BeforeValidator(normalize_nickname), AfterValidator(validate_nickname)]
 
 
 class LoginRequest(BaseModel):
@@ -139,16 +149,14 @@ class LoginRequest(BaseModel):
 
 
 class SignupRequest(BaseModel):
+    # forbid: the old church / join_code / church_address / phone fields must
+    # fail loudly, not be dropped, so a stale client learns it is stale.
+    model_config = ConfigDict(extra="forbid")
+
     name: TrimmedStr = Field(..., min_length=1, max_length=NAME_MAX_LENGTH)
     email: NormalizedEmail
     password: NewPassword
-    church: ChurchName = Field(..., min_length=1, max_length=NAME_MAX_LENGTH)
-    # Optional in the schema, required by the service — but only for a church
-    # that already exists. Founding one issues the code instead of asking for
-    # it, and a required field would make that signup impossible to word.
-    join_code: JoinCode | None = Field(default=None, max_length=JOIN_CODE_MAX_LENGTH)
-    church_address: TrimmedStr = Field(..., min_length=1, max_length=NAME_MAX_LENGTH)
-    phone: TrimmedStr = Field(..., min_length=PHONE_MIN_LENGTH, max_length=PHONE_MAX_LENGTH)
+    nickname: Nickname
     agreed_terms: bool = Field(..., description="User agreed to terms")
 
     @field_validator("agreed_terms")
@@ -204,18 +212,6 @@ class EmailCheckResponse(BaseModel):
     available: bool
 
 
-class CheckChurchResponse(BaseModel):
-    """Whether that name is taken, and deliberately nothing else.
-
-    The form needs to know which of the two signup shapes to render — ask for
-    an invite code, or say you are about to found a church. Returning the code
-    alongside would hand it to any unauthenticated caller who guessed the name,
-    which is the exact gate this milestone exists to close.
-    """
-
-    exists: bool
-
-
 class JoinCodeResponse(BaseModel):
     code: str
 
@@ -230,11 +226,13 @@ class LogoutRequest(BaseModel):
 
 class AuthUser(BaseModel):
     id: str
-    church_id: str
-    team_id: str
+    # None for an account that has not made or joined a team yet.
+    church_id: str | None
+    team_id: str | None
     email: str
     name: str
-    role: str
+    nickname: str | None
+    role: str | None
 
 
 class AuthChurch(BaseModel):
@@ -256,7 +254,7 @@ class TokenPair(BaseModel):
 class LoginResponse(BaseModel):
     tokens: TokenPair
     user: AuthUser
-    church: AuthChurch
+    church: AuthChurch | None
 
 
 class SignupResponse(LoginResponse):

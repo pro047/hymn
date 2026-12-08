@@ -5,6 +5,17 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Hymn</title>
+    <script>
+      // Applied before the first paint so a dark choice never flashes light.
+      // Light is the default; the key is written by the theme toggle.
+      try {
+        if (localStorage.getItem("hymn_theme") === "dark") {
+          document.documentElement.dataset.theme = "dark";
+        }
+      } catch {
+        // Storage can be blocked; the light default is the right fallback.
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

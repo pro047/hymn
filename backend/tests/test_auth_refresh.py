@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from account_helpers import legacy_signup
 from app.models import RefreshToken
 from app.services.auth import REFRESH_REUSE_GRACE_SECONDS, decode_token
 
@@ -15,7 +16,7 @@ SIGNUP_PAYLOAD = {
 
 
 def _signup(client) -> dict:
-    response = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    response = legacy_signup(client, SIGNUP_PAYLOAD)
     assert response.status_code == 201, response.text
     return response.json()["tokens"]
 

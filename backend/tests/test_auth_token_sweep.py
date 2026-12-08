@@ -29,6 +29,7 @@ from datetime import datetime, timedelta
 import pytest
 from sqlalchemy import text
 
+from account_helpers import legacy_signup
 from app.models import RefreshToken, naive_utc_now
 from app.services import token_sweep
 from app.services.auth import REFRESH_REUSE_GRACE_SECONDS, _encode_token, decode_token
@@ -63,7 +64,7 @@ def _now() -> datetime:
 
 
 def _signup(client, payload: dict = SIGNUP_PAYLOAD) -> dict:
-    response = client.post("/auth/signup", json=payload)
+    response = legacy_signup(client, payload)
     assert response.status_code == 201, response.text
     return response.json()["tokens"]
 
@@ -401,7 +402,7 @@ def test_a_failing_sweep_should_not_take_the_signup_down_with_it(
     monkeypatch.setattr(token_sweep, "sweep_expired_refresh_tokens", _explode)
 
     with caplog.at_level(logging.WARNING, logger="app.services.token_sweep"):
-        response = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+        response = legacy_signup(client, SIGNUP_PAYLOAD)
 
     assert calls, "the sweep never ran, so this proves nothing about failing sweeps"
     assert response.status_code == 201, response.text

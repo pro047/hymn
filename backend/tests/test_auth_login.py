@@ -4,6 +4,7 @@ assertions that were pinning bugs on purpose (see the timing test at the end).""
 import time
 from uuid import uuid4
 
+from account_helpers import legacy_signup
 from app import login_guard
 from app.models import Church, Membership, Team, User
 from app.routes.auth import INVALID_CREDENTIALS_MESSAGE
@@ -36,7 +37,7 @@ def _add_legacy_account(db_session, *, password_hash):
 
 
 def test_login_with_valid_credentials_should_return_token_pair(client):
-    signup = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    signup = legacy_signup(client, SIGNUP_PAYLOAD)
     assert signup.status_code == 201, signup.text
 
     response = _login(client)
@@ -50,7 +51,7 @@ def test_login_with_valid_credentials_should_return_token_pair(client):
 
 
 def test_login_with_uppercase_email_should_match_the_stored_account(client):
-    signup = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    signup = legacy_signup(client, SIGNUP_PAYLOAD)
     assert signup.status_code == 201, signup.text
 
     response = _login(client, email="Tester@Example.com")
@@ -66,7 +67,7 @@ def test_login_with_unknown_email_should_return_401(client):
 
 
 def test_login_with_wrong_password_should_return_401(client):
-    signup = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    signup = legacy_signup(client, SIGNUP_PAYLOAD)
     assert signup.status_code == 201, signup.text
 
     response = _login(client, password="WrongPass1")
@@ -132,7 +133,7 @@ def test_login_with_a_nul_byte_in_the_password_should_return_401(client):
     refuses NUL too, so no account can hold such a password and 401 is the
     honest answer.
     """
-    signup = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    signup = legacy_signup(client, SIGNUP_PAYLOAD)
     assert signup.status_code == 201, signup.text
 
     on_the_account = _login(client, password="Passw\x00rd1")
@@ -170,7 +171,7 @@ def test_login_for_unknown_email_should_cost_about_as_much_as_a_wrong_password(
     four rounds both sides are under a millisecond of hashing wrapped in far
     more than that of HTTP and SQL.
     """
-    signup = client.post("/auth/signup", json=SIGNUP_PAYLOAD)
+    signup = legacy_signup(client, SIGNUP_PAYLOAD)
     assert signup.status_code == 201, signup.text
 
     started = time.perf_counter()
