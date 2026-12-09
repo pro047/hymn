@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 import { Card, CardContent } from "../components/ui/card";
 
-/** W21. A draft: the wording is the owner's to settle, not reviewed by a lawyer. */
+/** W21. Wording settled by the owner (2026-12-09); not reviewed by a lawyer. */
 export default function TermsPage() {
   return (
     <div className="min-h-full bg-panel px-4 py-8 text-ink">
@@ -10,7 +10,7 @@ export default function TermsPage() {
         <Card className="border-line">
           <CardContent className="space-y-4 pt-6 text-body text-ink-2">
             <h1 className="text-title font-medium text-ink">이용약관</h1>
-            <p className="text-meta text-muted">초안 · 시행일: 미정</p>
+            <p className="text-meta text-muted">시행일: 2026-12-09</p>
 
             <section className="space-y-1">
               <h2 className="font-medium text-ink">1. 서비스</h2>
