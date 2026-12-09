@@ -15,8 +15,8 @@ TEST_CMDS=(cd frontend && VITE_API_BASE_URL=/api pnpm build)
 # red 판정 명령 — 위 TEST_CMDS 한 줄과 글자 그대로 같아야 한다. 비면 첫 줄(백엔드 pytest)이다.
 # ★ 과제마다 바꿀 것 (design.md 과제 서술처럼): 프론트만 바꾸는 과제에서 pytest 로 red 를 보면
 # 구현 전에도 통과해 파이프라인이 죽는다(2026-12-04 V). 백엔드 과제로 돌아가면 이 줄을 지우거나 pytest 로 바꾼다.
-# 2026-12-08 F-3c(프론트 과제)용.
-RED_CMD=(cd frontend && pnpm test)
+# 2026-12-09 M5 5.7a(백엔드 과제)용.
+RED_CMD=(cd backend && .venv/bin/python -m pytest -q)
 
 # 단계 에이전트는 엔진 기본값(샌드박스 + Bash 전체)으로 돈다 — AGENT_TOOLS 를 적으면 그 좁은 목록이 이긴다.
 # 2026-10-02 의 손 고른 허용 목록(cd 를 뗀 러너 규칙·읽기 명령·curl)은 2026-10-29 샌드박스로 대체했다.
