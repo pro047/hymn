@@ -110,6 +110,36 @@ ME_LIMIT = "60/minute"
 # uptime monitor asks once every few minutes; this is room for a person
 # retrying by hand without leaving the route open as a way to hold connections.
 HEALTH_READY_LIMIT = "30/minute"
+# The song and score writes are leader-only, so the tablets behind the church's
+# NAT never spend these budgets; the reads are left uncapped on purpose, since
+# those tablets fetch GET /scores from that one address.
+#
+# Each UPLOAD call hands out a presigned PUT, and nothing caps the size of what
+# is PUT (utils/s3.py), so the number of calls is the only bound on stored bytes.
+# Production peaked at 3 songs and 4 scores per team in 60s (measured
+# 2026-12-09); 20 is five times that. The budget is per route, so one address
+# can still collect 80 upload URLs a minute across the four of them.
+SONG_SCORE_UPLOAD_LIMIT = "20/minute"
+# A read and a small write, so the same ceiling as CONTI_ORDER_LIMIT. The access
+# log (11-26 to 12-09) peaked at one POST usages a minute from any address.
+SONG_SCORE_WRITE_LIMIT = "30/minute"
+
+# One bucket per route, not per URL. slowapi's default key_style is "url", so a
+# plain @limiter.limit counts /scores/<id>/file separately for every id, and the
+# bare and /teams/{team_id} mounts separately — a per-route budget would become
+# a per-object one. shared_limit with a fixed scope keys on (client_ip, scope).
+# Each scope must be distinct: two routes naming the same one share a bucket.
+SONG_UPLOAD_SCOPE = "songs:upload"
+SONG_FILE_UPLOAD_SCOPE = "songs:file-upload"
+SCORE_FILE_UPLOAD_SCOPE = "scores:file-upload"
+SCORE_EDITED_FILE_UPLOAD_SCOPE = "scores:edited-file-upload"
+SONG_UPDATE_SCOPE = "songs:update"
+SONG_DELETE_SCOPE = "songs:delete"
+SONG_PLACE_SCOPE = "songs:place"
+SCORE_EDIT_SAVE_SCOPE = "scores:edit-save"
+SCORE_EDIT_CLEAR_SCOPE = "scores:edit-clear"
+SCORE_UPDATE_SCOPE = "scores:update"
+SCORE_DELETE_SCOPE = "scores:delete"
 
 RATE_LIMIT_MESSAGE = "요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요."
 
