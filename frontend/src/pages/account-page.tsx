@@ -91,7 +91,7 @@ export default function AccountPage({ teamsSection = null }: { teamsSection?: Re
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
+    <div className="flex min-h-full items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md space-y-4 py-6">
         {/* A slot, not an import: the teams list asks the server on mount, and
             this page's own tests answer nothing but /auth/password. */}

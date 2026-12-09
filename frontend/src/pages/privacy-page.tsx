@@ -6,7 +6,7 @@ import { PRIVACY_COLLECTED_FIELDS } from "../lib/legal";
 /** W22. A draft: the wording is the owner's to settle, not reviewed by a lawyer. */
 export default function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-panel px-4 py-8 text-ink">
+    <div className="min-h-full bg-panel px-4 py-8 text-ink">
       <div className="mx-auto w-full max-w-2xl">
         <Card className="border-line">
           <CardContent className="space-y-4 pt-6 text-body text-ink-2">
