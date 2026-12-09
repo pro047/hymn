@@ -214,6 +214,77 @@ describe("팀원의 인도자 화면", () => {
   });
 });
 
+// AC-17 — W09 lives on the leader's conti only, drawn from the team's used rows.
+describe("첫 사용 안내(W09) 라우트", () => {
+  const GUIDE = { name: "첫 콘티 만들기" };
+  const scoresRequests = (fetchMock, teamId) =>
+    calledUrls(fetchMock).filter((url) => url.endsWith(`/teams/${teamId}/scores`));
+
+  it("AC-17 인도자가 사용 행 0개인 팀 콘티를 열면 안내 카드와 콘티 화면이 함께 보여야 한다", async () => {
+    fakeServer({ teams: [team("t1", "leader")], scores: { t1: [] } });
+
+    renderRoutes(`/teams/t1/conti/${W}`);
+
+    expect(await screen.findByRole("heading", GUIDE)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "보관함에서 첫 곡 올리기" }).getAttribute("href")).toBe(
+      "/teams/t1/library"
+    );
+    expect(await screen.findByRole("heading", { name: `${W} 콘티` })).toBeTruthy();
+  });
+
+  it("AC-17 인도자 팀에 사용 행이 있으면(다른 주차만이어도) 안내 카드가 없어야 한다", async () => {
+    const fetchMock = fakeServer({
+      teams: [team("t1", "leader")],
+      scores: { t1: [scoreOf("s0", "지난곡", OTHER_WEEK)] },
+    });
+
+    renderRoutes(`/teams/t1/conti/${W}`);
+
+    expect(await screen.findByRole("heading", { name: `${W} 콘티` })).toBeTruthy();
+    await vi.waitFor(() => expect(scoresRequests(fetchMock, "t1")).toHaveLength(1));
+    await settle();
+    expect(screen.queryByRole("heading", GUIDE)).toBeNull();
+  });
+
+  it("AC-17 팀원이 사용 행 0개인 팀 콘티를 열면 카드가 없고 scores 요청은 팀원 화면의 1건뿐이어야 한다", async () => {
+    const fetchMock = fakeServer({ teams: [team("t1", "member")], scores: { t1: [] } });
+
+    renderRoutes(`/teams/t1/conti/${W}`);
+
+    await vi.waitFor(() => expect(scoresRequests(fetchMock, "t1").length).toBeGreaterThan(0));
+    await settle();
+    expect(screen.queryByRole("heading", GUIDE)).toBeNull();
+    expect(screen.queryByRole("link", { name: "보관함에서 첫 곡 올리기" })).toBeNull();
+    expect(scoresRequests(fetchMock, "t1")).toHaveLength(1);
+  });
+
+  it("AC-17 인도자의 보관함·팀 관리 화면에는 안내 카드가 없어야 한다", async () => {
+    fakeServer({ teams: [team("t1", "leader")], scores: { t1: [] } });
+
+    renderRoutes("/teams/t1/library");
+    expect(await screen.findByRole("button", { name: "콘티에 곡 추가" })).toBeTruthy();
+    await settle();
+    expect(screen.queryByRole("heading", GUIDE)).toBeNull();
+    cleanup();
+
+    renderRoutes("/teams/t1/manage");
+    expect(await screen.findByText("abcd2345")).toBeTruthy();
+    await settle();
+    expect(screen.queryByRole("heading", GUIDE)).toBeNull();
+  });
+
+  it("AC-17 속하지 않은 팀 콘티에서는 그 팀 scores 를 요청하지 않아야 한다", async () => {
+    const fetchMock = fakeServer({ teams: [team("t1", "leader")] });
+
+    renderRoutes(`/teams/zzz/conti/${W}`);
+
+    expect(await screen.findByText(/이 팀의 화면을 볼 수 없습니다/)).toBeTruthy();
+    await settle();
+    expect(scoresRequests(fetchMock, "zzz")).toEqual([]);
+    expect(screen.queryByRole("heading", GUIDE)).toBeNull();
+  });
+});
+
 describe("두 팀에 속한 계정", () => {
   const TWO_TEAMS = [team("A", "leader", "A 찬양팀"), team("B", "member", "B 찬양팀")];
   const SCORES = {

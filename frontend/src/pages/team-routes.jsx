@@ -1,6 +1,7 @@
 import { Navigate, useParams } from "react-router-dom";
 
 import MemberContiView from "../features/conti/components/member-conti-view";
+import FirstUseGuide from "../features/team/components/first-use-guide";
 import { LeaderOnlyNotice } from "../features/team/components/team-notice";
 import TeamLayout from "../features/team/components/team-layout";
 import { isAuthenticated } from "../lib/auth-storage";
@@ -17,14 +18,22 @@ function SignedIn({ children }) {
 }
 
 // W10: the leader gets the editor, a member the read-only view. An unreadable
-// team list (role null) draws the editor and leaves the refusal to the server.
+// team list (role null) draws the editor and leaves the refusal to the server,
+// without the first-use card: that one is for a known leader.
 export function TeamContiRoute() {
   const { teamId, week } = useParams();
   return (
     <SignedIn>
       <TeamLayout teamId={teamId}>
         {({ role }) =>
-          role === "member" ? <MemberContiView teamId={teamId} weekOf={week} /> : <ContiPage />
+          role === "member" ? (
+            <MemberContiView teamId={teamId} weekOf={week} />
+          ) : (
+            <>
+              {role === "leader" ? <FirstUseGuide teamId={teamId} /> : null}
+              <ContiPage />
+            </>
+          )
         }
       </TeamLayout>
     </SignedIn>

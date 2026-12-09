@@ -529,6 +529,32 @@ def test_joining_the_same_team_twice_should_leave_one_membership_AC_9(client, db
     assert _membership_count(db_session, world.b_id) == 2
 
 
+# AC-11 (F-3c) — the invite link's landing page re-sends the code of a team the caller
+# already belongs to (as a member, in another church). The 409 body is pinned whole:
+# the destination decision kept it as is, so no team id and never the code itself.
+def test_rejoining_a_team_held_as_member_by_its_code_should_return_the_bare_409_AC_11(client, db_session):
+    # Arrange
+    world = TwoTeams(client, db_session)
+    code = _team_code(db_session, world.t_a2)
+    assert client.post("/teams/join", json={"join_code": code}, headers=world.b_headers).status_code == 201
+    before_all = _membership_count(db_session)
+    before_b = _membership_count(db_session, world.b_id)
+
+    # Act
+    response = client.post("/teams/join", json={"join_code": f" {code.upper()} "}, headers=world.b_headers)
+
+    # Assert
+    assert (response.status_code, response.json()) == (409, {"detail": "이미 속한 팀입니다."})
+    assert code not in response.text
+    assert _membership_count(db_session) == before_all
+    assert _membership_count(db_session, world.b_id) == before_b == 2
+    db_session.expire_all()
+    role = db_session.scalar(
+        select(Membership.role).where(Membership.user_id == world.b_id, Membership.team_id == world.t_a2)
+    )
+    assert role == "member"
+
+
 # AC-10
 def test_joining_with_a_wrong_code_should_return_403_and_add_nothing_AC_10(client, db_session):
     # Arrange
