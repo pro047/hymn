@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "../../../api/client";
 import { API_PATHS } from "../../../api/paths";
 import { alertMessageOf, readApiError, toFormError } from "../../../lib/api-error";
+import { uploadSizeError } from "../../../lib/upload-size";
 
 const NETWORK_ERROR_MESSAGE = "네트워크 오류로 요청에 실패했습니다.";
 
@@ -102,8 +103,18 @@ export function useScoreEdit(teamId, scoreId) {
       setIsSaving(true);
       setError("");
       try {
+        // Built before signing and PUT as is: the size goes into the signed URL,
+        // so decoding the data URL a second time would be a chance for the two
+        // to disagree.
+        const blob = dataUrlToBlob(dataUrl);
+        const sizeError = uploadSizeError(blob.size);
+        if (sizeError) {
+          throw new Error(sizeError);
+        }
         const issued = await apiFetch(API_PATHS.teamScoreEditedFile(teamId, scoreId), {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ size: blob.size }),
         });
         if (!issued.ok) {
           // Through readApiError like every other call here. This route
@@ -121,7 +132,7 @@ export function useScoreEdit(teamId, scoreId) {
         const uploaded = await fetch(uploadUrl, {
           method: "PUT",
           headers: { "Content-Type": "image/png" },
-          body: dataUrlToBlob(dataUrl),
+          body: blob,
         });
         if (!uploaded.ok) {
           throw new Error("S3 업로드에 실패했습니다.");

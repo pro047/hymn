@@ -19,13 +19,13 @@ from test_song_split import OTHER_CHURCH, _register, _week
 TITLE_TAKEN = {"detail": "같은 제목의 곡이 이미 있습니다."}
 BAD_KEY = {"detail": "잘못된 파일 경로입니다."}
 SONG_NOT_FOUND = {"detail": "Song not found"}
-FILE_REQUEST = {"filename": "rescan.png", "content_type": "image/png"}
+FILE_REQUEST = {"filename": "rescan.png", "content_type": "image/png", "size": 1000}
 
 
 def _upload(client, headers, title: str) -> str:
     response = client.post(
         "/songs",
-        json={"title": title, "filename": "score.png", "content_type": "image/png"},
+        json={"title": title, "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
     assert response.status_code == 201, response.text
@@ -588,7 +588,7 @@ def test_signing_should_follow_the_files_extension_AC_10(client):
     # Act
     response = client.post(
         f"/songs/{song_id}/file",
-        json={"filename": "photo.jpg", "content_type": "image/jpeg"},
+        json={"filename": "photo.jpg", "content_type": "image/jpeg", "size": 1000},
         headers=headers,
     )
 
@@ -610,7 +610,7 @@ def test_signing_should_work_for_a_song_no_sunday_uses_AC_10(client):
     assert response.json()["s3_key"]
 
 
-@pytest.mark.parametrize("body", [{"filename": ""}, {}], ids=["blank-filename", "empty"])
+@pytest.mark.parametrize("body", [{"filename": "", "size": 1000}, {"size": 1000}], ids=["blank-filename", "empty"])
 def test_signing_with_no_filename_should_return_422_AC_10(client, body):
     # Arrange (AC-10)
     headers = _register(client)

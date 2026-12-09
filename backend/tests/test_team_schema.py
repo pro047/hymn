@@ -104,7 +104,9 @@ def _second_team_leader(client, db_session, founder: dict, email: str) -> tuple[
 
 def _upload(client, headers: dict, title: str) -> dict:
     response = client.post(
-        "/songs", json={"title": title, "filename": "score.png", "content_type": "image/png"}, headers=headers
+        "/songs",
+        json={"title": title, "filename": "score.png", "content_type": "image/png", "size": 1000},
+        headers=headers,
     )
     assert response.status_code == 201, response.text
     return response.json()
@@ -439,13 +441,13 @@ def test_every_minted_key_should_sit_under_the_callers_team_AC_11(client):
     assert team_id != church_id
     uploaded = _upload(client, owner, "은혜")
     score_id = _place(client, owner, uploaded["song_id"], WEEK)
-    upload_body = {"filename": "rescan.png", "content_type": "image/png"}
+    upload_body = {"filename": "rescan.png", "content_type": "image/png", "size": 1000}
 
     # Act
     keys = [
         uploaded["s3_key"],
         client.post(f"/scores/{score_id}/file", json=upload_body, headers=owner).json()["s3_key"],
-        client.post(f"/scores/{score_id}/edited-file", headers=owner).json()["s3_key"],
+        client.post(f"/scores/{score_id}/edited-file", json={"size": 1000}, headers=owner).json()["s3_key"],
         client.post(f"/songs/{uploaded['song_id']}/file", json=upload_body, headers=owner).json()["s3_key"],
     ]
 

@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.schemas.score import reject_past_week
+from app.schemas.score import UploadSize, reject_past_week
 
 
 class SongLibraryItem(BaseModel):
@@ -35,6 +35,7 @@ class SongUploadRequest(BaseModel):
     title: str = Field(..., min_length=1, max_length=255)
     filename: str
     content_type: str | None = None
+    size: UploadSize
 
 
 class SongUploadResponse(BaseModel):

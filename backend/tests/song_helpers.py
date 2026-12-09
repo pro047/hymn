@@ -20,7 +20,7 @@ def library_song(client, headers, *, title: str, filename: str = "score.png") ->
     if the church has none."""
     uploaded = client.post(
         "/songs",
-        json={"title": title, "filename": filename, "content_type": "image/png"},
+        json={"title": title, "filename": filename, "content_type": "image/png", "size": 1000},
         headers=headers,
     )
     if uploaded.status_code == 201:

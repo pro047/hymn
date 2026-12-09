@@ -65,7 +65,7 @@ def _create_score(client, headers: dict) -> str:
 
 
 def test_uploading_a_song_without_a_token_should_return_401(client):
-    response = client.post("/songs", json={"title": "Amazing Grace", "filename": "score.pdf"})
+    response = client.post("/songs", json={"title": "Amazing Grace", "filename": "score.pdf", "size": 1000})
 
     assert response.status_code == 401, response.text
 
@@ -118,6 +118,7 @@ def test_a_church_in_the_upload_body_should_be_ignored_rather_than_honoured(clie
         json={
             "title": "Amazing Grace",
             "filename": "score.pdf",
+            "size": 1000,
             "church_name": "Somebody Elses Church",
             "church_id": "forged",
         },

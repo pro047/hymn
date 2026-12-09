@@ -49,7 +49,7 @@ LEADER_PAYLOAD = {
     "agreed_terms": True,
 }
 
-PNG_FILE = {"filename": "rescan.png", "content_type": "image/png"}
+PNG_FILE = {"filename": "rescan.png", "content_type": "image/png", "size": 1000}
 
 
 @dataclass
@@ -102,7 +102,7 @@ ROUTES = [
     Route(
         "AC-1", "POST", "song", "upload_song", SONG_SCORE_UPLOAD_LIMIT, 201,
         lambda c, w: "/songs",
-        lambda c, n: {"title": f"Fresh Song {n}", "filename": "score.png", "content_type": "image/png"},
+        lambda c, n: {"title": f"Fresh Song {n}", "filename": "score.png", "content_type": "image/png", "size": 1000},
     ),
     Route(
         "AC-2", "POST", "song", "sign_song_file_upload", SONG_SCORE_UPLOAD_LIMIT, 200,
@@ -117,7 +117,7 @@ ROUTES = [
     Route(
         "AC-4", "POST", "score", "create_score_edit_upload", SONG_SCORE_UPLOAD_LIMIT, 200,
         lambda c, w: f"/scores/{_score(c, w)}/edited-file",
-        lambda c, n: None,
+        lambda c, n: {"size": 1000},
     ),
     Route(
         "AC-5", "PATCH", "song", "update_song", SONG_SCORE_WRITE_LIMIT, 200,

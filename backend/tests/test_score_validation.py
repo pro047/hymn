@@ -111,7 +111,7 @@ def test_uploading_to_the_library_with_an_oversized_title_should_return_422(clie
 
     response = client.post(
         "/songs",
-        json={"title": "a" * (TITLE_MAX + 1), "filename": "score.pdf"},
+        json={"title": "a" * (TITLE_MAX + 1), "filename": "score.pdf", "size": 1000},
         headers=headers,
     )
 
@@ -123,7 +123,7 @@ def test_uploading_to_the_library_with_an_empty_title_should_return_422(client):
 
     response = client.post(
         "/songs",
-        json={"title": "", "filename": "score.pdf"},
+        json={"title": "", "filename": "score.pdf", "size": 1000},
         headers=headers,
     )
 

@@ -36,6 +36,7 @@ const FIELD_LABELS: Record<string, string> = {
   content_type: "파일 형식",
   file_uri: "파일 주소",
   week_of: "주차",
+  size: "파일 크기",
 };
 
 // Pydantic prefixes `loc` with where the value came from; the field name is

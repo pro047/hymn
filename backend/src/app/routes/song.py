@@ -144,7 +144,7 @@ def sign_song_file_upload(
     # Signing only; the song points at the new file once the client PATCHes it.
     ext = extension_from_input(payload.filename, payload.content_type)
     key = f"scores/{song.team_id}/{uuid4()}.{ext}"
-    return {"upload_url": presign_put(key, 900), "s3_key": key}
+    return {"upload_url": presign_put(key, payload.size, 900), "s3_key": key}
 
 
 @router.post("", response_model=SongUploadResponse, status_code=status.HTTP_201_CREATED)
@@ -187,7 +187,7 @@ def upload_song(
 
     return SongUploadResponse(
         song_id=song.id,
-        upload_url=presign_put(key, 900),
+        upload_url=presign_put(key, payload.size, 900),
         download_url=presign_get(key),
         s3_key=key,
     )
