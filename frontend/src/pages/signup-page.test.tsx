@@ -474,6 +474,56 @@ describe("계정만 만드는 가입 폼", () => {
     );
   });
 
+  // AC-22 (F-3c) — the consent line links W21 · W22 in a new tab, so reading
+  // them costs nothing typed. Rendered with routes for both, so an in-app
+  // navigation would show up as the stand-in page.
+  it("AC-22 약관 동의 문구의 두 링크는 새 탭으로 열리고 눌러도 입력값과 체크박스가 그대로여야 한다", async () => {
+    mockApi({});
+    render(
+      <MemoryRouter initialEntries={["/signup"]}>
+        <Routes>
+          <Route path="/signup" element={<SignupPage />} />
+          <Route path="/terms" element={<p>약관 화면</p>} />
+          <Route path="/privacy" element={<p>처리방침 화면</p>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    setField("이름", "홍길동");
+    setField("이메일", "tester@example.com");
+    setField("닉네임", "hong_1");
+    await settle();
+
+    const checkbox = screen.getByRole("checkbox") as HTMLInputElement;
+    const terms = screen.getByRole("link", { name: "이용약관" });
+    const privacy = screen.getByRole("link", { name: "개인정보 처리방침" });
+    for (const [link, href] of [
+      [terms, "/terms"],
+      [privacy, "/privacy"],
+    ] as const) {
+      expect(link.getAttribute("href")).toBe(href);
+      expect(link.getAttribute("target")).toBe("_blank");
+      expect(link.getAttribute("rel") ?? "").toContain("noopener");
+      // Part of the consent line: the smallest element holding both the box
+      // and the link holds no other field of the form.
+      let shared: HTMLElement | null = checkbox.parentElement;
+      while (shared && !shared.contains(link)) shared = shared.parentElement;
+      expect(shared?.querySelectorAll("input")).toHaveLength(1);
+    }
+
+    fireEvent.click(terms);
+    fireEvent.click(privacy);
+    await settle();
+
+    expect(screen.queryByText("약관 화면")).toBeNull();
+    expect(screen.queryByText("처리방침 화면")).toBeNull();
+    expect((screen.getByLabelText("이름") as HTMLInputElement).value).toBe("홍길동");
+    expect((screen.getByLabelText("이메일") as HTMLInputElement).value).toBe("tester@example.com");
+    expect((screen.getByLabelText("닉네임") as HTMLInputElement).value).toBe("hong_1");
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    // A link inside the label must not tick the box on the user's behalf.
+    expect(checkbox.checked).toBe(false);
+  });
+
   // AC-26
   it("AC-26 규칙에 어긋나는 닉네임은 요청 없이 닉네임 칸에 오류를 달아야 한다", async () => {
     await fillForm({ nickname: "홍 길동" });

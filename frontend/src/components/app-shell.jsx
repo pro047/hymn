@@ -144,7 +144,7 @@ export default function AppShell({
   }, [drawerOpen]);
 
   return (
-    <div className="min-h-screen bg-bg text-ink md:grid md:grid-cols-[232px_1fr]">
+    <div className="flex h-full flex-col bg-bg text-ink md:grid md:grid-cols-[232px_1fr]">
       {drawerOpen ? (
         <div
           aria-hidden="true"
@@ -157,7 +157,7 @@ export default function AppShell({
         onClick={handleSidebarClick}
         className={cn(
           "fixed inset-y-0 left-0 z-40 flex w-[264px] flex-col gap-1 bg-bg px-2 py-3 transition-transform",
-          "md:sticky md:top-0 md:z-auto md:h-screen md:w-auto md:translate-x-0 md:transition-none",
+          "md:static md:z-auto md:h-full md:min-h-0 md:w-auto md:translate-x-0 md:transition-none",
           drawerOpen ? "translate-x-0 shadow-lg" : "max-md:invisible max-md:-translate-x-full"
         )}
       >
@@ -223,7 +223,7 @@ export default function AppShell({
         </div>
       </header>
 
-      <div className="flex min-w-0 flex-col md:p-2 md:pl-0">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col md:pt-2 md:pr-2">
         <div className="flex h-12 items-center gap-2 border-b border-line px-2 md:hidden">
           <button
             type="button"
@@ -237,14 +237,14 @@ export default function AppShell({
           </button>
           <span className="font-medium text-ink">hymn</span>
         </div>
-        <div className="flex md:min-h-[calc(100vh-1rem)] flex-1 flex-col bg-panel md:rounded-lg md:border md:border-line">
+        <div className="flex min-h-0 flex-1 flex-col bg-panel md:rounded-t-lg md:border md:border-b-0 md:border-line">
           {crumb || actions ? (
             <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
               <div className="flex min-w-0 items-center gap-2 text-body">{crumb}</div>
               {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
             </div>
           ) : null}
-          <main className="min-w-0 flex-1">{children}</main>
+          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">{children}</main>
         </div>
       </div>
     </div>

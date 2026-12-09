@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { requestAuth } from "../api/auth";
 import { fetchEmailAvailability } from "../api/check-email";
@@ -20,6 +20,8 @@ import {
   resolveEmailCheck,
   type EmailCheckStatus,
 } from "../lib/email-check";
+import { afterAuthPath, inviteCodeFromSearch, withInvite } from "../lib/invite";
+import { LEGAL_PATHS } from "../lib/legal";
 import {
   FIELDS_SETTLED_TOGETHER,
   NICKNAME_RULE_HINT,
@@ -54,6 +56,7 @@ const EMAIL_STATUS_HINT: Partial<Record<EmailCheckStatus, { text: string; classN
 
 export default function SignupPage() {
   const navigate = useNavigate();
+  const inviteCode = inviteCodeFromSearch(useLocation().search);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -170,7 +173,7 @@ export default function SignupPage() {
       }
 
       setTokens(outcome.tokens);
-      navigate("/", { replace: true });
+      navigate(afterAuthPath(inviteCode), { replace: true });
     } catch {
       // requestAuth already classified every request failure; anything left is
       // local (a blocked localStorage write), so it must not blame the network.
@@ -181,12 +184,17 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
+    <div className="flex min-h-full items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md">
         <Card className="border-line">
           <CardContent className="pt-6">
             <p className="mb-4 text-center text-lg font-normal text-faint">H Y M N</p>
             <>
+              {inviteCode ? (
+                <p role="status" className="mb-4 text-center text-meta text-ink-2">
+                  가입하면 초대받은 팀에 바로 합류합니다.
+                </p>
+              ) : null}
               <form className="space-y-4" onSubmit={handleSubmit}>
                 <div className="space-y-2">
                   <Label htmlFor="name" className="text-sm text-ink-2">
@@ -330,7 +338,26 @@ export default function SignupPage() {
                       aria-invalid={Boolean(fieldErrors.agreed_terms)}
                       aria-describedby={fieldErrors.agreed_terms ? "agreed-terms-error" : undefined}
                     />
-                    <span>서비스 이용약관 및 개인정보 수집·이용에 동의합니다.</span>
+                    <span>
+                      <a
+                        href={LEGAL_PATHS.terms}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium underline underline-offset-2"
+                      >
+                        이용약관
+                      </a>{" "}
+                      및{" "}
+                      <a
+                        href={LEGAL_PATHS.privacy}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="font-medium underline underline-offset-2"
+                      >
+                        개인정보 처리방침
+                      </a>
+                      에 동의합니다.
+                    </span>
                   </label>
                   {fieldErrors.agreed_terms ? (
                     <p id="agreed-terms-error" className="text-meta text-danger">
@@ -353,7 +380,10 @@ export default function SignupPage() {
 
               <p className="mt-4 text-center text-meta text-muted">
                 이미 계정이 있으신가요?{" "}
-                <Link to="/login" className="font-medium text-ink-2 underline underline-offset-2">
+                <Link
+                  to={withInvite("/login", inviteCode)}
+                  className="font-medium text-ink-2 underline underline-offset-2"
+                >
                   로그인
                 </Link>
               </p>

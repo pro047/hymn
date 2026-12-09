@@ -69,7 +69,7 @@ export default function ContiPage() {
   if (notFound) return <TeamDenied />;
 
   return (
-    <div className="min-h-screen bg-panel text-ink">
+    <div className="min-h-full bg-panel text-ink">
       <header className="border-b border-line bg-panel/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
           <h1 className="text-base font-semibold tracking-tight text-ink">{weekOf} 콘티</h1>

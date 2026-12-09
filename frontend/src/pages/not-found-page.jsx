@@ -8,7 +8,7 @@ import { isAuthenticated } from "../lib/auth-storage";
 export default function NotFoundPage() {
   const signedIn = isAuthenticated();
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-panel px-4 text-ink">
+    <div className="flex min-h-full flex-col items-center justify-center gap-3 bg-panel px-4 text-ink">
       <p className="text-sm text-ink-2">없는 주소입니다.</p>
       <Button type="button" variant="outline" size="sm" asChild>
         {signedIn ? <Link to="/">메인으로</Link> : <Link to="/login">로그인</Link>}
