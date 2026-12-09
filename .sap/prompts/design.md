@@ -1,32 +1,38 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### M5 5.7a — 곡 · 악보 쓰기 라우트에 횟수 제한 (2026-12-09, 사람 결정 — `.claude/plan-community.md` 7-2 M5 5.7 · G11)
+#### M5 5.7b — 업로드 크기 상한 (2026-12-09, 사람 결정 — `.claude/plan-community.md` 7-2 M5 5.7 · L3)
 
-배경: 인증 · 팀 · 콘티 라우트는 `backend/src/app/rate_limit.py` 의 상수 + `@limiter.limit(...)` 로 횟수 제한이 걸려 있지만, `routes/song.py` · `routes/score.py` 의 쓰기 라우트에는 하나도 없다(`rg limiter` 0줄). 그중 4개는 요청 1번에 S3 업로드 URL 1장을 발급하고, 업로드 크기 상한(5.7b)이 아직 없어(`utils/s3.py:124` 주석) 지금은 횟수가 저장 용량의 유일한 상한이다.
+배경: 업로드는 presigned PUT 이고 서명에 Bucket · Key 만 들어간다(`backend/src/app/utils/s3.py:36-44` · 주석 `:124`). 그래서 S3 가 크기를 거부하지 않는다. 5.7a(`626ba1f`)로 URL 발급 **횟수**에는 상한이 생겼고, 이 과제는 파일 하나의 **크기**에 상한을 건다.
+
+방식 (사람 결정 2026-12-09):
+- **(나) presigned PUT 에 Content-Length 를 서명한다** — 클라이언트가 발급 요청에 파일 크기를 보내고, 서버가 상한을 넘으면 거부하고, 넘지 않으면 그 크기를 서명에 넣어 URL 을 돌려준다. 다른 크기로 PUT 하면 서명이 어긋나 S3 가 거부해야 한다
+- **전환 조건**: 설계 단계에서 실측해(아래 요구 1) 서명된 URL 에 다른 크기로 PUT 했을 때 **거부되지 않으면** (나)를 버리고 **(가) presigned POST + `content-length-range` 정책**으로 간다. 그 경우 응답 모양(`upload_url` → `url` + `fields`)과 프론트 업로드 3곳이 바뀐다 — 설계에 실측 출력을 근거로 적는다
 
 요구 (번호가 검증 기준이 된다):
-1. 아래 **쓰기 라우트 11개 전부**에 `@limiter.limit(...)` 를 건다. 경로는 무팀 경로와 `/teams/{team_id}` 접두 경로(`main.py:77-78`) 둘 다로 노출되므로 **두 경로 모두** 제한을 받아야 한다
-   - 업로드 URL 발급 4개: `POST /songs` · `POST /songs/{id}/file` · `POST /scores/{id}/file` · `POST /scores/{id}/edited-file`
-   - 그 밖의 쓰기 7개: `PATCH /songs/{id}` · `DELETE /songs/{id}` · `POST /songs/{id}/usages` · `PUT /scores/{id}/edit` · `DELETE /scores/{id}/edit` · `PATCH /scores/{id}` · `DELETE /scores/{id}`
-2. 값은 `rate_limit.py` 의 상수로 두고, **상수마다 아래 실측을 근거로 한 주석**을 단다(기존 상수들의 주석 방식). 제안값: 업로드 URL 발급 = `20/minute` · 그 밖의 쓰기 = `30/minute`(`CONTI_ORDER_LIMIT` 과 같은 천장). 실측 최대(분당 3~4)의 5배 이상이다. 다른 값을 쓰면 설계에 근거를 적는다
-3. 키는 기존 `client_ip` 그대로 — 새 키 함수를 만들지 않는다
-4. 라우트마다 "한도 + 1 번째 요청 → 429" 테스트를 커밋한다(기존 방식: `backend/tests/test_auth_rate_limit.py` · `test_team_create.py:560`, 리셋은 `conftest.py:102` `limiter.reset()`). 두 경로(무팀 · 팀 접두)가 **같은 버킷을 쓰는지, 따로 쓰는지** 를 테스트로 고정하고 설계에 어느 쪽인지 적는다
-5. 한도 안의 요청은 지금과 같은 응답을 돌려준다(기존 song · score 테스트가 그대로 통과 — 테스트가 한 함수에서 같은 라우트를 한도 넘게 부르면 그 테스트만 고친다. 기대값을 바꾸면 근거를 적는다)
-6. 새 라우트를 만들지 않는다 — `backend/tests/test_leader_only.py` 분류는 바뀌지 않아야 한다
+1. **설계 첫 단계 실측**: dev MinIO(`hymn-minio-1`, :9000)에 boto3 `generate_presigned_url("put_object", Params={..., "ContentLength": n})` 로 서명한 URL 에 ① 같은 크기 ② 더 큰 크기 ③ 더 작은 크기로 PUT 해 상태 코드를 적는다. URL 의 `X-Amz-SignedHeaders` 에 `content-length` 가 들어가는지도 적는다. 이 결과로 (나) · (가)를 확정한다
+2. 업로드 URL 을 발급하는 4개 라우트(`POST /songs` · `POST /songs/{id}/file` · `POST /scores/{id}/file` · `POST /scores/{id}/edited-file`)가 모두 크기 상한을 강제한다. 무팀 · `/teams/{team_id}` 두 경로 모두
+3. 상한은 기존 `MAX_OBJECT_BYTES`(20MB, `s3.py:130` — 근거 주석: 운영 최대 악보 1.20MB · 중앙값 137KB)를 그대로 쓴다. 값을 둘로 나누지 않는다 — PDF 생성이 읽을 수 있는 크기와 올릴 수 있는 크기가 같아야 올린 악보가 PDF 에서 빠지지 않는다
+4. 크기는 **필수**다 — 생략하면 거부한다(생략을 허용하면 상한이 없는 것과 같다). 0 이하 · 상한 초과도 거부한다. 거부 응답은 기존 오류 모양(`detail`)이고 프론트가 **한국어 문구**를 보인다
+5. 프론트 3곳이 실제 파일 크기를 보낸다 — `frontend/src/features/score/hooks/use-scores.js:91`(새 곡) · `:131`(`uploadReplacementFile`) · `frontend/src/features/conti/hooks/use-score-edit.js:105`(편집 저장 — 지금 본문이 없다. `dataUrlToBlob(dataUrl)` 의 크기를 보낸다). 20MB 를 넘는 파일을 고르면 사용자가 한국어 문구를 본다
+6. 커밋된 테스트: (a) 4개 라우트 × (정상 · 생략 · 0 · 상한 초과) 응답 (b) **발급된 URL 의 `X-Amz-SignedHeaders` 에 `content-length` 가 있다**(로컬 계산이라 CI 에서 돈다 — CI 에는 MinIO 가 없다, `.github/workflows/ci.yml:17-26` services 는 postgres 뿐) (c) 프론트 3곳이 `size` 를 보내는지 · 거부 문구가 보이는지
+7. 기존 테스트의 발급 요청 본문에 `size` 를 더하는 것은 입력 변경이라 허용한다(`test_song_edit.py` · `test_song_library.py` · `test_score_edit.py` · `test_score_file_replace.py` 등). 응답 기대값을 바꾸면 근거를 적는다
+8. 새 라우트를 만들지 않는다 — `test_leader_only.py` 분류 · 5.7a 의 횟수 제한(`test_song_score_rate_limit.py`)은 그대로 통과해야 한다
+9. **[사람 확인 필요]** dev 에서 Playwright 로 ① 새 곡 업로드 ② 기존 곡 파일 교체 ③ 편집기 저장이 성공하고 ④ 20MB 초과 파일이 한국어 문구로 거부되는지 — 파이프라인 밖에서 한다
 
-사실 (설계가 다시 재지 않아도 되는 것 — 2026-12-09 런처 세션 실측, 운영 SSM 읽기 전용, 출력 `.claude/ops/measure-upload-rate-out.txt` · gitignore):
-- **운영 nginx 로그(2026-11-26 ~ 12-09, 15파일)**: 대상 쓰기 라우트 중 나타난 것은 `POST /songs/{id}/usages` 10건뿐 · IP 하나의 분당 최대 1 · 시간당 최대 5. 이 기간엔 업로드가 없어 **업로드 라우트의 로그 기반 최대는 미측정** · 파싱 못 한 줄 213개(내용 미확인)
-- **운영 DB(head `c3f5a9e1d7b2`)**: `songs` 93행 — 팀 하나가 60초 안에 만든 최대 **3** · 1시간 **5** · 하루 5. `scores`(사용 행) 225행 — 60초 **4** · 1시간 **5** · 하루 5. 생성 뒤 수정된 행 songs 2 · scores 6
-- 읽기 라우트(참고, 이번 범위 밖): `GET /scores` IP 하나 분당 최대 6 · `GET /songs` 2
-- 쓰기 라우트는 전부 인도자 전용이다(M2 · `test_leader_only.py`) — 교회 NAT 뒤 태블릿(공인 IP 하나)은 쓰기를 부르지 않는다
+사실 (설계가 다시 재지 않아도 되는 것 — 2026-12-09 런처 세션 코드 확인):
+- 발급 요청 스키마: `SongUploadRequest`(`schemas/song.py:33`) · `ScoreFileUploadRequest`(`schemas/score.py:43`, 두 `/file` 라우트 공용) · `edited-file` 은 본문 없음(`routes/score.py:254-276`)
+- 프론트의 S3 PUT 은 `fetch(url, {method: "PUT", body})` — Content-Length 는 브라우저가 실제 body 크기로 붙인다
+- Flutter 앱(`hymn_app/lib`)에 `upload` · `presign` 0건(실측) — 앱은 업로드하지 않는다
+- 테스트는 S3 를 부르지 않는다 — presign 은 로컬 SigV4 계산(`s3.py:15-19` 주석)이고 `backend/tests` 에 MinIO 참조 0건(실측)
+- 배포 창: 프론트 · 백엔드는 함께 배포되지만 **열려 있던 옛 번들은 `size` 를 안 보내 새로고침 전까지 업로드가 거부된다** — 받아들인다(요구 4)
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- **읽기 라우트(`GET /scores` · `GET /songs` · `GET /scores/{id}` · `GET /scores/{id}/edit`)** — 우리 교회 태블릿이 토큰 없이 NAT 뒤 공인 IP 하나로 `GET /scores` 를 부른다(M4). IP 키 제한이 주일 아침에 태블릿들을 함께 거부할 수 있어 뺐다(사람 결정)
-- 업로드 크기 상한(5.7b) — presigned PUT → POST 전환이 필요해 별도 과제
-- 반송 감지 · SES · 이메일 확인(F-3b) · 삭제 절차 문서(5.8)
-- 계정 단위 키(주소 + 계정) — `rate_limit.py` 독스트링의 Known gap 그대로
-- 프론트 변경 — 429 는 기존 `detail` 모양(`rate_limit_handler`)이라 `api-error.ts` 가 이미 한국어 문구를 보인다(설계가 확인만)
-- 새 패키지 추가
+- 운영 S3 에서의 거부 실측 — 배포 뒤 사람이 한다(MinIO 와 S3 가 다를 수 있다 — 설계는 [사실] 로 남긴다)
+- 이미 올라간 객체의 크기 점검 · 정리 · 파일 형식(MIME) 검증
+- 횟수 제한 값 변경(5.7a) · 반송 감지 · SES · 이메일 확인(F-3b) · 삭제 절차(5.8)
+- Flutter 앱 · 새 패키지 추가
+
+알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:652` "상자를 나중에 재도 악보가 상자를 채워야 한다" — 머신 부하가 높을 때만 실패하고 그 파일만 다시 돌리면 통과한다. 이 과제의 회귀로 판정하지 않는다
 
 > **낡은 과제 서술을 남겨두면 다음 실행이 그걸 읽는다.** 새 과제를 여기 쓰고,
 > 요구는 번호를 매겨 검증 가능한 문장으로 적는다 — 그 번호가 설계의 검증 기준이 된다.
