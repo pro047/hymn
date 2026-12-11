@@ -692,6 +692,8 @@ it("곡 파일만 바꾸면 곡 서명·업로드·PATCH 순서로 file_uri 만 
   expect(JSON.parse(signOptions.body)).toEqual({
     filename: "rescan.png",
     content_type: "image/png",
+    // AC-9: the signing body carries the file's byte size (IMAGE() holds "x").
+    size: 1,
   });
   // A same title must not ride along: it says nothing changed about the name.
   expect(patchBody()).toEqual({ file_uri: SIGNED.s3_key });
@@ -1090,4 +1092,171 @@ it("곡 DELETE 가 detail 없이 실패하면 곡 삭제 실패 문구를 돌려
   expect(outcome).toEqual({ ok: false, message: "곡 삭제에 실패했습니다." });
   expect(calls).toEqual(["DELETE /songs/song-1"]);
   await waitFor(() => expect(result.current.error).toBe("곡 삭제에 실패했습니다."));
+});
+
+// --- Upload size (M5 5.7b): the signing request carries the file's size ------
+
+const TOO_LARGE_MESSAGE = "파일은 20MB 이하만 올릴 수 있습니다.";
+const OVER_CAP = 20 * 1024 * 1024 + 1;
+
+/** A File whose size is set without allocating it — jsdom would hold every byte. */
+function fileOfSize(size) {
+  const file = new File(["x"], "big.png", { type: "image/png" });
+  Object.defineProperty(file, "size", { value: size });
+  return file;
+}
+
+/** apiFetch answering every signing request (POST /songs and …/file) with SIGNED. */
+function apiFetchSigning() {
+  return async (url, options = {}) => {
+    const method = options.method ?? "GET";
+    trace(method, url);
+    if (method === "POST" && (String(url).endsWith("/file") || String(url).endsWith("/songs"))) {
+      return ok({ ...SIGNED, song_id: "song-new" });
+    }
+    if (method === "PATCH") return ok({ id: "score-1" });
+    return ok([]);
+  };
+}
+
+/** The JSON body of the one signing POST that was sent. */
+function signingBodies() {
+  return apiFetch.mock.calls
+    .filter(([url, options]) => options?.method === "POST" && /\/(file|songs)$/.test(String(url)))
+    .map(([, options]) => JSON.parse(options.body));
+}
+
+const SIGNING_CALLS = [
+  ["uploadSong", (current, file) => current.uploadSong({ title: "새 곡", file })],
+  [
+    "updateScore",
+    (current, file) => current.updateScore({ scoreId: "score-1", title: "은혜", file }),
+  ],
+  ["updateSong", (current, file) => current.updateSong({ songId: SONG_ID, title: "은혜", file })],
+];
+
+// AC-9
+it.each(SIGNING_CALLS)(
+  "%s 는 업로드 주소 요청 본문에 파일의 size 를 실어야 한다 AC-9",
+  async (_, call) => {
+    // Arrange
+    const result = await mountedHook();
+    apiFetch.mockImplementation(apiFetchSigning());
+    const file = new File(["12345"], "rescan.png", { type: "image/png" });
+
+    // Act
+    await act(async () => {
+      await call(result.current, file);
+    });
+
+    // Assert
+    expect(file.size).toBe(5);
+    expect(signingBodies()).toHaveLength(1);
+    expect(signingBodies()[0].size).toBe(5);
+  }
+);
+
+// AC-10
+it.each(SIGNING_CALLS)(
+  "%s 에 20MB 를 넘는 파일을 주면 요청 없이 크기 문구로 실패해야 한다 AC-10",
+  async (_, call) => {
+    // Arrange
+    const result = await mountedHook();
+    apiFetch.mockImplementation(apiFetchSigning());
+    apiFetch.mockClear();
+
+    // Act
+    let outcome;
+    await act(async () => {
+      outcome = await call(result.current, fileOfSize(OVER_CAP));
+    });
+
+    // Assert
+    expect(outcome).toEqual({ ok: false, message: TOO_LARGE_MESSAGE });
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.error).toBe(TOO_LARGE_MESSAGE));
+  }
+);
+
+// AC-10: the replacement path no longer swaps the server's reason for a fixed one.
+it("파일 교체 서명이 422 크기 오류로 거부되면 서버 문구를 메시지로 올려야 한다 AC-10", async () => {
+  // Arrange
+  const result = await mountedHook();
+  apiFetch.mockImplementation(async (url, options = {}) => {
+    trace(options.method ?? "GET", url);
+    if (String(url).endsWith("/file")) {
+      return {
+        ok: false,
+        status: 422,
+        json: async () => ({
+          detail: [
+            {
+              type: "value_error",
+              loc: ["body", "size"],
+              msg: `Value error, ${TOO_LARGE_MESSAGE}`,
+            },
+          ],
+        }),
+      };
+    }
+    return ok([]);
+  });
+
+  // Act
+  let outcome;
+  await act(async () => {
+    outcome = await result.current.updateScore({
+      scoreId: "score-1",
+      title: "은혜",
+      file: IMAGE(),
+    });
+  });
+
+  // Assert
+  expect(outcome.ok).toBe(false);
+  expect(outcome.message).toContain(TOO_LARGE_MESSAGE);
+  expect(globalThis.fetch).not.toHaveBeenCalled();
+  expect(calls.some((call) => call.startsWith("PATCH"))).toBe(false);
+});
+
+// Boundary: exactly 20MB is still sent, with that size.
+it("정확히 20MB 파일은 그 크기로 업로드 주소를 요청해야 한다", async () => {
+  // Arrange
+  const result = await mountedHook();
+  apiFetch.mockImplementation(apiFetchSigning());
+
+  // Act
+  await act(async () => {
+    await result.current.updateScore({
+      scoreId: "score-1",
+      title: "은혜",
+      file: fileOfSize(OVER_CAP - 1),
+    });
+  });
+
+  // Assert
+  expect(signingBodies().map((body) => body.size)).toEqual([OVER_CAP - 1]);
+});
+
+// Boundary: an empty file is refused before any request.
+it("빈 파일로 새 곡을 올리면 요청 없이 빈 파일 문구로 실패해야 한다", async () => {
+  // Arrange
+  const result = await mountedHook();
+  apiFetch.mockImplementation(apiFetchSigning());
+  apiFetch.mockClear();
+
+  // Act
+  let outcome;
+  await act(async () => {
+    outcome = await result.current.uploadSong({
+      title: "새 곡",
+      file: new File([], "empty.png", { type: "image/png" }),
+    });
+  });
+
+  // Assert
+  expect(outcome).toEqual({ ok: false, message: "빈 파일은 올릴 수 없습니다." });
+  expect(apiFetch).not.toHaveBeenCalled();
+  expect(globalThis.fetch).not.toHaveBeenCalled();
 });

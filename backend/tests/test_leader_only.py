@@ -104,10 +104,13 @@ class Church:
 LEADER_ONLY = {
     ("POST", "/scores/{score_id}/file"): lambda c: (
         f"/scores/{c.score_id}/file",
-        {"json": {"filename": "rescan.png", "content_type": "image/png"}},
+        {"json": {"filename": "rescan.png", "content_type": "image/png", "size": 1000}},
     ),
     ("GET", "/scores/{score_id}/edit"): lambda c: (f"/scores/{c.score_id}/edit", {}),
-    ("POST", "/scores/{score_id}/edited-file"): lambda c: (f"/scores/{c.score_id}/edited-file", {}),
+    ("POST", "/scores/{score_id}/edited-file"): lambda c: (
+        f"/scores/{c.score_id}/edited-file",
+        {"json": {"size": 1000}},
+    ),
     ("PUT", "/scores/{score_id}/edit"): lambda c: (
         f"/scores/{c.score_id}/edit",
         {"json": {"edited_file_uri": f"scores/{c.team_id}/edited.png", "edit_doc": {}}},
@@ -118,7 +121,7 @@ LEADER_ONLY = {
     ("GET", "/songs"): lambda c: ("/songs", {}),
     ("POST", "/songs"): lambda c: (
         "/songs",
-        {"json": {"title": "A New Song", "filename": "score.png", "content_type": "image/png"}},
+        {"json": {"title": "A New Song", "filename": "score.png", "content_type": "image/png", "size": 1000}},
     ),
     ("POST", "/songs/{song_id}/usages"): lambda c: (f"/songs/{c.song_id}/usages", {"json": {"week_of": NEXT_WEEK}}),
     # AC-12: editing a song from the library is the leader's.
@@ -126,7 +129,7 @@ LEADER_ONLY = {
     # AC-12: so is signing a replacement file for it.
     ("POST", "/songs/{song_id}/file"): lambda c: (
         f"/songs/{c.song_id}/file",
-        {"json": {"filename": "rescan.png", "content_type": "image/png"}},
+        {"json": {"filename": "rescan.png", "content_type": "image/png", "size": 1000}},
     ),
     # AC-14: deleting a song from the library is the leader's too.
     ("DELETE", "/songs/{song_id}"): lambda c: (f"/songs/{c.song_id}", {}),

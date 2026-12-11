@@ -173,7 +173,7 @@ def _read_score(world: World):
 
 def _sign_file_upload(world: World):
     _assert_indistinguishable_from_a_missing_score(
-        world, "POST", "/file", json={"filename": "x.png", "content_type": "image/png"}
+        world, "POST", "/file", json={"filename": "x.png", "content_type": "image/png", "size": 1000}
     )
 
 
@@ -182,7 +182,7 @@ def _open_edit(world: World):
 
 
 def _sign_edit_upload(world: World):
-    _assert_indistinguishable_from_a_missing_score(world, "POST", "/edited-file")
+    _assert_indistinguishable_from_a_missing_score(world, "POST", "/edited-file", json={"size": 1000})
 
 
 def _save_edit(world: World):
@@ -218,7 +218,7 @@ def _list_songs(world: World):
 def _upload_song(world: World):
     # The same title A already has: it must become B's own song, not A's.
     response = world.as_outsider(
-        "POST", "/songs", json={"title": SONG_TITLE, "filename": "score.png", "content_type": "image/png"}
+        "POST", "/songs", json={"title": SONG_TITLE, "filename": "score.png", "content_type": "image/png", "size": 1000}
     )
 
     assert response.status_code == 201, response.text
@@ -259,7 +259,7 @@ def _update_song(world: World):
 # AC-12: a stranger cannot sign a file for A's song either.
 def _sign_song_file_upload(world: World):
     _assert_indistinguishable_from_a_missing_song(
-        world, "POST", "/file", json={"filename": "x.png", "content_type": "image/png"}
+        world, "POST", "/file", json={"filename": "x.png", "content_type": "image/png", "size": 1000}
     )
 
 
@@ -325,10 +325,13 @@ TEAM_ROUTE_REQUESTS = {
     ("GET", "/scores/{score_id}"): lambda w: (f"/scores/{w.score_id}", {}),
     ("POST", "/scores/{score_id}/file"): lambda w: (
         f"/scores/{w.score_id}/file",
-        {"json": {"filename": "x.png", "content_type": "image/png"}},
+        {"json": {"filename": "x.png", "content_type": "image/png", "size": 1000}},
     ),
     ("GET", "/scores/{score_id}/edit"): lambda w: (f"/scores/{w.score_id}/edit", {}),
-    ("POST", "/scores/{score_id}/edited-file"): lambda w: (f"/scores/{w.score_id}/edited-file", {}),
+    ("POST", "/scores/{score_id}/edited-file"): lambda w: (
+        f"/scores/{w.score_id}/edited-file",
+        {"json": {"size": 1000}},
+    ),
     ("PUT", "/scores/{score_id}/edit"): lambda w: (
         f"/scores/{w.score_id}/edit",
         {"json": {"edited_file_uri": f"scores/{w.owner_team_id}/x.png", "edit_doc": {}}},
@@ -339,13 +342,13 @@ TEAM_ROUTE_REQUESTS = {
     ("GET", "/songs"): lambda w: ("/songs", {}),
     ("POST", "/songs"): lambda w: (
         "/songs",
-        {"json": {"title": "hijacked", "filename": "score.png", "content_type": "image/png"}},
+        {"json": {"title": "hijacked", "filename": "score.png", "content_type": "image/png", "size": 1000}},
     ),
     ("POST", "/songs/{song_id}/usages"): lambda w: (f"/songs/{w.song_id}/usages", {"json": {"week_of": WEEK}}),
     ("PATCH", "/songs/{song_id}"): lambda w: (f"/songs/{w.song_id}", {"json": {"title": "hijacked"}}),
     ("POST", "/songs/{song_id}/file"): lambda w: (
         f"/songs/{w.song_id}/file",
-        {"json": {"filename": "x.png", "content_type": "image/png"}},
+        {"json": {"filename": "x.png", "content_type": "image/png", "size": 1000}},
     ),
     ("DELETE", "/songs/{song_id}"): lambda w: (f"/songs/{w.song_id}", {}),
     ("GET", "/weeks/{week_of}/pdf"): lambda w: (f"/weeks/{WEEK}/pdf", {}),

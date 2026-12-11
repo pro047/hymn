@@ -502,7 +502,7 @@ def test_creating_teams_should_not_change_the_anonymous_scores_list_AC_18(client
     church_id = founder["user"]["church_id"]
     uploaded = client.post(
         f"/teams/{team_id}/songs",
-        json={"title": "익명 목록 곡", "filename": "score.png", "content_type": "image/png"},
+        json={"title": "익명 목록 곡", "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
     assert uploaded.status_code == 201, uploaded.text

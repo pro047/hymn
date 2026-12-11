@@ -21,6 +21,7 @@ from app.rate_limit import (
 from app.schemas.score import (
     ScoreEditRequest,
     ScoreEditResponse,
+    ScoreEditUploadRequest,
     ScoreEditUploadResponse,
     ScoreFileUploadRequest,
     ScoreFileUploadResponse,
@@ -205,7 +206,7 @@ def create_score_file_upload(
     score = _own_score_or_404(session, score_id, caller)
     ext = extension_from_input(payload.filename, payload.content_type)
     key = f"scores/{score.team_id}/{uuid4()}.{ext}"
-    return {"upload_url": presign_put(key, 900), "s3_key": key}
+    return {"upload_url": presign_put(key, payload.size, 900), "s3_key": key}
 
 
 def _edit_state_of(score: Score) -> ScoreEditResponse:
@@ -254,6 +255,7 @@ def get_score_edit(
 def create_score_edit_upload(
     request: Request,
     score_id: str,
+    payload: ScoreEditUploadRequest,
     session: Session = Depends(get_session),
     caller: Caller = Depends(require_leader),
 ):
@@ -273,7 +275,7 @@ def create_score_edit_upload(
     """
     score = _own_score_or_404(session, score_id, caller)
     key = f"scores/{score.team_id}/{uuid4()}.png"
-    return {"upload_url": presign_put(key, 900), "s3_key": key}
+    return {"upload_url": presign_put(key, payload.size, 900), "s3_key": key}
 
 
 @router.put("/scores/{score_id}/edit", response_model=ScoreEditResponse)

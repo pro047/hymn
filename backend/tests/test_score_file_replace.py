@@ -38,7 +38,7 @@ LEADER_PAYLOAD = {
 
 NEW_SCORE = {"title": "Amazing Grace", "week_of": THIS_WEEK.isoformat()}
 
-REPLACEMENT = {"filename": "rescan.png", "content_type": "image/png"}
+REPLACEMENT = {"filename": "rescan.png", "content_type": "image/png", "size": 1000}
 
 
 def _headers(body: dict) -> dict:
@@ -184,7 +184,7 @@ def test_requesting_a_replacement_without_a_filename_should_return_422(client):
 
     # Act
     response = client.post(
-        f"/scores/{score_id}/file", json={"content_type": "image/png"}, headers=leader
+        f"/scores/{score_id}/file", json={"content_type": "image/png", "size": 1000}, headers=leader
     )
 
     # Assert

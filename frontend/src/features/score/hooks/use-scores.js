@@ -5,6 +5,7 @@ import { API_PATHS } from "../../../api/paths";
 import { alertMessageOf, readApiError } from "../../../lib/api-error";
 import { isAuthenticated } from "../../../lib/auth-storage";
 import { toStageOrderPayload } from "../../../lib/stage-order";
+import { uploadSizeError } from "../../../lib/upload-size";
 
 // canManage defaults to true: the hook does what it is asked, and it is the
 // page that knows who is looking (library-page.jsx passes nothing: members never reach it).
@@ -81,6 +82,14 @@ export function useScores({ teamId, canManage = true }) {
       return { ok: false };
     }
 
+    // Before any request: the size is signed into the upload URL, so a file the
+    // server would refuse is better refused here without spending a round trip.
+    const sizeError = uploadSizeError(file.size);
+    if (sizeError) {
+      setError(sizeError);
+      return { ok: false, message: sizeError };
+    }
+
     setIsUploading(true);
     try {
       const response = await apiFetch(API_PATHS.teamSongs(teamId), {
@@ -88,7 +97,12 @@ export function useScores({ teamId, canManage = true }) {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ title, filename: file.name, content_type: file.type }),
+        body: JSON.stringify({
+          title,
+          filename: file.name,
+          content_type: file.type,
+          size: file.size,
+        }),
       });
 
       if (!response.ok) {
@@ -127,13 +141,20 @@ export function useScores({ teamId, canManage = true }) {
   // signPath differs per caller (a week's score vs. a library song); the
   // sign-then-PUT sequence is the same for both.
   const uploadReplacementFile = async (signPath, file) => {
+    const sizeError = uploadSizeError(file.size);
+    if (sizeError) {
+      throw new Error(sizeError);
+    }
     const issued = await apiFetch(signPath, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ filename: file.name, content_type: file.type }),
+      body: JSON.stringify({ filename: file.name, content_type: file.type, size: file.size }),
     });
     if (!issued.ok) {
-      throw new Error("업로드 주소를 받지 못했습니다.");
+      // The server's reason (e.g. over the size cap) reaches the screen; a fixed
+      // sentence would hide the one thing the user can act on.
+      const apiError = await readApiError(issued, "업로드 주소를 받지 못했습니다.", []);
+      throw new Error(alertMessageOf(apiError));
     }
     const { upload_url: uploadUrl, s3_key: s3Key } = await issued.json();
     const uploaded = await fetch(uploadUrl, {

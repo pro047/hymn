@@ -1,8 +1,10 @@
 import json
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator
+
+from app.utils.s3 import validate_upload_size
 
 # Raised through ValueError, so pydantic emits it as `Value error, <text>`.
 # The client strips that prefix and shows the rest, so it must be Korean.
@@ -40,10 +42,20 @@ class ScoreResponse(BaseModel):
     # None only for schema compatibility; the route always fills it in.
     song_id: str | None = None
 
+# Strict so `true`, "1000" and 1000.0 are refused rather than coerced: the
+# number is signed into the URL as Content-Length and must be the real byte count.
+UploadSize = Annotated[int, Field(strict=True), AfterValidator(validate_upload_size)]
+
+
 class ScoreFileUploadRequest(BaseModel):
     # Required: this route has nothing to sign without one.
     filename: str = Field(..., min_length=1, max_length=1024)
     content_type: str | None = None
+    size: UploadSize
+
+
+class ScoreEditUploadRequest(BaseModel):
+    size: UploadSize
 
 
 class ScoreFileUploadResponse(BaseModel):

@@ -313,3 +313,31 @@ describe("toFormError", () => {
     });
   });
 });
+
+// M5 5.7b: the upload routes' `size` field reads in Korean, not as its key.
+describe("normalizeApiError — upload size", () => {
+  // AC-13
+  it("size 누락 422 는 '파일 크기' 라벨을 붙여 formError 로 올려야 한다 AC-13", () => {
+    const payload = { detail: [{ type: "missing", loc: ["body", "size"], msg: "Field required" }] };
+
+    const error = normalizeApiError(payload, 422, "x", []);
+
+    expect(error.formError).toBe("파일 크기: 필수 입력 항목입니다.");
+  });
+
+  it("size 상한 초과 422 는 접두사를 떼고 라벨과 서버 문구로 올려야 한다", () => {
+    const payload = {
+      detail: [
+        {
+          type: "value_error",
+          loc: ["body", "size"],
+          msg: "Value error, 파일은 20MB 이하만 올릴 수 있습니다.",
+        },
+      ],
+    };
+
+    const error = normalizeApiError(payload, 422, "x", []);
+
+    expect(error.formError).toBe("파일 크기: 파일은 20MB 이하만 올릴 수 있습니다.");
+  });
+});
