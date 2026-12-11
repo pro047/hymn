@@ -25,7 +25,7 @@ def test_s3_key_contains_church_scope_not_placeholder(client):
 
     response = client.post(
         "/songs",
-        json={"title": "Amazing Grace", "filename": "score.pdf", "content_type": "application/pdf"},
+        json={"title": "Amazing Grace", "filename": "score.pdf", "content_type": "application/pdf", "size": 1000},
         headers=headers,
     )
     assert response.status_code == 201, response.text

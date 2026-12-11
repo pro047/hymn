@@ -18,7 +18,7 @@ from test_song_split import OTHER_CHURCH, _register, _week
 def _upload(client, headers, title: str, expect: int = 201):
     response = client.post(
         "/songs",
-        json={"title": title, "filename": "score.png", "content_type": "image/png"},
+        json={"title": title, "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
     assert response.status_code == expect, response.text
@@ -98,7 +98,7 @@ def test_uploading_a_title_the_church_already_has_should_return_409(client, db_s
     # Act — the same title, spaced and cased differently
     response = client.post(
         "/songs",
-        json={"title": " 은혜 ", "filename": "score.png", "content_type": "image/png"},
+        json={"title": " 은혜 ", "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
 
@@ -275,7 +275,7 @@ def test_a_legacy_key_should_never_be_replaced_by_an_upload(client, db_session, 
     # Act
     response = client.post(
         "/songs",
-        json={"title": "옛 곡", "filename": "score.png", "content_type": "image/png"},
+        json={"title": "옛 곡", "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
 

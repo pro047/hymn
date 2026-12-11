@@ -33,9 +33,14 @@ s3_client = session.client(
 )
 
 
-def presign_put(key: str, expires: int = 900) -> str:
-    """Generate a presigned PUT URL for clients to upload directly to S3."""
-    params = {"Bucket": S3_BUCKET, "Key": key}
+def presign_put(key: str, size: int, expires: int = 900) -> str:
+    """Generate a presigned PUT URL for clients to upload directly to S3.
+
+    The size is signed as Content-Length, so S3 refuses a PUT of any other
+    length. Validating again here covers callers that skipped the schema.
+    """
+    validate_upload_size(size)
+    params = {"Bucket": S3_BUCKET, "Key": key, "ContentLength": size}
     url = s3_client.generate_presigned_url(
         "put_object",
         Params=params,
@@ -121,13 +126,28 @@ class ObjectTooLarge(ObjectNotReadable):
     """The object exists but is over the size this process is willing to hold."""
 
 
-# presign_put signs a PUT with only Bucket/Key, so nothing on the upload path
-# caps an object's size, and the whole object lands in this process's memory.
-# Production is a 2 GiB t4g.small running nginx, backend and frontend together
-# (infra/main.tf:68). 20 MB is ~16x the largest score in production (1.20 MB;
-# 85 songs measured 2026-09-06, median 137 KB), so it bounds a runaway upload
-# without coming near real data.
+# Without a signed Content-Length nothing on the upload path would cap an
+# object's size, and the whole object lands in this process's memory when the
+# conti PDF is built. Production is a 2 GiB t4g.small running nginx, backend
+# and frontend together (infra/main.tf:68). 20 MB is ~16x the largest score in
+# production (1.20 MB; 85 songs measured 2026-09-06, median 137 KB), so it
+# bounds a runaway upload without coming near real data. The same number caps
+# what a client may ask to upload and what the PDF route is willing to read.
 MAX_OBJECT_BYTES = 20 * 1024 * 1024
+
+# Raised through ValueError, so pydantic emits them as `Value error, <text>`.
+# The client strips that prefix and shows the rest, so they must be Korean.
+UPLOAD_SIZE_INVALID_MESSAGE = "파일 크기가 올바르지 않습니다."
+UPLOAD_TOO_LARGE_MESSAGE = "파일은 20MB 이하만 올릴 수 있습니다."
+
+
+def validate_upload_size(size: int) -> int:
+    """Return size unchanged, or raise ValueError with a user-facing message."""
+    if size <= 0:
+        raise ValueError(UPLOAD_SIZE_INVALID_MESSAGE)
+    if size > MAX_OBJECT_BYTES:
+        raise ValueError(UPLOAD_TOO_LARGE_MESSAGE)
+    return size
 
 
 def get_object_bytes(key: str, max_bytes: int = MAX_OBJECT_BYTES) -> bytes:

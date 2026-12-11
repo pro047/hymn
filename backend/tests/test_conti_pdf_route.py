@@ -1406,7 +1406,7 @@ def test_replacing_a_week_file_should_drop_that_week_edit(client, reader, db_ses
     # Act — replace that week's file the way the upload screen does
     signed = client.post(
         f"/scores/{song['score_id']}/file",
-        json={"filename": "new.png", "content_type": "image/png"},
+        json={"filename": "new.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     ).json()
     reader.serve(signed["s3_key"], _png(BLUE))

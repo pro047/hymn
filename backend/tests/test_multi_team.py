@@ -135,7 +135,7 @@ def _song_titles(db_session, team_id: str) -> list[str]:
 def _upload(client, headers: dict, title: str, prefix: str = "") -> dict:
     response = client.post(
         f"{prefix}/songs",
-        json={"title": title, "filename": "score.png", "content_type": "image/png"},
+        json={"title": title, "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
     assert response.status_code == 201, response.text
@@ -154,7 +154,7 @@ def _upload_and_place(client, headers: dict, title: str, week: date = WEEK, pref
 
 
 def _new_song_body(title: str) -> dict:
-    return {"title": title, "filename": "score.png", "content_type": "image/png"}
+    return {"title": title, "filename": "score.png", "content_type": "image/png", "size": 1000}
 
 
 class TwoTeams:

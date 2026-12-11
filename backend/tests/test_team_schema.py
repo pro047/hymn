@@ -104,7 +104,9 @@ def _second_team_leader(client, db_session, founder: dict, email: str) -> tuple[
 
 def _upload(client, headers: dict, title: str) -> dict:
     response = client.post(
-        "/songs", json={"title": title, "filename": "score.png", "content_type": "image/png"}, headers=headers
+        "/songs",
+        json={"title": title, "filename": "score.png", "content_type": "image/png", "size": 1000},
+        headers=headers,
     )
     assert response.status_code == 201, response.text
     return response.json()
@@ -354,6 +356,13 @@ def test_an_account_whose_membership_is_gone_should_get_401_on_a_data_route(clie
 # --- object keys -------------------------------------------------------------
 
 
+def _without_signed_url(body):
+    # download_url is re-signed on every read and carries X-Amz-Date, so two
+    # reads a second apart differ even when nothing changed. file_uri and
+    # file_url stay in the comparison and are what "unchanged" means here.
+    return {k: v for k, v in body.items() if k != "download_url"}
+
+
 # AC-10
 def test_a_key_under_another_team_of_the_same_church_should_be_refused_and_change_nothing_AC_10(
     client, db_session
@@ -364,8 +373,10 @@ def test_a_key_under_another_team_of_the_same_church_should_be_refused_and_chang
     song_id, score_id = _upload_and_place(client, owner, "은혜")
     _, other_team_id = _second_team_leader(client, db_session, founder, "team-second@example.com")
     foreign = f"scores/{other_team_id}/x.png"
-    before_score = client.get(f"/scores/{score_id}", headers=owner).json()
-    before_song = next(s for s in client.get("/songs", headers=owner).json() if s["song_id"] == song_id)
+    before_score = _without_signed_url(client.get(f"/scores/{score_id}", headers=owner).json())
+    before_song = _without_signed_url(
+        next(s for s in client.get("/songs", headers=owner).json() if s["song_id"] == song_id)
+    )
 
     # Act
     responses = [
@@ -376,10 +387,10 @@ def test_a_key_under_another_team_of_the_same_church_should_be_refused_and_chang
 
     # Assert
     assert [(r.status_code, r.json()) for r in responses] == [(400, FOREIGN_KEY_BODY)] * 3
-    assert client.get(f"/scores/{score_id}", headers=owner).json() == before_score
+    assert _without_signed_url(client.get(f"/scores/{score_id}", headers=owner).json()) == before_score
     assert client.get(f"/scores/{score_id}/edit", headers=owner).json()["edited_file_uri"] is None
     after_song = next(s for s in client.get("/songs", headers=owner).json() if s["song_id"] == song_id)
-    assert after_song == before_song
+    assert _without_signed_url(after_song) == before_song
 
 
 # AC-10 — the other side of the same check: a key under the caller's own team goes in.
@@ -430,13 +441,13 @@ def test_every_minted_key_should_sit_under_the_callers_team_AC_11(client):
     assert team_id != church_id
     uploaded = _upload(client, owner, "은혜")
     score_id = _place(client, owner, uploaded["song_id"], WEEK)
-    upload_body = {"filename": "rescan.png", "content_type": "image/png"}
+    upload_body = {"filename": "rescan.png", "content_type": "image/png", "size": 1000}
 
     # Act
     keys = [
         uploaded["s3_key"],
         client.post(f"/scores/{score_id}/file", json=upload_body, headers=owner).json()["s3_key"],
-        client.post(f"/scores/{score_id}/edited-file", headers=owner).json()["s3_key"],
+        client.post(f"/scores/{score_id}/edited-file", json={"size": 1000}, headers=owner).json()["s3_key"],
         client.post(f"/songs/{uploaded['song_id']}/file", json=upload_body, headers=owner).json()["s3_key"],
     ]
 

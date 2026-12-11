@@ -66,7 +66,7 @@ def _upload(client, headers, title: str) -> dict:
     """{"song_id", "key"} of a freshly uploaded library song."""
     response = client.post(
         "/songs",
-        json={"title": title, "filename": "score.png", "content_type": "image/png"},
+        json={"title": title, "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
     assert response.status_code == 201, response.text
@@ -93,7 +93,7 @@ def _conti(client, headers, week: str) -> dict[str, dict]:
 
 def _save_edit(client, headers, score_id: str) -> str:
     """Saves an edit on one week the way the editor does; the edited key."""
-    signed = client.post(f"/scores/{score_id}/edited-file", headers=headers)
+    signed = client.post(f"/scores/{score_id}/edited-file", json={"size": 1000}, headers=headers)
     assert signed.status_code == 200, signed.text
     key = signed.json()["s3_key"]
     saved = client.put(
@@ -139,7 +139,7 @@ def _usage_state(db_session, score_id: str) -> tuple:
 def _sign_week_file(client, headers, score_id: str) -> str:
     response = client.post(
         f"/scores/{score_id}/file",
-        json={"filename": "rescan.png", "content_type": "image/png"},
+        json={"filename": "rescan.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
     assert response.status_code == 200, response.text
@@ -514,7 +514,7 @@ def test_a_library_file_swap_should_not_change_a_placed_weeks_reads_AC_13(client
     target = _place(client, headers, song["song_id"], _week(0))
     signed = client.post(
         f"/songs/{song['song_id']}/file",
-        json={"filename": "rescan.png", "content_type": "image/png"},
+        json={"filename": "rescan.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
     assert signed.status_code == 200, signed.text
@@ -560,7 +560,7 @@ def test_healing_a_missing_file_should_move_the_weeks_that_held_the_old_key_AC_1
     # Act — the same title again, as the library does when a PUT never arrived
     response = client.post(
         "/songs",
-        json={"title": "은혜", "filename": "score.png", "content_type": "image/png"},
+        json={"title": "은혜", "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
 

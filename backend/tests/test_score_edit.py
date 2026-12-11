@@ -72,7 +72,7 @@ def _create_score(client, headers: dict, payload: dict = NEW_SCORE) -> str:
 
 
 def _sign_edit_upload(client, headers: dict, score_id: str) -> str:
-    response = client.post(f"/scores/{score_id}/edited-file", headers=headers)
+    response = client.post(f"/scores/{score_id}/edited-file", json={"size": 1000}, headers=headers)
     assert response.status_code == 200, response.text
     return response.json()["s3_key"]
 
@@ -105,7 +105,7 @@ def test_signing_an_edit_upload_should_mint_a_png_under_this_church(client):
     score_id = _create_score(client, leader)
 
     # Act
-    response = client.post(f"/scores/{score_id}/edited-file", headers=leader)
+    response = client.post(f"/scores/{score_id}/edited-file", json={"size": 1000}, headers=leader)
 
     # Assert
     assert response.status_code == 200, response.text
@@ -270,7 +270,7 @@ def test_editing_another_churchs_score_should_be_not_found(client):
 
     # Act / Assert
     assert client.get(f"/scores/{score_id}/edit", headers=stranger).status_code == 404
-    assert client.post(f"/scores/{score_id}/edited-file", headers=stranger).status_code == 404
+    assert client.post(f"/scores/{score_id}/edited-file", json={"size": 1000}, headers=stranger).status_code == 404
     assert (
         client.put(
             f"/scores/{score_id}/edit",
@@ -407,7 +407,7 @@ def test_reopening_after_another_week_replaced_the_file_should_keep_the_drawn_sh
     # Act — the *other* week swaps its own file.
     replacement = client.post(
         f"/scores/{other_id}/file",
-        json={"filename": "rescan.png", "content_type": "image/png"},
+        json={"filename": "rescan.png", "content_type": "image/png", "size": 1000},
         headers=leader,
     ).json()["s3_key"]
     patched = client.patch(
@@ -468,7 +468,7 @@ def test_replacing_the_songs_file_should_drop_the_document_too(client, db_sessio
     _save_edit(client, leader, score_id)
     new_key = client.post(
         f"/scores/{score_id}/file",
-        json={"filename": "rescan.png", "content_type": "image/png"},
+        json={"filename": "rescan.png", "content_type": "image/png", "size": 1000},
         headers=leader,
     ).json()["s3_key"]
 

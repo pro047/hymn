@@ -112,7 +112,7 @@ def test_a_member_should_not_file_a_score_of_their_own(client):
 
     uploaded = client.post(
         "/songs",
-        json={"title": NEW_SCORE["title"], "filename": "score.png", "content_type": "image/png"},
+        json={"title": NEW_SCORE["title"], "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=member,
     )
 

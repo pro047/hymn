@@ -1,15 +1,27 @@
 import os
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.deps import Caller, get_current_caller, get_optional_caller, require_leader
 from app.models import Score
+from app.rate_limit import (
+    SCORE_DELETE_SCOPE,
+    SCORE_EDIT_CLEAR_SCOPE,
+    SCORE_EDIT_SAVE_SCOPE,
+    SCORE_EDITED_FILE_UPLOAD_SCOPE,
+    SCORE_FILE_UPLOAD_SCOPE,
+    SCORE_UPDATE_SCOPE,
+    SONG_SCORE_UPLOAD_LIMIT,
+    SONG_SCORE_WRITE_LIMIT,
+    limiter,
+)
 from app.schemas.score import (
     ScoreEditRequest,
     ScoreEditResponse,
+    ScoreEditUploadRequest,
     ScoreEditUploadResponse,
     ScoreFileUploadRequest,
     ScoreFileUploadResponse,
@@ -163,7 +175,9 @@ def get_score(
     return score_response(_own_score_or_404(session, score_id, caller))
 
 @router.post("/scores/{score_id}/file", response_model=ScoreFileUploadResponse)
+@limiter.shared_limit(SONG_SCORE_UPLOAD_LIMIT, scope=SCORE_FILE_UPLOAD_SCOPE)
 def create_score_file_upload(
+    request: Request,
     score_id: str,
     payload: ScoreFileUploadRequest,
     session: Session = Depends(get_session),
@@ -192,7 +206,7 @@ def create_score_file_upload(
     score = _own_score_or_404(session, score_id, caller)
     ext = extension_from_input(payload.filename, payload.content_type)
     key = f"scores/{score.team_id}/{uuid4()}.{ext}"
-    return {"upload_url": presign_put(key, 900), "s3_key": key}
+    return {"upload_url": presign_put(key, payload.size, 900), "s3_key": key}
 
 
 def _edit_state_of(score: Score) -> ScoreEditResponse:
@@ -237,8 +251,11 @@ def get_score_edit(
 
 
 @router.post("/scores/{score_id}/edited-file", response_model=ScoreEditUploadResponse)
+@limiter.shared_limit(SONG_SCORE_UPLOAD_LIMIT, scope=SCORE_EDITED_FILE_UPLOAD_SCOPE)
 def create_score_edit_upload(
+    request: Request,
     score_id: str,
+    payload: ScoreEditUploadRequest,
     session: Session = Depends(get_session),
     caller: Caller = Depends(require_leader),
 ):
@@ -258,11 +275,13 @@ def create_score_edit_upload(
     """
     score = _own_score_or_404(session, score_id, caller)
     key = f"scores/{score.team_id}/{uuid4()}.png"
-    return {"upload_url": presign_put(key, 900), "s3_key": key}
+    return {"upload_url": presign_put(key, payload.size, 900), "s3_key": key}
 
 
 @router.put("/scores/{score_id}/edit", response_model=ScoreEditResponse)
+@limiter.shared_limit(SONG_SCORE_WRITE_LIMIT, scope=SCORE_EDIT_SAVE_SCOPE)
 def save_score_edit(
+    request: Request,
     score_id: str,
     payload: ScoreEditRequest,
     session: Session = Depends(get_session),
@@ -295,7 +314,9 @@ def save_score_edit(
 
 
 @router.delete("/scores/{score_id}/edit", response_model=ScoreEditResponse)
+@limiter.shared_limit(SONG_SCORE_WRITE_LIMIT, scope=SCORE_EDIT_CLEAR_SCOPE)
 def delete_score_edit(
+    request: Request,
     score_id: str,
     session: Session = Depends(get_session),
     caller: Caller = Depends(require_leader),
@@ -318,7 +339,9 @@ def delete_score_edit(
 
 
 @router.patch("/scores/{score_id}", response_model=ScoreResponse)
+@limiter.shared_limit(SONG_SCORE_WRITE_LIMIT, scope=SCORE_UPDATE_SCOPE)
 def update_score(
+    request: Request,
     score_id: str,
     payload: ScoreUpdate,
     session: Session = Depends(get_session),
@@ -351,7 +374,9 @@ def update_score(
     return score_response(score)
 
 @router.delete('/scores/{score_id}', status_code=204)
+@limiter.shared_limit(SONG_SCORE_WRITE_LIMIT, scope=SCORE_DELETE_SCOPE)
 def delete_score(
+    request: Request,
     score_id: str,
     session: Session = Depends(get_session),
     caller: Caller = Depends(require_leader),

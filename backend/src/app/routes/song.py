@@ -9,12 +9,22 @@ beside it.
 import datetime as dt
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.deps import Caller, ObjectProbe, get_object_probe, require_leader
 from app.models import Song
+from app.rate_limit import (
+    SONG_DELETE_SCOPE,
+    SONG_FILE_UPLOAD_SCOPE,
+    SONG_PLACE_SCOPE,
+    SONG_SCORE_UPLOAD_LIMIT,
+    SONG_SCORE_WRITE_LIMIT,
+    SONG_UPDATE_SCOPE,
+    SONG_UPLOAD_SCOPE,
+    limiter,
+)
 from app.routes.score import _reject_foreign_object_key
 from app.schemas.score import ScoreFileUploadRequest, ScoreFileUploadResponse
 from app.schemas.song import (
@@ -73,7 +83,9 @@ def list_songs(
 
 
 @router.patch("/{song_id}", response_model=SongLibraryItem)
+@limiter.shared_limit(SONG_SCORE_WRITE_LIMIT, scope=SONG_UPDATE_SCOPE)
 def update_song(
+    request: Request,
     song_id: str,
     payload: SongUpdate,
     session: Session = Depends(get_session),
@@ -105,7 +117,9 @@ def update_song(
 
 
 @router.delete("/{song_id}", status_code=204)
+@limiter.shared_limit(SONG_SCORE_WRITE_LIMIT, scope=SONG_DELETE_SCOPE)
 def delete_song(
+    request: Request,
     song_id: str,
     session: Session = Depends(get_session),
     caller: Caller = Depends(require_leader),
@@ -118,7 +132,9 @@ def delete_song(
 
 
 @router.post("/{song_id}/file", response_model=ScoreFileUploadResponse)
+@limiter.shared_limit(SONG_SCORE_UPLOAD_LIMIT, scope=SONG_FILE_UPLOAD_SCOPE)
 def sign_song_file_upload(
+    request: Request,
     song_id: str,
     payload: ScoreFileUploadRequest,
     session: Session = Depends(get_session),
@@ -128,11 +144,13 @@ def sign_song_file_upload(
     # Signing only; the song points at the new file once the client PATCHes it.
     ext = extension_from_input(payload.filename, payload.content_type)
     key = f"scores/{song.team_id}/{uuid4()}.{ext}"
-    return {"upload_url": presign_put(key, 900), "s3_key": key}
+    return {"upload_url": presign_put(key, payload.size, 900), "s3_key": key}
 
 
 @router.post("", response_model=SongUploadResponse, status_code=status.HTTP_201_CREATED)
+@limiter.shared_limit(SONG_SCORE_UPLOAD_LIMIT, scope=SONG_UPLOAD_SCOPE)
 def upload_song(
+    request: Request,
     payload: SongUploadRequest,
     session: Session = Depends(get_session),
     caller: Caller = Depends(require_leader),
@@ -169,14 +187,16 @@ def upload_song(
 
     return SongUploadResponse(
         song_id=song.id,
-        upload_url=presign_put(key, 900),
+        upload_url=presign_put(key, payload.size, 900),
         download_url=presign_get(key),
         s3_key=key,
     )
 
 
 @router.post("/{song_id}/usages", response_model=SongUsageResponse)
+@limiter.shared_limit(SONG_SCORE_WRITE_LIMIT, scope=SONG_PLACE_SCOPE)
 def place_song(
+    request: Request,
     song_id: str,
     payload: SongUsageRequest,
     session: Session = Depends(get_session),

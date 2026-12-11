@@ -63,7 +63,7 @@ def _post_score(client, headers, *, title, week, filename="score.png", expect=20
 def _upload_saved(client, headers, *, title, filename="library.png", expect=201):
     response = client.post(
         "/songs",
-        json={"title": title, "filename": filename, "content_type": "image/png"},
+        json={"title": title, "filename": filename, "content_type": "image/png", "size": 1000},
         headers=headers,
     )
     assert response.status_code == expect, response.text

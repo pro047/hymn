@@ -68,7 +68,7 @@ def _leader(client, payload: dict = LEADER) -> dict:
 def _upload(client, headers, title: str) -> str:
     response = client.post(
         "/songs",
-        json={"title": title, "filename": "score.png", "content_type": "image/png"},
+        json={"title": title, "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
     assert response.status_code == 201, response.text
@@ -114,7 +114,7 @@ def _edit(client, headers, score_id: str) -> dict:
 
 
 def _save_edit(client, headers, score_id: str) -> str:
-    signed = client.post(f"/scores/{score_id}/edited-file", headers=headers)
+    signed = client.post(f"/scores/{score_id}/edited-file", json={"size": 1000}, headers=headers)
     assert signed.status_code == 200, signed.text
     key = signed.json()["s3_key"]
     saved = client.put(
@@ -405,7 +405,7 @@ def test_a_deleted_songs_week_should_still_take_every_week_edit(client):
     assert renamed.json()["song_id"] is None
 
     # Act & Assert — draw on it, then clear the drawing
-    signed = client.post(f"/scores/{score_id}/edited-file", headers=leader)
+    signed = client.post(f"/scores/{score_id}/edited-file", json={"size": 1000}, headers=leader)
     assert signed.status_code == 200, signed.text
     saved = client.put(
         f"/scores/{score_id}/edit",
@@ -463,7 +463,7 @@ def test_uploading_the_deleted_songs_title_again_should_make_a_new_song(client):
     # Act
     response = client.post(
         "/songs",
-        json={"title": "은혜", "filename": "score.png", "content_type": "image/png"},
+        json={"title": "은혜", "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=leader,
     )
 
@@ -483,7 +483,7 @@ def test_uploading_the_deleted_songs_title_again_should_make_a_new_song(client):
     [
         ("POST", "/usages", {"week_of": NEXT_WEEK}),
         ("PATCH", "", {"title": "되살리기"}),
-        ("POST", "/file", {"filename": "rescan.png", "content_type": "image/png"}),
+        ("POST", "/file", {"filename": "rescan.png", "content_type": "image/png", "size": 1000}),
         ("DELETE", "", None),
     ],
     ids=["POST usages", "PATCH", "POST file", "DELETE again"],
