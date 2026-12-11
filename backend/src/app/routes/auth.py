@@ -20,11 +20,13 @@ from app.rate_limit import (
     REFRESH_LIMIT,
     ROTATE_JOIN_CODE_LIMIT,
     SIGNUP_LIMIT,
+    WITHDRAW_LIMIT,
     limiter,
 )
 from app.schemas.auth import (
     AuthChurch,
     AuthUser,
+    BlockingTeam,
     EmailCheckResponse,
     JoinCodeResponse,
     LoginRequest,
@@ -40,6 +42,7 @@ from app.schemas.auth import (
     SignupRequest,
     SignupResponse,
     TokenPair,
+    WithdrawRequest,
 )
 from app.services.auth import (
     AccountLockedError,
@@ -68,6 +71,12 @@ from app.services.team import (
     TeamChoiceRequiredError,
     sole_membership,
     team_church_label,
+)
+from app.services.withdraw import (
+    AccountGoneError,
+    WithdrawalBlockedError,
+    protected_church_id_from_env,
+    withdraw_account,
 )
 from app.utils.email import EmailSender, deliver_password_reset, get_email_sender
 
@@ -119,6 +128,7 @@ NOT_CHURCH_LEADER_MESSAGE = "교회 리더만 초대 코드를 관리할 수 있
 # Expired, already used, never issued — one sentence for all three, and it names
 # the only thing the caller can do about any of them.
 INVALID_RESET_TOKEN_MESSAGE = "재설정 링크가 만료되었거나 이미 사용되었습니다. 다시 요청해 주세요."
+WITHDRAWAL_BLOCKED_MESSAGE = "탈퇴하기 전에 정리해야 할 팀이 있습니다."
 
 
 def _auth_response(model: type[LoginResponse], result: AuthResult) -> LoginResponse:
@@ -252,6 +262,46 @@ def change_own_password(
         # 403 is also the truer word — the caller is authenticated, and it is
         # this one request that is refused.
         raise HTTPException(status_code=403, detail=INVALID_CURRENT_PASSWORD_MESSAGE) from None
+
+
+@router.post("/withdraw", status_code=204)
+@limiter.limit(WITHDRAW_LIMIT)
+def withdraw(
+    request: Request,
+    payload: WithdrawRequest,
+    user: User = Depends(get_signed_in_user),
+    session: Session = Depends(get_session),
+):
+    """Deletes the caller's account.
+
+    Signed-in user, not caller: an account with no team, or with several, can
+    still leave. `payload` is unused by the body — validating it is the
+    confirmation.
+
+    A refusal is a 409 (a 401 would sign the web client out) and wrote nothing,
+    so closing the session is enough to release the locks.
+    """
+    try:
+        withdraw_account(
+            session, user_id=user.id, protected_church_id=protected_church_id_from_env()
+        )
+    except AccountGoneError:
+        raise HTTPException(status_code=401, detail=SESSION_EXPIRED_MESSAGE) from None
+    except WithdrawalBlockedError as exc:
+        blocking_teams = [
+            BlockingTeam(
+                id=standing.team_id,
+                name=standing.team_name,
+                church_name=standing.church_label,
+                reason=outcome.value,
+            ).model_dump()
+            for standing, outcome in exc.blocking
+        ]
+        raise HTTPException(
+            status_code=409,
+            detail={"message": WITHDRAWAL_BLOCKED_MESSAGE, "blocking_teams": blocking_teams},
+        ) from None
+    session.commit()
 
 
 # response_class=Response so the 202 body is empty rather than the `null` that

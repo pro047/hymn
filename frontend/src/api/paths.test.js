@@ -107,6 +107,11 @@ describe("팀 경로 빌더", () => {
     expect(API_PATHS.authLogout).toBe(`${BASE}/auth/logout`);
     expect(API_PATHS.authPassword).toBe(`${BASE}/auth/password`);
   });
+
+  // AC-29
+  it("탈퇴 키는 /auth/withdraw 여야 한다 (AC-29)", () => {
+    expect(API_PATHS.authWithdraw).toBe(`${BASE}/auth/withdraw`);
+  });
 });
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));

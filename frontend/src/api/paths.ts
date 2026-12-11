@@ -42,6 +42,7 @@ export const API_PATHS = {
   // more than one team, so the roles come from GET /teams instead.
   authMe: `${API_BASE}/auth/me`,
   authPassword: `${API_BASE}/auth/password`,
+  authWithdraw: `${API_BASE}/auth/withdraw`,
   // Both live behind PASSWORD_RESET_ENABLED on the server, so a deployment
   // without that flag answers 404 here rather than 202/204.
   authPasswordResetRequest: `${API_BASE}/auth/password-reset/request`,

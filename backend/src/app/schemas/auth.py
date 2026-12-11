@@ -1,7 +1,7 @@
 import re
 import unicodedata
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import (
     AfterValidator,
@@ -184,6 +184,25 @@ class PasswordChangeRequest(BaseModel):
         if self.new_password == self.current_password:
             raise ValueError(PASSWORD_UNCHANGED_MESSAGE)
         return self
+
+
+# Typed by the person, and compared as typed: no trimming on either side.
+WITHDRAW_CONFIRM_PHRASE = "탈퇴"
+
+
+class WithdrawRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirm: Literal["탈퇴"]  # anything else is a 422 before the route runs
+
+
+class BlockingTeam(BaseModel):
+    """A team that has to be sorted out before its account can be deleted."""
+
+    id: str
+    name: str
+    church_name: str
+    reason: Literal["leader_handover_required", "protected_team"]
 
 
 class PasswordResetRequest(BaseModel):

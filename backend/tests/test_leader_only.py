@@ -193,6 +193,21 @@ def test_every_data_route_should_be_leader_only_or_explicitly_open_to_members():
     )
 
 
+# AC-20 — withdrawing is "signed in only": served, but not a team data route,
+# so neither the leader-only list nor the member-allowed list may name it.
+def test_withdraw_should_be_served_and_classified_as_signed_in_only_AC_20():
+    # Arrange
+    route = ("POST", "/auth/withdraw")
+    data_routes = isolation._served_routes() - isolation.NON_DATA_ROUTES
+
+    # Assert
+    assert route in isolation._served_routes()
+    assert route in isolation.NON_DATA_ROUTES
+    assert route not in data_routes
+    assert route not in LEADER_ONLY
+    assert route not in MEMBER_ALLOWED
+
+
 @pytest.mark.parametrize("route", sorted(LEADER_ONLY), ids=lambda route: f"{route[0]} {route[1]}")
 def test_a_member_should_be_refused_on_a_leader_only_route(client, sheet_reader, route):
     # Arrange

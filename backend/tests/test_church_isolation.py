@@ -59,6 +59,11 @@ NON_DATA_ROUTES = {
     # search reads Kakao, not the database.
     ("POST", "/teams"),
     ("GET", "/churches/search"),
+    # AC-20: withdrawing removes the caller's own account. It reads the
+    # caller's teams only to refuse or to delete teams the caller is alone in,
+    # and needs a signed-in account, not a team — so it is classified here,
+    # not as leader-only or member-allowed team data.
+    ("POST", "/auth/withdraw"),
 }
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 

@@ -217,6 +217,27 @@ describe("비밀번호 변경", () => {
   });
 });
 
+describe("마이페이지의 탈퇴", () => {
+  // AC-28
+  it("AC-28 마이페이지에 [탈퇴] 버튼이 보여야 한다", () => {
+    mockChangePassword();
+    renderAccount();
+
+    expect(screen.getByRole("button", { name: "탈퇴" })).toBeTruthy();
+    // The password form is still there next to it.
+    expect(screen.getByRole("button", { name: "비밀번호 변경" })).toBeTruthy();
+  });
+
+  // AC-28 — the withdraw card loads nothing on its own.
+  it("AC-28 마운트만으로는 요청이 0건이어야 한다", () => {
+    mockChangePassword();
+    renderAccount();
+
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+    expect(posted).toHaveLength(0);
+  });
+});
+
 describe("로그인 화면의 변경 안내", () => {
   it("그냥 로그인 화면에 오면 안내가 없어야 한다", () => {
     render(

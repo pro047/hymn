@@ -194,6 +194,82 @@ describe("처리방침의 수집 항목", () => {
   });
 });
 
+// The wording approved for M5 withdraw (DESIGN [결정] 1 — "예").
+const PRIVACY_RETENTION = [
+  "계정을 삭제할 때까지 보관합니다.",
+  "마이페이지에서 탈퇴하면 계정 정보는 지체 없이 지우며, 장애 복구용 데이터베이스 백업에는 삭제 후 최대 7일 동안 남았다가 자동으로 지워집니다.",
+  "다만 올린 악보 이미지 파일은 탈퇴로 바로 지워지지 않고, 별도 정리 작업 전까지 파일 저장소에 남습니다.",
+];
+const PRIVACY_DELETION = "로그인한 뒤 마이페이지의 [탈퇴] 버튼으로 직접 계정을 삭제할 수 있습니다.";
+const TERMS_DELETION = [
+  "마이페이지의 [탈퇴] 버튼으로 언제든 계정을 삭제할 수 있습니다.",
+  "혼자 속한 팀은 그 팀의 곡·악보·콘티와 함께 지워지고, 팀원이 있는 팀의 유일한 인도자는 인도자를 넘긴 뒤 탈퇴할 수 있습니다.",
+  "올린 악보 이미지 파일은 별도 정리 작업 전까지 파일 저장소에 남습니다.",
+];
+
+const squash = (text) => (text ?? "").replace(/\s+/g, " ").trim();
+
+/** The text of the <section> a level-2 heading opens, whitespace collapsed. */
+const sectionText = (heading) =>
+  squash(screen.getByRole("heading", { level: 2, name: heading }).closest("section")?.textContent);
+
+describe("처리방침 · 약관의 탈퇴 안내", () => {
+  // AC-30
+  it.each([
+    ["/privacy", "개인정보 처리방침"],
+    ["/terms", "이용약관"],
+  ])("AC-30 %s 에 '미정' 이 0건이고 '마이페이지' 와 '탈퇴' 가 있어야 한다", async (path, title) => {
+    fakeServer();
+
+    renderAt(path);
+    await screen.findByRole("heading", { level: 1, name: title });
+
+    const text = squash(document.body.textContent);
+    expect(text).not.toContain("미정");
+    expect(text).toContain("마이페이지");
+    expect(text).toContain("탈퇴");
+  });
+
+  // AC-30
+  it("AC-30 처리방침 3절은 탈퇴 경로와 악보 파일 잔존을 밝혀야 한다", async () => {
+    fakeServer();
+
+    renderAt("/privacy");
+    await screen.findByRole("heading", { level: 1, name: "개인정보 처리방침" });
+
+    const text = sectionText("3. 보유 기간");
+    for (const sentence of PRIVACY_RETENTION) {
+      expect(text).toContain(sentence);
+    }
+    // The old wording promised deletion "on request" through a channel that
+    // did not exist; it must not survive next to the new one.
+    expect(text).not.toContain("삭제 요청을 받으면");
+  });
+
+  // AC-30
+  it("AC-30 처리방침 4절은 마이페이지 [탈퇴] 버튼을 안내해야 한다", async () => {
+    fakeServer();
+
+    renderAt("/privacy");
+    await screen.findByRole("heading", { level: 1, name: "개인정보 처리방침" });
+
+    expect(sectionText("4. 삭제 요청 창구")).toContain(PRIVACY_DELETION);
+  });
+
+  // AC-30
+  it("AC-30 약관 4절은 탈퇴 방법과 팀·파일에 생기는 일을 밝혀야 한다", async () => {
+    fakeServer();
+
+    renderAt("/terms");
+    await screen.findByRole("heading", { level: 1, name: "이용약관" });
+
+    const text = sectionText("4. 이용 중단과 계정 삭제");
+    for (const sentence of TERMS_DELETION) {
+      expect(text).toContain(sentence);
+    }
+  });
+});
+
 const expectFooterLinks = () => {
   const footer = screen.getByRole("contentinfo");
   const terms = within(footer).getByRole("link", { name: "이용약관" });
@@ -263,6 +339,9 @@ const STYLED_SOURCES = [
   "../features/team/hooks/use-team-usage-count.js",
   "../features/team/components/first-use-guide.jsx",
   "./login-page.tsx",
+  // AC-31
+  "../features/account/withdraw-section.tsx",
+  "../lib/withdraw.ts",
 ];
 
 describe("새 화면의 토큰 규칙", () => {
