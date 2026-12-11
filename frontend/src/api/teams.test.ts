@@ -8,6 +8,7 @@ import {
   fetchMyTeams,
   fetchTeamJoinCode,
   fetchTeamMembers,
+  handOverLeadership,
   joinTeam,
   joinTeamByInvite,
   rotateTeamJoinCode,
@@ -320,6 +321,65 @@ describe("joinTeamByInvite", () => {
     const outcome = await joinTeamByInvite("abcd2345");
 
     expect(outcome.kind).toBe("failed");
+  });
+});
+
+// AC-16
+describe("handOverLeadership", () => {
+  const HANDOVER_FAILED_MESSAGE = "인도자를 넘기지 못했습니다.";
+
+  it("AC-16 그 팀의 leader-handover 주소로 user_id 를 JSON POST 하고 204 면 ok:true 를 돌려줘야 한다", async () => {
+    replyWith(204, null);
+
+    const outcome = await handOverLeadership("t1", "u2");
+
+    expect(outcome).toEqual({ ok: true });
+    const calls = vi.mocked(apiFetch).mock.calls;
+    expect(calls).toHaveLength(1);
+    const [url, init] = calls[0];
+    expect(url).toBe(API_PATHS.teamLeaderHandover("t1"));
+    expect(init?.method).toBe("POST");
+    expect(JSON.parse(String(init?.body))).toEqual({ user_id: "u2" });
+    expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+  });
+
+  it.each([
+    [403, "인도자만 할 수 있는 작업입니다."],
+    [404, "팀원을 찾을 수 없습니다."],
+    [409, "이미 인도자인 팀원입니다."],
+    [422, "자기 자신에게는 인도자를 넘길 수 없습니다."],
+  ])("AC-16 %i 이면 ok:false 와 서버 문구를 돌려줘야 한다", async (status, detail) => {
+    replyWith(status, { detail });
+
+    const outcome = await handOverLeadership("t1", "u2");
+
+    expect(outcome.ok).toBe(false);
+    expect(outcome.ok ? "" : alertMessageOf(outcome.error)).toBe(detail);
+  });
+
+  it("AC-16 204 가 아닌 2xx(200) 이면 넘긴 것으로 치지 않아야 한다", async () => {
+    replyWith(200, {});
+
+    const outcome = await handOverLeadership("t1", "u2");
+
+    expect(outcome.ok).toBe(false);
+  });
+
+  it("AC-16 detail 이 없는 실패면 기본 문구를 보여야 한다", async () => {
+    replyWith(500, null);
+
+    const outcome = await handOverLeadership("t1", "u2");
+
+    expect(outcome.ok ? "" : alertMessageOf(outcome.error)).toBe(HANDOVER_FAILED_MESSAGE);
+  });
+
+  it("AC-16 요청이 예외를 던지면 네트워크 문구로 ok:false 를 돌려줘야 한다", async () => {
+    vi.mocked(apiFetch).mockRejectedValue(new TypeError("Failed to fetch"));
+
+    const outcome = await handOverLeadership("t1", "u2");
+
+    expect(outcome.ok).toBe(false);
+    expect(outcome.ok ? "" : alertMessageOf(outcome.error)).toBe(NETWORK_MESSAGE);
   });
 });
 

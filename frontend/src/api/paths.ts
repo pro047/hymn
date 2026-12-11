@@ -59,4 +59,5 @@ export const API_PATHS = {
     `${teamBase(teamId)}/weeks/${encodeURIComponent(weekOf)}/pdf`,
   teamJoinCode: (teamId: string) => `${teamBase(teamId)}/join-code`,
   teamMembers: (teamId: string) => `${teamBase(teamId)}/members`,
+  teamLeaderHandover: (teamId: string) => `${teamBase(teamId)}/leader-handover`,
 };

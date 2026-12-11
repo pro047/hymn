@@ -196,6 +196,23 @@ export async function rotateTeamJoinCode(teamId: string): Promise<CodeOutcome> {
   return { ok: true, code: payload.code };
 }
 
+export type HandoverOutcome = { ok: true } | { ok: false; error: ApiError };
+
+/** Makes a member the team's leader; the caller becomes a member. */
+export async function handOverLeadership(teamId: string, userId: string): Promise<HandoverOutcome> {
+  const response = await send(API_PATHS.teamLeaderHandover(teamId), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user_id: userId }),
+  });
+  if (isApiError(response)) return { ok: false, error: response };
+  // 204 only: anything else is not a handover that happened.
+  if (response.status !== 204) {
+    return { ok: false, error: await readApiError(response, "인도자를 넘기지 못했습니다.", []) };
+  }
+  return { ok: true };
+}
+
 export type MembersOutcome = { ok: true; members: TeamMember[] } | { ok: false; error: ApiError };
 
 export async function fetchTeamMembers(teamId: string): Promise<MembersOutcome> {

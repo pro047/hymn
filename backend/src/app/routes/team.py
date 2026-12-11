@@ -1,18 +1,36 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.deps import Caller, get_signed_in_user, require_leader
+from app.deps import LEADER_ONLY_MESSAGE, Caller, get_signed_in_user, require_leader
 from app.models import Team, User
-from app.rate_limit import CREATE_TEAM_LIMIT, JOIN_TEAM_LIMIT, ROTATE_JOIN_CODE_LIMIT, limiter
+from app.rate_limit import (
+    CREATE_TEAM_LIMIT,
+    JOIN_TEAM_LIMIT,
+    LEADER_HANDOVER_LIMIT,
+    ROTATE_JOIN_CODE_LIMIT,
+    limiter,
+)
 from app.routes.auth import INVALID_JOIN_CODE_MESSAGE
 from app.schemas.auth import JoinCodeResponse
-from app.schemas.team import CreateTeamRequest, JoinTeamRequest, TeamMember, TeamSummary
+from app.schemas.team import (
+    CreateTeamRequest,
+    JoinTeamRequest,
+    LeaderHandoverRequest,
+    TeamMember,
+    TeamSummary,
+)
 from app.services.team import (
     AlreadyMemberError,
+    CannotHandOverToSelfError,
     ChurchNotFoundError,
+    HandoverTargetAlreadyLeaderError,
+    HandoverTargetNotFoundError,
+    HandoverTeamGoneError,
     InvalidJoinCodeError,
+    NotTeamLeaderError,
     create_team,
+    hand_over_leadership,
     join_team_by_code,
     my_teams,
     rotate_team_join_code,
@@ -24,6 +42,9 @@ from app.services.team import (
 ALREADY_MEMBER_MESSAGE = "이미 속한 팀입니다."
 TEAM_MISSING_MESSAGE = "팀을 찾을 수 없습니다."
 CHURCH_NOT_FOUND_MESSAGE = "교회를 찾을 수 없습니다."
+SELF_HANDOVER_MESSAGE = "자기 자신에게는 인도자를 넘길 수 없습니다."
+HANDOVER_TARGET_MISSING_MESSAGE = "팀원을 찾을 수 없습니다."
+HANDOVER_TARGET_ALREADY_LEADER_MESSAGE = "이미 인도자인 팀원입니다."
 
 # The account's own teams and joining one: about the person, not about any one
 # team, so nothing here asks which team the request is for.
@@ -153,3 +174,37 @@ def rotate_join_code_of_team(
     code = rotate_team_join_code(session, team)
     session.commit()
     return JoinCodeResponse(code=code)
+
+
+@team_router.post("/leader-handover", status_code=204)
+@limiter.limit(LEADER_HANDOVER_LIMIT)
+def hand_over_team_leader(
+    request: Request,
+    payload: LeaderHandoverRequest,
+    caller: Caller = Depends(require_leader),
+    session: Session = Depends(get_session),
+):
+    """Makes a member the team's leader; the caller becomes a member."""
+    # No rollback on refusal: nothing was written, and closing the session
+    # releases the team row's lock.
+    try:
+        hand_over_leadership(
+            session,
+            team_id=caller.team_id,
+            from_user_id=caller.user.id,
+            to_user_id=payload.user_id,
+        )
+    except CannotHandOverToSelfError:
+        raise HTTPException(status_code=422, detail=SELF_HANDOVER_MESSAGE) from None
+    except NotTeamLeaderError:
+        raise HTTPException(status_code=403, detail=LEADER_ONLY_MESSAGE) from None
+    except HandoverTargetNotFoundError:
+        raise HTTPException(status_code=404, detail=HANDOVER_TARGET_MISSING_MESSAGE) from None
+    except HandoverTargetAlreadyLeaderError:
+        raise HTTPException(
+            status_code=409, detail=HANDOVER_TARGET_ALREADY_LEADER_MESSAGE
+        ) from None
+    except HandoverTeamGoneError:
+        raise HTTPException(status_code=404, detail=TEAM_MISSING_MESSAGE) from None
+    session.commit()
+    return Response(status_code=204)
