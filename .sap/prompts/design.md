@@ -1,38 +1,37 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### M5 5.7b — 업로드 크기 상한 (2026-12-09, 사람 결정 — `.claude/plan-community.md` 7-2 M5 5.7 · L3)
+#### M5 5.8 M-a — 인도자 넘기기 (F4-07) (2026-12-11, 사람 결정 — `.claude/plan-community.md` 8-10 F4-07)
 
-배경: 업로드는 presigned PUT 이고 서명에 Bucket · Key 만 들어간다(`backend/src/app/utils/s3.py:36-44` · 주석 `:124`). 그래서 S3 가 크기를 거부하지 않는다. 5.7a(`626ba1f`)로 URL 발급 **횟수**에는 상한이 생겼고, 이 과제는 파일 하나의 **크기**에 상한을 건다.
-
-방식 (사람 결정 2026-12-09):
-- **(나) presigned PUT 에 Content-Length 를 서명한다** — 클라이언트가 발급 요청에 파일 크기를 보내고, 서버가 상한을 넘으면 거부하고, 넘지 않으면 그 크기를 서명에 넣어 URL 을 돌려준다. 다른 크기로 PUT 하면 서명이 어긋나 S3 가 거부해야 한다
-- **전환 조건**: 설계 단계에서 실측해(아래 요구 1) 서명된 URL 에 다른 크기로 PUT 했을 때 **거부되지 않으면** (나)를 버리고 **(가) presigned POST + `content-length-range` 정책**으로 간다. 그 경우 응답 모양(`upload_url` → `url` + `fields`)과 프론트 업로드 3곳이 바뀐다 — 설계에 실측 출력을 근거로 적는다
+배경: 5.8(삭제 절차)의 사용자 통로를 **[계정 삭제] = 회원 탈퇴 버튼**으로 정했다(사람 결정 2026-12-11). 탈퇴 규칙도 함께 정했다: **팀의 유일한 인도자가 탈퇴할 때 — 혼자인 팀이면 팀도 삭제, 팀원이 있으면 탈퇴를 막고 "인도자를 넘긴 뒤" 로 안내**. 이 규칙은 **탈퇴할 때에 한해** 11-20 결정("인도자 최소 1명 규칙은 강제하지 않는다", plan 8-10)을 대체한다. 그 안내의 출구가 이 과제다. 탈퇴(M-b)는 다음 과제다.
+지금은 팀당 인도자가 팀을 만든 1명뿐이고(PRD `docs/prd/f-3-signup.md` §9-0) 역할을 바꾸는 라우트가 없다(`routes/team.py` 라우트 6개 실측).
 
 요구 (번호가 검증 기준이 된다):
-1. **설계 첫 단계 실측**: dev MinIO(`hymn-minio-1`, :9000)에 boto3 `generate_presigned_url("put_object", Params={..., "ContentLength": n})` 로 서명한 URL 에 ① 같은 크기 ② 더 큰 크기 ③ 더 작은 크기로 PUT 해 상태 코드를 적는다. URL 의 `X-Amz-SignedHeaders` 에 `content-length` 가 들어가는지도 적는다. 이 결과로 (나) · (가)를 확정한다
-2. 업로드 URL 을 발급하는 4개 라우트(`POST /songs` · `POST /songs/{id}/file` · `POST /scores/{id}/file` · `POST /scores/{id}/edited-file`)가 모두 크기 상한을 강제한다. 무팀 · `/teams/{team_id}` 두 경로 모두
-3. 상한은 기존 `MAX_OBJECT_BYTES`(20MB, `s3.py:130` — 근거 주석: 운영 최대 악보 1.20MB · 중앙값 137KB)를 그대로 쓴다. 값을 둘로 나누지 않는다 — PDF 생성이 읽을 수 있는 크기와 올릴 수 있는 크기가 같아야 올린 악보가 PDF 에서 빠지지 않는다
-4. 크기는 **필수**다 — 생략하면 거부한다(생략을 허용하면 상한이 없는 것과 같다). 0 이하 · 상한 초과도 거부한다. 거부 응답은 기존 오류 모양(`detail`)이고 프론트가 **한국어 문구**를 보인다
-5. 프론트 3곳이 실제 파일 크기를 보낸다 — `frontend/src/features/score/hooks/use-scores.js:91`(새 곡) · `:131`(`uploadReplacementFile`) · `frontend/src/features/conti/hooks/use-score-edit.js:105`(편집 저장 — 지금 본문이 없다. `dataUrlToBlob(dataUrl)` 의 크기를 보낸다). 20MB 를 넘는 파일을 고르면 사용자가 한국어 문구를 본다
-6. 커밋된 테스트: (a) 4개 라우트 × (정상 · 생략 · 0 · 상한 초과) 응답 (b) **발급된 URL 의 `X-Amz-SignedHeaders` 에 `content-length` 가 있다**(로컬 계산이라 CI 에서 돈다 — CI 에는 MinIO 가 없다, `.github/workflows/ci.yml:17-26` services 는 postgres 뿐) (c) 프론트 3곳이 `size` 를 보내는지 · 거부 문구가 보이는지
-7. 기존 테스트의 발급 요청 본문에 `size` 를 더하는 것은 입력 변경이라 허용한다(`test_song_edit.py` · `test_song_library.py` · `test_score_edit.py` · `test_score_file_replace.py` 등). 응답 기대값을 바꾸면 근거를 적는다
-8. 새 라우트를 만들지 않는다 — `test_leader_only.py` 분류 · 5.7a 의 횟수 제한(`test_song_score_rate_limit.py`)은 그대로 통과해야 한다
-9. **[사람 확인 필요]** dev 에서 Playwright 로 ① 새 곡 업로드 ② 기존 곡 파일 교체 ③ 편집기 저장이 성공하고 ④ 20MB 초과 파일이 한국어 문구로 거부되는지 — 파이프라인 밖에서 한다
+1. **넘기기**(사람 결정 — "인도자 추가" 아님): 인도자가 같은 팀의 팀원 한 명을 고르면, 한 트랜잭션에서 **상대 = leader, 나 = member** 가 된다. 넘긴 뒤 그 팀의 인도자는 정확히 1명이다
+2. 새 라우트는 팀 접두 경로(`/teams/{team_id}/…`, `team_router`)에 둔다. 인도자 전용(`require_leader`) — 팀원이 부르면 403(기존 `LEADER_ONLY_DETAIL`)
+3. 거부: 대상이 그 팀 소속이 아니면(다른 팀 · 없는 계정) 404 · 자기 자신이면 422(또는 설계가 근거를 대는 코드) · 이미 인도자인 대상은 설계가 정한다. 거부되면 DB 의 역할이 하나도 바뀌지 않는다
+4. **경합**: 넘기기와 넘기기(또는 다른 역할 변경)가 동시에 들어와도 인도자가 0명이나 2명이 되지 않는다 — 앱의 if 검사가 아니라 **행 잠금**(`SELECT … FOR UPDATE` 등)으로 막는다(plan 8-10 함정). 테스트로 고정한다(기존 동시성 테스트 방식: `backend/tests/test_auth_concurrency.py`)
+5. 넘긴 직후 **전 인도자의 다음 요청은 팀원 권한**이다 — 역할은 요청마다 membership 에서 읽으므로(`deps.py:103-126`) 토큰 재발급이 필요 없음을 테스트로 고정한다(전 인도자의 쓰기 라우트 하나 → 403, 새 인도자 → 성공)
+6. 횟수 제한을 건다 — 기존 `rate_limit.py` 상수 방식, 값은 인증된 드문 작업의 천장(`ROTATE_JOIN_CODE_LIMIT` 등 `10/minute`)을 따르고 근거 주석
+7. 새 라우트를 `backend/tests/test_leader_only.py` 분류에 넣는다(FR-9)
+8. **웹 — 팀 관리(W19, `frontend/src/pages/team-manage-page.tsx`)**: 팀원 행마다 [인도자 넘기기]. 확인 대화상자("○○님에게 인도자를 넘기면 나는 팀원이 됩니다" 수준 — 문구는 설계가 정한다)를 거친다. 성공하면 내 팀 목록(역할)을 다시 받아, **로그아웃 없이** 인도자 전용 화면 · 버튼이 사라진다(팀 관리 화면에 머물 수 없으면 그 팀 콘티 또는 메인으로)
+9. 커밋된 테스트: 백엔드 요구 1~7 · 프론트(버튼 표시 · 확인 · 성공 뒤 이동 · 실패 문구)
+10. **[사람 확인 필요]** dev Playwright 로 두 계정(인도자 A · 팀원 B): A 가 B 에게 넘김 → A 화면에서 인도자 메뉴가 사라짐 · B 가 다시 들어오면 팀 관리 · 곡 올리기가 보임 — 파이프라인 밖에서 한다
+11. 색 · 글자는 디자인 토큰만 — 새 코드 `rg "stone-|text-\[[0-9]|bg-white|text-white|red-[0-9]"` 0건
 
-사실 (설계가 다시 재지 않아도 되는 것 — 2026-12-09 런처 세션 코드 확인):
-- 발급 요청 스키마: `SongUploadRequest`(`schemas/song.py:33`) · `ScoreFileUploadRequest`(`schemas/score.py:43`, 두 `/file` 라우트 공용) · `edited-file` 은 본문 없음(`routes/score.py:254-276`)
-- 프론트의 S3 PUT 은 `fetch(url, {method: "PUT", body})` — Content-Length 는 브라우저가 실제 body 크기로 붙인다
-- Flutter 앱(`hymn_app/lib`)에 `upload` · `presign` 0건(실측) — 앱은 업로드하지 않는다
-- 테스트는 S3 를 부르지 않는다 — presign 은 로컬 SigV4 계산(`s3.py:15-19` 주석)이고 `backend/tests` 에 MinIO 참조 0건(실측)
-- 배포 창: 프론트 · 백엔드는 함께 배포되지만 **열려 있던 옛 번들은 `size` 를 안 보내 새로고침 전까지 업로드가 거부된다** — 받아들인다(요구 4)
+사실 (2026-12-11 런처 세션 코드 확인):
+- `memberships`: `role` Enum(`leader` · `member`) · `uq_memberships_user_team`(`models.py:132-146`)
+- 역할은 요청마다 그 팀의 membership 행에서 읽는다(`deps.py:103-126` · `require_leader` `:141-150`). 토큰 클레임의 역할은 쓰지 않는다
+- 팀원 목록 `GET /teams/{id}/members` → `TeamMember{user_id, name, role, joined_at}`(`routes/team.py:126-139` · `schemas/team.py:30-37`)
+- 프론트: `frontend/src/api/teams.ts` · `api/paths.ts` · `pages/team-manage-page.tsx` · `features/team/components/my-teams-section.tsx`
+- 운영: 팀원이 있는 팀 0개(11-29 SSM memberships 1 — 이후 미측정)
+- 스키마 변경 없음(추정 — role 칸이 이미 있다). 스키마를 바꿔야 하면 설계에 근거를 적는다
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 운영 S3 에서의 거부 실측 — 배포 뒤 사람이 한다(MinIO 와 S3 가 다를 수 있다 — 설계는 [사실] 로 남긴다)
-- 이미 올라간 객체의 크기 점검 · 정리 · 파일 형식(MIME) 검증
-- 횟수 제한 값 변경(5.7a) · 반송 감지 · SES · 이메일 확인(F-3b) · 삭제 절차(5.8)
-- Flutter 앱 · 새 패키지 추가
+- 회원 탈퇴 · 팀 삭제 · S3 정리(M-b, 다음 과제) · 인도자 "추가"(2명 이상) · 팀 나가기 · 팀원 내보내기(F4-06)
+- 인도자 최소 1명 규칙을 다른 경로(내보내기 등)에 거는 것 — 탈퇴에 한한 결정이다
+- Flutter 앱 · 새 패키지 추가 · 처리방침 문구(M-b 에서)
 
-알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:652` "상자를 나중에 재도 악보가 상자를 채워야 한다" — 머신 부하가 높을 때만 실패하고 그 파일만 다시 돌리면 통과한다. 이 과제의 회귀로 판정하지 않는다
+알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:652` — 부하가 높을 때만 실패. 이 과제의 회귀로 판정하지 않는다
 
 > **낡은 과제 서술을 남겨두면 다음 실행이 그걸 읽는다.** 새 과제를 여기 쓰고,
 > 요구는 번호를 매겨 검증 가능한 문장으로 적는다 — 그 번호가 설계의 검증 기준이 된다.
