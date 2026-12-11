@@ -67,6 +67,7 @@ class Church:
         self.team_id = founded.json()["user"]["team_id"]
         self.leader = self._headers(founded.json())
         self.member = self._headers(joined.json())
+        self.member_user_id = joined.json()["user"]["id"]
         placed = file_usage(client, self.leader, title=SONG_TITLE, week=THIS_WEEK).json()
         self.song_id = placed["song_id"]
         self.score_id = placed["score_id"]
@@ -161,6 +162,12 @@ TEAM_LEADER_ONLY[("GET", "/teams/{team_id}/join-code")] = lambda c: (f"/teams/{c
 TEAM_LEADER_ONLY[("POST", "/teams/{team_id}/join-code")] = lambda c: (f"/teams/{c.team_id}/join-code", {})
 # AC-405: the team's member list is the leader's as well — 19.
 TEAM_LEADER_ONLY[("GET", "/teams/{team_id}/members")] = lambda c: (f"/teams/{c.team_id}/members", {})
+# AC-13: handing the team over is the leader's — 20. The body names the
+# church's member, so the leader's own request succeeds (a self-handover is 422).
+TEAM_LEADER_ONLY[("POST", "/teams/{team_id}/leader-handover")] = lambda c: (
+    f"/teams/{c.team_id}/leader-handover",
+    {"json": {"user_id": c.member_user_id}},
+)
 LEADER_ONLY.update(TEAM_LEADER_ONLY)
 
 
@@ -224,8 +231,9 @@ def test_a_member_should_still_list_the_churchs_scores(client):
 def test_the_team_routes_should_add_exactly_eighteen_leader_only_and_two_member_routes_AC_17():
     # Assert
     team_routes = {route for route in set(LEADER_ONLY) | MEMBER_ALLOWED if route[1].startswith("/teams/")}
-    assert len(TEAM_LEADER_ONLY) == 19
-    assert len(team_routes) == 21
+    # AC-13: the leader handover route makes it 20 leader-only, 22 in all.
+    assert len(TEAM_LEADER_ONLY) == 20
+    assert len(team_routes) == 22
     assert {route for route in MEMBER_ALLOWED if route[1].startswith("/teams/")} == {
         ("GET", "/teams/{team_id}/scores"),
         ("GET", "/teams/{team_id}/scores/{score_id}"),

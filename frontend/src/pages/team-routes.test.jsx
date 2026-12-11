@@ -6,7 +6,7 @@
  * two teams sees in each of them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import App from "../App";
@@ -114,6 +114,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   localStorage.clear();
 });
 
@@ -331,5 +332,86 @@ describe("두 팀에 속한 계정", () => {
     expect(dataUrls.length).toBeGreaterThan(0);
     expect(dataUrls.filter((url) => !/\/teams\/[^/]+\/(scores|songs|weeks)/.test(url))).toEqual([]);
     expect(urls.filter((url) => /\/auth\/me|\/auth\/church\/join-code/.test(url))).toEqual([]);
+  });
+});
+
+// AC-22 — after handing the team over, the old leader's own screen turns into
+// a member's without signing out: the conti route's TeamLayout asks GET /teams
+// again and draws what the new role allows.
+describe("인도자 넘기기 뒤의 화면", () => {
+  /** A server whose GET /teams answers by whether the handover has happened. */
+  function handoverServer() {
+    let handedOver = false;
+    const fetchMock = vi.fn((input, init) => {
+      const path = new URL(String(input), "http://test").pathname;
+      const method = init?.method ?? "GET";
+      if (method === "POST" && path.endsWith("/teams/t1/leader-handover")) {
+        handedOver = true;
+        return reply(204, null);
+      }
+      if (method === "GET" && /\/teams$/.test(path)) {
+        return reply(200, [team("t1", handedOver ? "member" : "leader")]);
+      }
+      if (method === "GET" && path.endsWith("/teams/t1/members")) {
+        return reply(200, [
+          { user_id: "u2", name: "김팀원", role: "member", joined_at: "2026-10-08T09:30:00" },
+        ]);
+      }
+      if (method === "GET" && path.endsWith("/teams/t1/join-code")) {
+        return reply(200, { code: "abcd2345" });
+      }
+      if (method === "GET" && path.endsWith("/teams/t1/scores")) {
+        return reply(200, [scoreOf("s1", "은혜", W)]);
+      }
+      return reply(404, { detail: "Not Found" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  const requestsOf = (fetchMock) =>
+    fetchMock.mock.calls.map(([input, init]) => ({
+      method: init?.method ?? "GET",
+      path: new URL(String(input), "http://test").pathname,
+    }));
+
+  // AC-22
+  it("AC-22 팀원에게 넘기면 로그아웃 없이 팀원 콘티로 바뀌고 보관함·팀 관리 메뉴가 사라져야 한다", async () => {
+    const fetchMock = handoverServer();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderRoutes("/teams/t1/manage");
+
+    // Before: the leader's menu, which also proves the queries below can see it.
+    const handover = await screen.findByRole("button", { name: "김팀원님에게 인도자 넘기기" });
+    const menu = screen.getByRole("navigation", { name: "주 메뉴" });
+    expect(within(menu).getByRole("link", { name: "보관함" })).toBeTruthy();
+    expect(within(menu).getByRole("link", { name: "팀 관리" })).toBeTruthy();
+
+    fireEvent.click(handover);
+
+    // After: a member's conti — the sheet, and nothing to press.
+    expect(await screen.findByRole("img", { name: "은혜" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "은혜 편집" })).toBeNull();
+    expect(screen.queryAllByRole("button", { name: /위로|아래로|편집|PDF 내려받기/ })).toHaveLength(
+      0
+    );
+    const menuAfter = screen.getByRole("navigation", { name: "주 메뉴" });
+    expect(within(menuAfter).queryByRole("link", { name: "보관함" })).toBeNull();
+    expect(within(menuAfter).queryByRole("link", { name: "팀 관리" })).toBeNull();
+    await settle();
+
+    const calls = requestsOf(fetchMock);
+    expect(calls.filter((c) => c.method === "GET" && /\/teams$/.test(c.path))).toHaveLength(2);
+    expect(
+      calls.filter((c) => c.method === "POST" && c.path.endsWith("/teams/t1/leader-handover"))
+    ).toHaveLength(1);
+    expect(calls.filter((c) => c.path.endsWith("/teams/t1/scores")).length).toBeGreaterThanOrEqual(
+      1
+    );
+    expect(calls.filter((c) => c.path.includes("/weeks/"))).toHaveLength(0);
+
+    // Not signed out, not refreshed: the same token, and no /auth/ request.
+    expect(localStorage.getItem("hymn_access_token")).toBe("token");
+    expect(calls.filter((c) => c.path.includes("/auth/"))).toHaveLength(0);
   });
 });

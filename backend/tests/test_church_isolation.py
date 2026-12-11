@@ -393,6 +393,10 @@ CASES.update(TEAM_CASES)
 # registered on its own rather than in TEAM_ROUTE_REQUESTS (which mirrors the
 # old routes one for one).
 CASES[("GET", "/teams/{team_id}/members")] = _on_the_owners_team("GET", lambda w: ("/members", {}))
+# AC-14: handing a team over exists only under a team's address as well.
+CASES[("POST", "/teams/{team_id}/leader-handover")] = _on_the_owners_team(
+    "POST", lambda w: ("/leader-handover", {"json": {"user_id": str(uuid4())}})
+)
 
 
 # AC-16

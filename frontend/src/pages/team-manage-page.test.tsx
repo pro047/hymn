@@ -15,8 +15,9 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useParams } from "react-router-dom";
 
+import { upcomingSundayOf } from "../lib/dates";
 import TeamManagePage from "./team-manage-page";
 
 const TEAM = { name: "작은샘골 찬양팀", churchName: "작은샘골사랑의교회" };
@@ -32,17 +33,26 @@ type Reply = { status?: number; body?: unknown };
 
 /** Every request the page made, as "METHOD pathname", in call order. */
 let requests: string[] = [];
+/** The parsed JSON bodies of every POST /teams/t1/leader-handover, in call order. */
+let handoverBodies: unknown[] = [];
 
 function mockApi({
   code = "abcd2345",
   rotate,
   members = { body: MEMBERS },
+  handover = { status: 204, body: null },
+  handoverGate,
 }: {
   code?: string;
   rotate?: Reply;
   members?: Reply;
+  /** The answer to POST /teams/t1/leader-handover. */
+  handover?: Reply;
+  /** When given, the handover answer waits for this promise. */
+  handoverGate?: Promise<void>;
 } = {}) {
   requests = [];
+  handoverBodies = [];
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -56,6 +66,12 @@ function mockApi({
         reply = rotate ?? { body: {} };
       } else if (url.pathname.endsWith("/teams/t1/members") && method === "GET") {
         reply = members;
+      } else if (url.pathname.endsWith("/teams/t1/leader-handover") && method === "POST") {
+        handoverBodies.push(init?.body == null ? null : JSON.parse(String(init.body)));
+        const answer = handover;
+        const status = answer.status ?? 200;
+        const response = { ok: status < 400, status, json: async () => answer.body } as Response;
+        return (handoverGate ?? Promise.resolve()).then(() => response);
       } else {
         reply = { status: 404, body: { detail: "Not Found" } };
       }
@@ -434,5 +450,169 @@ describe("팀원 목록", () => {
     await screen.findByText("abcd2345");
 
     expect(requests.filter((r) => r.includes("/auth/"))).toHaveLength(0);
+  });
+});
+
+// AC-17 … AC-21 — handing the team to one of its members (F4-07).
+const HANDOVER_BUTTON = /님에게 인도자 넘기기$/;
+const handoverButton = (name: string) =>
+  screen.getByRole("button", { name: `${name}님에게 인도자 넘기기` });
+const handoverPosts = () =>
+  posts().filter((request) => request.endsWith("/teams/t1/leader-handover"));
+
+/** The manage page at its address, beside a marker for the conti it may move to. */
+function ContiMarker() {
+  const { week } = useParams();
+  return <p data-testid="conti-marker">{`콘티 ${week}`}</p>;
+}
+
+const renderManageRoute = () =>
+  render(
+    <MemoryRouter initialEntries={["/teams/t1/manage"]}>
+      <Routes>
+        <Route path="/teams/t1/manage" element={<TeamManagePage teamId="t1" team={TEAM} />} />
+        <Route path="/teams/t1/conti/:week" element={<ContiMarker />} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+describe("인도자 넘기기", () => {
+  // AC-17
+  it("AC-17 인도자로 보면 팀원 행마다 버튼이 있고 인도자인 나의 행에는 없어야 한다", async () => {
+    signInAs("u1");
+    mockApi();
+    renderManagePage();
+    await screen.findByText("팀원 3명");
+
+    const names = screen
+      .getAllByRole("button", { name: HANDOVER_BUTTON })
+      .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+    expect(names).toEqual(["김팀원님에게 인도자 넘기기", "박팀원님에게 인도자 넘기기"]);
+    expect(handoverButton("김팀원").textContent).toContain("인도자 넘기기");
+  });
+
+  // AC-17
+  it("AC-17 내가 팀원 목록의 팀원이면 내 행에는 버튼이 없어야 한다", async () => {
+    signInAs("u2");
+    mockApi();
+    renderManagePage();
+    await screen.findByText("팀원 3명");
+
+    expect(screen.queryByRole("button", { name: "김팀원님에게 인도자 넘기기" })).toBeNull();
+    expect(handoverButton("박팀원")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "이진성님에게 인도자 넘기기" })).toBeNull();
+  });
+
+  // AC-18
+  it("AC-18 확인을 취소하면 넘기기 요청을 보내지 않아야 한다", async () => {
+    signInAs("u1");
+    mockApi();
+    renderManagePage();
+    await screen.findByText("팀원 3명");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    fireEvent.click(handoverButton("김팀원"));
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledWith(
+      "김팀원님에게 인도자를 넘기면 나는 팀원이 되어 팀 관리 · 곡 올리기를 할 수 없습니다. 계속할까요?"
+    );
+    await waitFor(() => expect(handoverButton("김팀원")).toBeTruthy());
+    expect(posts()).toHaveLength(0);
+    expect(requests).toHaveLength(2);
+  });
+
+  // AC-19
+  it("AC-19 확인하고 204 면 u2 를 본문에 담아 한 번 POST 하고 다가오는 주일의 콘티로 이동해야 한다", async () => {
+    signInAs("u1");
+    mockApi();
+    renderManageRoute();
+    await screen.findByText("팀원 3명");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    fireEvent.click(handoverButton("김팀원"));
+
+    const marker = await screen.findByTestId("conti-marker");
+    expect(marker.textContent).toBe(`콘티 ${upcomingSundayOf()}`);
+    expect(handoverPosts()).toHaveLength(1);
+    expect(posts()).toHaveLength(1);
+    expect(handoverBodies).toEqual([{ user_id: "u2" }]);
+    expect(screen.queryByText("팀원 3명")).toBeNull();
+  });
+
+  // AC-20
+  it.each([
+    [409, "이미 인도자인 팀원입니다."],
+    [404, "팀원을 찾을 수 없습니다."],
+  ])(
+    "AC-20 %i 이면 실패 제목과 서버 문구를 보이고 화면에 머물며 버튼이 다시 눌려야 한다",
+    async (status, detail) => {
+      signInAs("u1");
+      mockApi({ handover: { status, body: { detail } } });
+      renderManageRoute();
+      await screen.findByText("팀원 3명");
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+
+      fireEvent.click(handoverButton("김팀원"));
+
+      expect(await screen.findByText("인도자 넘기기 실패")).toBeTruthy();
+      expect(screen.getByText(detail)).toBeTruthy();
+      expect(screen.queryByTestId("conti-marker")).toBeNull();
+      expect(screen.getByText("팀원 3명")).toBeTruthy();
+      await waitFor(() =>
+        expect((handoverButton("김팀원") as HTMLButtonElement).disabled).toBe(false)
+      );
+      expect((handoverButton("박팀원") as HTMLButtonElement).disabled).toBe(false);
+      expect(handoverPosts()).toHaveLength(1);
+
+      // Enabled for real: a second attempt reaches the server again.
+      fireEvent.click(handoverButton("김팀원"));
+      await waitFor(() => expect(handoverPosts()).toHaveLength(2));
+    }
+  );
+
+  // AC-20
+  it("AC-20 실패하기 전에는 실패 알림이 없어야 한다", async () => {
+    signInAs("u1");
+    mockApi();
+    renderManagePage();
+    await screen.findByText("팀원 3명");
+
+    expect(screen.queryByText("인도자 넘기기 실패")).toBeNull();
+  });
+
+  // AC-21
+  it("AC-21 응답을 기다리는 동안 모든 넘기기 버튼이 막히고 다시 눌러도 POST 는 한 번이어야 한다", async () => {
+    signInAs("u1");
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockApi({
+      handover: { status: 409, body: { detail: "이미 인도자인 팀원입니다." } },
+      handoverGate: gate,
+    });
+    renderManagePage();
+    await screen.findByText("팀원 3명");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    fireEvent.click(handoverButton("김팀원"));
+    await waitFor(() => expect(handoverPosts()).toHaveLength(1));
+
+    const kim = handoverButton("김팀원") as HTMLButtonElement;
+    const park = handoverButton("박팀원") as HTMLButtonElement;
+    expect(kim.disabled).toBe(true);
+    expect(park.disabled).toBe(true);
+    expect(kim.textContent).toContain("넘기는 중...");
+    expect(park.textContent).not.toContain("넘기는 중...");
+
+    fireEvent.click(kim);
+    fireEvent.click(park);
+    expect(handoverPosts()).toHaveLength(1);
+    expect(confirm).toHaveBeenCalledTimes(1);
+
+    release();
+    expect(await screen.findByText("인도자 넘기기 실패")).toBeTruthy();
+    expect(handoverPosts()).toHaveLength(1);
   });
 });

@@ -67,6 +67,12 @@ CHECK_EMAIL_LIMIT = "10/minute"
 # ROTATE is authenticated and once-in-a-while, and is limited only so
 # a stolen token cannot churn a church's code faster than its members can be told.
 ROTATE_JOIN_CODE_LIMIT = "10/minute"
+# Authenticated and once-in-a-while, like ROTATE: a team changes hands a few
+# times in its life. A call that reaches the service takes the team row's lock,
+# so the cap keeps a client stuck in a retry loop (or a script on a leader's
+# token) from queueing on that lock. A plain @limiter.limit keys on the URL, so
+# the budget is per address per team, like ROTATE's.
+LEADER_HANDOVER_LIMIT = "10/minute"
 # Authenticated, but the code is a guessable-in-principle secret and this is the
 # route that tests guesses against every team at once, so it is capped like the
 # other credential checks.

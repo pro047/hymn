@@ -2,7 +2,7 @@ import datetime as dt
 import secrets
 import uuid
 
-from sqlalchemy import case
+from sqlalchemy import case, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -38,6 +38,26 @@ class ChurchNotFoundError(Exception):
 
 class TeamChoiceRequiredError(Exception):
     """The account belongs to more than one team and the request named none."""
+
+
+class CannotHandOverToSelfError(Exception):
+    """The leader named their own account as the next leader."""
+
+
+class NotTeamLeaderError(Exception):
+    """Read under the team's lock, the caller no longer leads the team."""
+
+
+class HandoverTargetNotFoundError(Exception):
+    """The named account holds no membership in the team (or does not exist)."""
+
+
+class HandoverTargetAlreadyLeaderError(Exception):
+    """The named account already leads the team."""
+
+
+class HandoverTeamGoneError(Exception):
+    """The team's row was deleted after the request had been let in."""
 
 
 def default_team_of(session: Session, church_id: str) -> Team | None:
@@ -114,6 +134,62 @@ def team_members(session: Session, *, team_id: str) -> list[tuple[Membership, Us
         .all()
     )
     return [(membership, user) for membership, user in rows]
+
+
+def handover_refusal(caller_role: str | None, target_role: str | None) -> type[Exception] | None:
+    """Which refusal applies, or None when the handover may proceed.
+
+    The caller is judged first, so someone who does not lead the team learns
+    nothing about the account they named.
+    """
+    if caller_role != "leader":
+        return NotTeamLeaderError
+    if target_role is None:
+        return HandoverTargetNotFoundError
+    if target_role == "leader":
+        return HandoverTargetAlreadyLeaderError
+    return None
+
+
+def hand_over_leadership(
+    session: Session, *, team_id: str, from_user_id: str, to_user_id: str
+) -> None:
+    """Makes to_user the team's leader and from_user a member. The caller commits.
+
+    Every path that changes a role in a team must take that team's row FOR
+    UPDATE first, so that such changes happen one at a time. The memberships are
+    then re-read with populate_existing: the verdict must not depend on what the
+    caller's session already holds, which a lock alone would not refresh.
+    """
+    if from_user_id == to_user_id:
+        raise CannotHandOverToSelfError
+
+    locked = session.execute(
+        select(Team.id).where(Team.id == team_id).with_for_update()
+    ).scalar_one_or_none()
+    if locked is None:
+        raise HandoverTeamGoneError
+
+    rows = session.scalars(
+        select(Membership)
+        .where(
+            Membership.team_id == team_id,
+            Membership.user_id.in_((from_user_id, to_user_id)),
+        )
+        .execution_options(populate_existing=True)
+    )
+    memberships = {membership.user_id: membership for membership in rows}
+    caller = memberships.get(from_user_id)
+    target = memberships.get(to_user_id)
+    refusal = handover_refusal(
+        caller.role if caller else None, target.role if target else None
+    )
+    if refusal is not None:
+        raise refusal
+
+    target.role = "leader"
+    caller.role = "member"
+    session.flush()
 
 
 def _codes_match(offered: str, stored: str) -> bool:
