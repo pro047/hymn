@@ -56,11 +56,16 @@ export default function WithdrawSection() {
         <h2 className="text-title font-medium text-ink-2">탈퇴</h2>
         {isConfirming ? (
           <form className="space-y-4" onSubmit={handleSubmit}>
-            <p className="text-meta text-muted">
-              되돌릴 수 없습니다. 혼자 속한 팀은 팀과 그 팀의 곡·악보·콘티까지 함께 지워집니다. 다른
-              팀원이 있는 팀에서는 내 소속만 빠지고, 내가 올린 곡·악보는 팀에 남습니다. 팀원이 있는
-              팀의 유일한 인도자라면 먼저 인도자를 넘겨야 합니다.
-            </p>
+            <div className="space-y-1 text-meta text-muted">
+              <p>되돌릴 수 없습니다.</p>
+              <ul className="list-disc space-y-0.5 pl-5">
+                <li>혼자 속한 팀은 팀과 그 팀의 곡·악보·콘티까지 함께 지워집니다.</li>
+                <li>
+                  다른 팀원이 있는 팀에서는 내 소속만 빠지고, 내가 올린 곡·악보는 팀에 남습니다.
+                </li>
+                <li>팀원이 있는 팀의 유일한 인도자라면 먼저 인도자를 넘겨야 합니다.</li>
+              </ul>
+            </div>
             <div className="space-y-2">
               <Label htmlFor="withdraw-confirm" className="text-muted">
                 {"확인을 위해 '탈퇴'를 입력해 주세요"}
