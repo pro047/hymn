@@ -13,7 +13,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import WithdrawSection from "./withdraw-section";
 
-const CONFIRM_LABEL = "확인을 위해 탈퇴 를 입력해 주세요";
+const CONFIRM_LABEL = "확인을 위해 '탈퇴'를 입력해 주세요";
 const GUIDE = /혼자 속한 팀은 팀과 그 팀의 곡·악보·콘티까지 함께 지워집니다/;
 
 type Reply = { status: number; body?: unknown };

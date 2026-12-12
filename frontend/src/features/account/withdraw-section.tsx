@@ -63,7 +63,7 @@ export default function WithdrawSection() {
             </p>
             <div className="space-y-2">
               <Label htmlFor="withdraw-confirm" className="text-muted">
-                확인을 위해 탈퇴 를 입력해 주세요
+                {"확인을 위해 '탈퇴'를 입력해 주세요"}
               </Label>
               <Input
                 id="withdraw-confirm"
