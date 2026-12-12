@@ -1,38 +1,43 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### M5 5.7b — 업로드 크기 상한 (2026-12-09, 사람 결정 — `.claude/plan-community.md` 7-2 M5 5.7 · L3)
+#### M5 5.8 M-b — 회원 탈퇴 (F4-03) (2026-12-11, 사람 결정)
 
-배경: 업로드는 presigned PUT 이고 서명에 Bucket · Key 만 들어간다(`backend/src/app/utils/s3.py:36-44` · 주석 `:124`). 그래서 S3 가 크기를 거부하지 않는다. 5.7a(`626ba1f`)로 URL 발급 **횟수**에는 상한이 생겼고, 이 과제는 파일 하나의 **크기**에 상한을 건다.
-
-방식 (사람 결정 2026-12-09):
-- **(나) presigned PUT 에 Content-Length 를 서명한다** — 클라이언트가 발급 요청에 파일 크기를 보내고, 서버가 상한을 넘으면 거부하고, 넘지 않으면 그 크기를 서명에 넣어 URL 을 돌려준다. 다른 크기로 PUT 하면 서명이 어긋나 S3 가 거부해야 한다
-- **전환 조건**: 설계 단계에서 실측해(아래 요구 1) 서명된 URL 에 다른 크기로 PUT 했을 때 **거부되지 않으면** (나)를 버리고 **(가) presigned POST + `content-length-range` 정책**으로 간다. 그 경우 응답 모양(`upload_url` → `url` + `fields`)과 프론트 업로드 3곳이 바뀐다 — 설계에 실측 출력을 근거로 적는다
+배경: 5.8(삭제 절차)의 사용자 통로를 **[탈퇴] 버튼 = 회원 탈퇴**로 정했다(사람 결정 2026-12-11 — 버튼 문구는 "계정 삭제"가 아니라 **"탈퇴"**). 탈퇴 규칙(사람 결정): **팀의 유일한 인도자가 탈퇴할 때 — 혼자인 팀이면 팀도 삭제, 팀원이 있으면 탈퇴를 막고 "인도자를 넘긴 뒤" 로 안내**. 이 규칙은 **탈퇴할 때에 한해** 11-20 결정("인도자 최소 1명 규칙은 강제하지 않는다", plan 8-10)을 대체한다. 안내의 출구인 인도자 넘기기(M-a, `POST /teams/{team_id}/leader-handover`)는 `develop` 에 병합됐다(`ba30d29`).
 
 요구 (번호가 검증 기준이 된다):
-1. **설계 첫 단계 실측**: dev MinIO(`hymn-minio-1`, :9000)에 boto3 `generate_presigned_url("put_object", Params={..., "ContentLength": n})` 로 서명한 URL 에 ① 같은 크기 ② 더 큰 크기 ③ 더 작은 크기로 PUT 해 상태 코드를 적는다. URL 의 `X-Amz-SignedHeaders` 에 `content-length` 가 들어가는지도 적는다. 이 결과로 (나) · (가)를 확정한다
-2. 업로드 URL 을 발급하는 4개 라우트(`POST /songs` · `POST /songs/{id}/file` · `POST /scores/{id}/file` · `POST /scores/{id}/edited-file`)가 모두 크기 상한을 강제한다. 무팀 · `/teams/{team_id}` 두 경로 모두
-3. 상한은 기존 `MAX_OBJECT_BYTES`(20MB, `s3.py:130` — 근거 주석: 운영 최대 악보 1.20MB · 중앙값 137KB)를 그대로 쓴다. 값을 둘로 나누지 않는다 — PDF 생성이 읽을 수 있는 크기와 올릴 수 있는 크기가 같아야 올린 악보가 PDF 에서 빠지지 않는다
-4. 크기는 **필수**다 — 생략하면 거부한다(생략을 허용하면 상한이 없는 것과 같다). 0 이하 · 상한 초과도 거부한다. 거부 응답은 기존 오류 모양(`detail`)이고 프론트가 **한국어 문구**를 보인다
-5. 프론트 3곳이 실제 파일 크기를 보낸다 — `frontend/src/features/score/hooks/use-scores.js:91`(새 곡) · `:131`(`uploadReplacementFile`) · `frontend/src/features/conti/hooks/use-score-edit.js:105`(편집 저장 — 지금 본문이 없다. `dataUrlToBlob(dataUrl)` 의 크기를 보낸다). 20MB 를 넘는 파일을 고르면 사용자가 한국어 문구를 본다
-6. 커밋된 테스트: (a) 4개 라우트 × (정상 · 생략 · 0 · 상한 초과) 응답 (b) **발급된 URL 의 `X-Amz-SignedHeaders` 에 `content-length` 가 있다**(로컬 계산이라 CI 에서 돈다 — CI 에는 MinIO 가 없다, `.github/workflows/ci.yml:17-26` services 는 postgres 뿐) (c) 프론트 3곳이 `size` 를 보내는지 · 거부 문구가 보이는지
-7. 기존 테스트의 발급 요청 본문에 `size` 를 더하는 것은 입력 변경이라 허용한다(`test_song_edit.py` · `test_song_library.py` · `test_score_edit.py` · `test_score_file_replace.py` 등). 응답 기대값을 바꾸면 근거를 적는다
-8. 새 라우트를 만들지 않는다 — `test_leader_only.py` 분류 · 5.7a 의 횟수 제한(`test_song_score_rate_limit.py`)은 그대로 통과해야 한다
-9. **[사람 확인 필요]** dev 에서 Playwright 로 ① 새 곡 업로드 ② 기존 곡 파일 교체 ③ 편집기 저장이 성공하고 ④ 20MB 초과 파일이 한국어 문구로 거부되는지 — 파이프라인 밖에서 한다
+1. **탈퇴 라우트** 하나를 둔다(경로 · 메서드는 설계가 정한다). **팀이 0개인 계정도 탈퇴할 수 있어야 한다** — 그래서 팀을 고르는 `get_current_caller` 가 아니라 로그인만 확인하는 의존성(`deps.py` `get_signed_in_user`)을 쓴다(팀 0개면 `get_current_caller` 가 401 을 낸다, `deps.py:113-127`)
+2. **확인 문구**: 요청 본문에 `{"confirm": "탈퇴"}` 를 요구한다. 다르거나 없으면 422 이고 아무것도 지워지지 않는다(사람 결정 — 비밀번호 재입력 대신 타이핑 확인. 다른 화면 · 스크립트의 실수 호출을 막는 장치이며 보안 장치가 아님)
+3. **팀별 규칙** — 내가 속한 팀마다:
+   a. 내가 그 팀의 **유일한 구성원**이면 → 팀을 삭제한다(songs · scores · contis · memberships 는 FK CASCADE)
+   b. 내가 유일한 인도자이고 **다른 구성원이 있으면** → 탈퇴 전체를 거부(409 또는 설계가 근거를 대는 코드). 응답에 **어느 팀 때문인지**(팀 id · 이름)를 담아 웹이 "○○팀의 인도자를 넘긴 뒤 탈퇴할 수 있습니다" 로 안내할 수 있게 한다
+   c. 그 밖(팀원이거나, 다른 인도자가 있음 — 지금은 생기지 않지만 규칙상) → 내 membership 만 지워진다. 내가 올린 곡 · 악보는 팀에 남는다(`uploader_id` SET NULL)
+4. **우리 교회 보호** (사람 결정): 환경변수 `ANONYMOUS_SCORES_CHURCH_ID`(`routes/score.py:45` · `:108`) 교회에 속한 팀에 대해 3a(팀 삭제)에 해당하면 **탈퇴 전체를 거부**한다. 이유: 무토큰 `GET /scores` 가 그 교회 악보를 교회 태블릿에 보여주며, 팀이 지워지면 운영 악보 230행이 CASCADE 로 사라지고 복구는 RDS 백업뿐이다. 환경변수가 비어 있으면 이 보호는 걸 대상이 없다(그 경우의 동작을 설계가 적는다)
+5. **원자성**: 거부(2 · 3b · 4)되면 DB 에서 아무것도 바뀌지 않는다. 성공하면 팀 삭제 · membership 삭제 · users 행 삭제가 **한 트랜잭션**이다. refresh_tokens · password_reset_tokens 는 FK CASCADE(`models.py:203` · `:236`)
+6. **경합**: 탈퇴와 동시에 (가) 누군가 내 혼자인 팀에 합류(`POST /teams/join`)하거나 (나) 인도자 넘기기가 들어와도, "팀원이 있는 팀이 삭제" 되거나 "인도자 0명인 팀이 남는" 일이 없다 — 앱의 if 검사가 아니라 **행 잠금**으로 막는다(M-a 의 팀 행 잠금 방식과 맞춘다). 테스트로 고정한다(`backend/tests/test_auth_concurrency.py` · `test_team_leader_handover.py` 방식)
+7. 탈퇴 직후 그 계정의 **access token · refresh token 은 401** 이다(users 행이 없으면 `deps.py` 가 401 — 테스트로 고정). 같은 이메일로 다시 가입할 수 있다
+8. 횟수 제한 — 기존 `rate_limit.py` 상수 방식, 인증된 드문 작업의 천장(`LEADER_HANDOVER_LIMIT` 등 `10/minute`)을 따르고 근거 주석
+9. 새 라우트를 `backend/tests/test_leader_only.py` 분류에 넣는다(FR-9 — 인도자 전용이 아닌 "로그인만" 쪽)
+10. **웹 — 마이페이지**(`frontend/src/pages/account-page.tsx`): **[탈퇴]** 버튼. 누르면 확인 단계가 열리고, 무엇이 지워지는지(혼자인 팀은 팀과 악보까지) 안내한 뒤, 입력칸에 **"탈퇴"** 를 정확히 입력해야 확정 버튼이 켜진다(type-to-confirm). 성공하면 세션을 지우고 로그인 화면 또는 메인으로. 3b · 4 로 거부되면 서버가 준 팀 이름으로 안내 문구를 보인다(3b 는 그 팀 관리 화면으로 가는 링크 포함)
+11. **처리방침 · 약관 문구**: `privacy-page.tsx` "4. 삭제 요청 창구" 와 `terms-page.tsx` "4. 이용 중단과 계정 삭제" 의 **'미정'** 을 탈퇴 경로로 바꾼다(마이페이지 [탈퇴]). 그리고 **올린 파일(S3)은 이번 탈퇴로 지워지지 않고 별도 정리 전까지 남는다**는 사실을 숨기지 않는다 — 처리방침 "3. 보유 기간" 의 "삭제 요청을 받으면 지체 없이 지우며" 와 어긋나지 않게 문구를 맞춘다(정확한 문구는 설계가 정하고 [결정] 으로 묻는다)
+12. 커밋된 테스트: 백엔드 요구 1~9 · 프론트(버튼 표시 · 입력 전 확정 비활성 · 성공 뒤 이동 · 거부 문구)
+13. **[사람 확인 필요]** dev Playwright 로 세 경우 — (가) 혼자인 팀의 인도자가 탈퇴 → 팀 사라짐 · 로그인 불가 (나) 팀원이 있는 팀의 유일 인도자 → 거부 문구 (다) 팀원이 탈퇴 → 인도자 화면의 팀원 목록에서 사라짐. 파이프라인 밖에서 한다
+14. 색 · 글자는 디자인 토큰만 — 새 코드 `rg "stone-|text-\[[0-9]|bg-white|text-white|red-[0-9]"` 0건
 
-사실 (설계가 다시 재지 않아도 되는 것 — 2026-12-09 런처 세션 코드 확인):
-- 발급 요청 스키마: `SongUploadRequest`(`schemas/song.py:33`) · `ScoreFileUploadRequest`(`schemas/score.py:43`, 두 `/file` 라우트 공용) · `edited-file` 은 본문 없음(`routes/score.py:254-276`)
-- 프론트의 S3 PUT 은 `fetch(url, {method: "PUT", body})` — Content-Length 는 브라우저가 실제 body 크기로 붙인다
-- Flutter 앱(`hymn_app/lib`)에 `upload` · `presign` 0건(실측) — 앱은 업로드하지 않는다
-- 테스트는 S3 를 부르지 않는다 — presign 은 로컬 SigV4 계산(`s3.py:15-19` 주석)이고 `backend/tests` 에 MinIO 참조 0건(실측)
-- 배포 창: 프론트 · 백엔드는 함께 배포되지만 **열려 있던 옛 번들은 `size` 를 안 보내 새로고침 전까지 업로드가 거부된다** — 받아들인다(요구 4)
+사실 (2026-12-11 런처 세션 코드 확인):
+- FK: memberships.user_id · refresh_tokens.user_id · password_reset_tokens.user_id → users CASCADE(`models.py:140` · `:203` · `:236`). songs/scores.uploader_id → users SET NULL(`:259` · `:300`). songs · scores · contis · memberships.team_id → teams CASCADE(`:143` · `:161` · `:257` · `:289`). teams.church_id → churches CASCADE(`:100`) — **교회 행은 이번에 지우지 않는다**
+- 악보 · 곡 삭제 라우트도 S3 객체를 지우지 않는다(`routes/score.py:378-386` · `routes/song.py:121-130`)
+- 지금 팀당 인도자는 1명(M-a 이후 넘기기만 있고 추가는 없음)
+- `password_hash` 는 nullable(`models.py:178`)이지만 이번 과제는 비밀번호를 쓰지 않는다
+- 운영: 우리 교회 팀 구성원 1명(11-29 SSM — 이후 미측정)
+- 스키마 변경 없음(추정). 바꿔야 하면 설계에 근거를 적는다
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 운영 S3 에서의 거부 실측 — 배포 뒤 사람이 한다(MinIO 와 S3 가 다를 수 있다 — 설계는 [사실] 로 남긴다)
-- 이미 올라간 객체의 크기 점검 · 정리 · 파일 형식(MIME) 검증
-- 횟수 제한 값 변경(5.7a) · 반송 감지 · SES · 이메일 확인(F-3b) · 삭제 절차(5.8)
+- **S3 객체 삭제 · 버킷 lifecycle(noncurrent 버전 만료)** — 별도 과제(사람 결정 2026-12-11). 버저닝이 켜져 있어 객체 삭제만으로는 옛 버전이 남으므로 테라폼 변경과 묶어야 하고, 운영 `stg` 워크스페이스 지뢰가 있다
+- 비밀번호 재입력 · 이메일 확인 등 본인 확인 강화(사람 결정 — 타이핑 확인으로 대신, 토큰 탈취는 막지 못함을 안다)
+- 교회 행 삭제 · 팀 나가기(탈퇴 없이) · 팀원 내보내기(F4-06) · 인도자 추가 · 유예 기간(soft delete)
 - Flutter 앱 · 새 패키지 추가
 
-알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:652` "상자를 나중에 재도 악보가 상자를 채워야 한다" — 머신 부하가 높을 때만 실패하고 그 파일만 다시 돌리면 통과한다. 이 과제의 회귀로 판정하지 않는다
+알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:652` — 부하가 높을 때만 실패. 이 과제의 회귀로 판정하지 않는다
 
 > **낡은 과제 서술을 남겨두면 다음 실행이 그걸 읽는다.** 새 과제를 여기 쓰고,
 > 요구는 번호를 매겨 검증 가능한 문장으로 적는다 — 그 번호가 설계의 검증 기준이 된다.

@@ -41,6 +41,12 @@ class JoinTeamRequest(BaseModel):
     join_code: JoinCode = Field(..., min_length=1, max_length=JOIN_CODE_MAX_LENGTH)
 
 
+class LeaderHandoverRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: str = Field(..., min_length=1, max_length=36)
+
+
 class KakaoChurchChoice(BaseModel):
     """A church picked from Kakao Local search. Only the place's id and URL are
     taken from the client — never its name or address (Kakao's terms)."""

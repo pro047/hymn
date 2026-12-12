@@ -32,6 +32,8 @@ const TEAM_BUILDERS = [
   ["teamWeekPdf", ["t1", "2026-09-13"], "/teams/t1/weeks/2026-09-13/pdf"],
   ["teamJoinCode", ["t1"], "/teams/t1/join-code"],
   ["teamMembers", ["t1"], "/teams/t1/members"],
+  // AC-15
+  ["teamLeaderHandover", ["t1"], "/teams/t1/leader-handover"],
 ];
 
 const OLD_KEYS = [
@@ -78,8 +80,8 @@ describe("팀 경로 빌더", () => {
     );
   });
 
-  // AC-407
-  it("team 으로 시작하는 함수 키는 정확히 이 14개여야 한다 (AC-407)", () => {
+  // AC-407 · AC-15
+  it("team 으로 시작하는 함수 키는 정확히 이 15개여야 한다 (AC-407, AC-15)", () => {
     const builders = Object.keys(API_PATHS)
       .filter((key) => key.startsWith("team") && typeof API_PATHS[key] === "function")
       .sort();
@@ -104,6 +106,11 @@ describe("팀 경로 빌더", () => {
     expect(API_PATHS.authRefresh).toBe(`${BASE}/auth/refresh`);
     expect(API_PATHS.authLogout).toBe(`${BASE}/auth/logout`);
     expect(API_PATHS.authPassword).toBe(`${BASE}/auth/password`);
+  });
+
+  // AC-29
+  it("탈퇴 키는 /auth/withdraw 여야 한다 (AC-29)", () => {
+    expect(API_PATHS.authWithdraw).toBe(`${BASE}/auth/withdraw`);
   });
 });
 

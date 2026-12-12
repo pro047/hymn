@@ -59,6 +59,11 @@ NON_DATA_ROUTES = {
     # search reads Kakao, not the database.
     ("POST", "/teams"),
     ("GET", "/churches/search"),
+    # AC-20: withdrawing removes the caller's own account. It reads the
+    # caller's teams only to refuse or to delete teams the caller is alone in,
+    # and needs a signed-in account, not a team — so it is classified here,
+    # not as leader-only or member-allowed team data.
+    ("POST", "/auth/withdraw"),
 }
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 
@@ -393,6 +398,10 @@ CASES.update(TEAM_CASES)
 # registered on its own rather than in TEAM_ROUTE_REQUESTS (which mirrors the
 # old routes one for one).
 CASES[("GET", "/teams/{team_id}/members")] = _on_the_owners_team("GET", lambda w: ("/members", {}))
+# AC-14: handing a team over exists only under a team's address as well.
+CASES[("POST", "/teams/{team_id}/leader-handover")] = _on_the_owners_team(
+    "POST", lambda w: ("/leader-handover", {"json": {"user_id": str(uuid4())}})
+)
 
 
 # AC-16

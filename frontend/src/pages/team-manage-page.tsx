@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import {
   fetchTeamJoinCode,
   fetchTeamMembers,
+  handOverLeadership,
   rotateTeamJoinCode,
   type TeamMember,
 } from "../api/teams";
@@ -13,10 +15,14 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { getAccessToken } from "../lib/auth-storage";
 import { alertMessageOf, type ApiError } from "../lib/api-error";
-import { joinedDateLabel, roleLabel, userIdFromAccessToken } from "../lib/teams";
+import { upcomingSundayOf } from "../lib/dates";
+import { joinedDateLabel, roleLabel, teamPaths, userIdFromAccessToken } from "../lib/teams";
 
 const ROTATE_CONFIRM_MESSAGE =
   "초대 코드를 재발급하면 지금 코드는 즉시 사용할 수 없습니다. 계속할까요?";
+
+const handoverConfirmMessage = (name: string) =>
+  `${name}님에게 인도자를 넘기면 나는 팀원이 되어 팀 관리 · 곡 올리기를 할 수 없습니다. 계속할까요?`;
 
 type TeamManagePageProps = {
   teamId: string;
@@ -39,6 +45,9 @@ export default function TeamManagePage({ teamId, team }: TeamManagePageProps) {
   const [rotateError, setRotateError] = useState<ApiError | null>(null);
   const [members, setMembers] = useState<TeamMember[] | null>(null);
   const [membersError, setMembersError] = useState<ApiError | null>(null);
+  const [handingOverTo, setHandingOverTo] = useState<string | null>(null);
+  const [handoverError, setHandoverError] = useState<ApiError | null>(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     let active = true;
@@ -78,10 +87,30 @@ export default function TeamManagePage({ teamId, team }: TeamManagePageProps) {
     setCode(outcome.code);
   };
 
+  const handleHandover = async (member: TeamMember) => {
+    if (handingOverTo !== null) return;
+    // The caller cannot take this back: only the new leader can hand it over again.
+    if (!window.confirm(handoverConfirmMessage(member.name))) return;
+
+    setHandoverError(null);
+    setHandingOverTo(member.userId);
+    const outcome = await handOverLeadership(teamId, member.userId);
+
+    if (!outcome.ok) {
+      setHandingOverTo(null);
+      setHandoverError(outcome.error);
+      return;
+    }
+    // This page is the leader's. Leaving for the conti mounts that route's own
+    // TeamLayout, which reads the roles again.
+    navigate(teamPaths.conti(teamId, upcomingSundayOf()), { replace: true });
+  };
+
   // Display only: the signature is not checked, and nothing here decides what
   // the caller may do.
   const myUserId = userIdFromAccessToken(getAccessToken());
   const rotateMessage = alertMessageOf(rotateError);
+  const handoverMessage = alertMessageOf(handoverError);
 
   return (
     <div className="mx-auto w-full max-w-md px-4 py-8">
@@ -146,9 +175,28 @@ export default function TeamManagePage({ teamId, team }: TeamManagePageProps) {
                       <span className="text-meta text-muted">
                         {`${joinedDateLabel(member.joinedAt)} 합류`}
                       </span>
+                      {member.role === "member" && member.userId !== myUserId ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="ml-auto"
+                          aria-label={`${member.name}님에게 인도자 넘기기`}
+                          onClick={() => handleHandover(member)}
+                          disabled={handingOverTo !== null}
+                        >
+                          {handingOverTo === member.userId ? "넘기는 중..." : "인도자 넘기기"}
+                        </Button>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
+                {handoverMessage ? (
+                  <Alert variant="destructive">
+                    <AlertTitle>인도자 넘기기 실패</AlertTitle>
+                    <AlertDescription>{handoverMessage}</AlertDescription>
+                  </Alert>
+                ) : null}
               </>
             ) : membersError ? (
               <Alert variant="destructive">

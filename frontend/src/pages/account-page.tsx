@@ -14,9 +14,10 @@ import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
+import WithdrawSection from "../features/account/withdraw-section";
 
 /**
- * The account screen: today it does one thing, change the password.
+ * The account screen: change the password, or delete the account.
  *
  * Not folded into the church management page, which is leader-only — a member
  * has a password too. The server is the gate on everything here; this page only
@@ -195,6 +196,7 @@ export default function AccountPage({ teamsSection = null }: { teamsSection?: Re
             </p>
           </CardContent>
         </Card>
+        <WithdrawSection />
       </div>
     </div>
   );
