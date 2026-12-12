@@ -18,4 +18,4 @@ COPY alembic.ini .
 EXPOSE 8000
 
 # Dev server with reload for code changes (mount local src when running)
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--app-dir", "/app/src", "--reload"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--app-dir", "/app/src", "--reload", "--no-access-log"]

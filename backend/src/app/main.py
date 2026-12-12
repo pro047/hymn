@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.rate_limit import HEALTH_READY_LIMIT, limiter, rate_limit_handler
+from app.request_log import RequestLogMiddleware, configure_logging
 from app.routes.auth import PASSWORD_RESET_ENABLED, password_reset_router
 from app.routes.auth import router as auth_router
 from app.routes.church import router as church_router
@@ -23,6 +24,8 @@ from app.routes.team import team_router as team_scoped_router
 from app.utils.email import require_deliverable_transport
 
 logger = logging.getLogger(__name__)
+
+configure_logging()
 
 app = FastAPI(title="Hymn Backend")
 
@@ -62,6 +65,8 @@ app.add_middleware(
     # download quietly fell back to the client's own guess at the filename.
     expose_headers=["Content-Disposition"],
 )
+# Added last so it is outermost: preflights CORS answers itself get a line too.
+app.add_middleware(RequestLogMiddleware)
 
 app.include_router(score_router)
 app.include_router(auth_router)
@@ -98,8 +103,8 @@ def health_ready(request: Request, session: Session = Depends(get_session)) -> J
     start depending on the database; this one is for the uptime monitor, where
     "the process is alive but nothing works" has to count as down.
 
-    The driver's message names the host and the user, so it goes to the log and
-    the caller gets only the status.
+    The driver's message names the host and the user, so the caller gets only the
+    status and the log formatter drops the message too.
     """
     try:
         session.execute(text("SELECT 1"))
