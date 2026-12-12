@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 import { Card, CardContent } from "../components/ui/card";
 
-/** W21. Wording settled by the owner (2026-12-09); not reviewed by a lawyer. */
+/** W21. Wording settled by the owner (2026-12-09, withdrawal 2026-12-11); not reviewed by a lawyer. */
 export default function TermsPage() {
   return (
     <div className="min-h-full bg-panel px-4 py-8 text-ink">
@@ -34,7 +34,12 @@ export default function TermsPage() {
 
             <section className="space-y-1">
               <h2 className="font-medium text-ink">4. 이용 중단과 계정 삭제</h2>
-              <p>계정 삭제를 요청하는 방법과 문의 창구: 미정</p>
+              <p>
+                마이페이지의 [탈퇴] 버튼으로 언제든 계정을 삭제할 수 있습니다. 혼자 속한 팀은 그
+                팀의 곡·악보·콘티와 함께 지워지고, 팀원이 있는 팀의 유일한 인도자는 인도자를 넘긴 뒤
+                탈퇴할 수 있습니다. 올린 악보 이미지 파일은 별도 정리 작업 전까지 파일 저장소에
+                남습니다.
+              </p>
             </section>
 
             <p className="text-meta">

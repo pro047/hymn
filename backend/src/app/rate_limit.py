@@ -73,6 +73,11 @@ ROTATE_JOIN_CODE_LIMIT = "10/minute"
 # token) from queueing on that lock. A plain @limiter.limit keys on the URL, so
 # the budget is per address per team, like ROTATE's.
 LEADER_HANDOVER_LIMIT = "10/minute"
+# Authenticated and once in an account's life. A call that reaches the service
+# locks the account row and every team row it belongs to, so the cap keeps a
+# retry loop (or a script on a stolen token) from queueing on those locks —
+# the same ceiling as LEADER_HANDOVER_LIMIT.
+WITHDRAW_LIMIT = "10/minute"
 # Authenticated, but the code is a guessable-in-principle secret and this is the
 # route that tests guesses against every team at once, so it is capped like the
 # other credential checks.
