@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.models import User
+from app.request_log import set_request_church_id
 from app.services import kakao_local
 from app.services.auth import decode_token, parse_bearer_token
 from app.services.team import (
@@ -119,6 +120,7 @@ def get_current_caller(
             raise HTTPException(status_code=409, detail=TEAM_CHOICE_REQUIRED_MESSAGE) from None
         if membership is None:
             raise HTTPException(status_code=401, detail=SESSION_EXPIRED_MESSAGE)
+    set_request_church_id(membership.team.church_id)
     return Caller(
         user=user,
         team_id=membership.team_id,
