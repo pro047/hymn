@@ -34,6 +34,16 @@ module "iam" {
   ses_identity_arn = try(one(module.ses[*].identity_arn), "")
   ses_from_address = var.ses_from_address
   ses_domain       = var.ses_domain
+
+  backend_log_group_arn = module.monitoring.backend_log_group_arn
+}
+
+module "monitoring" {
+  source = "./modules/monitoring"
+
+  project     = var.project
+  environment = var.environment
+  alert_email = var.alert_email
 }
 
 module "ecr" {
