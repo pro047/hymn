@@ -30,6 +30,11 @@ output "github_actions_role_arn" {
   value = aws_iam_role.github_actions.arn
 }
 
+output "backend_log_group_name" {
+  description = "Must match awslogs-group for the backend in docker-compose.prod.yml"
+  value       = module.monitoring.backend_log_group_name
+}
+
 # Read this straight after apply and paste the three rows into Cloudflare:
 #   terraform output -json ses_dkim_cname_records
 # Every row is DNS only (grey cloud). Proxying one leaves the identity Pending

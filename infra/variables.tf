@@ -105,6 +105,17 @@ variable "ses_from_address" {
   }
 }
 
+variable "alert_email" {
+  description = "Where the backend error alarm mails. No default and not in any tfvars: the repository is public. Pass TF_VAR_alert_email."
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+$", var.alert_email))
+    error_message = "alert_email must be a single address like someone@example.com."
+  }
+}
+
 variable "rds_username" {
   description = "Master username for RDS"
   type        = string

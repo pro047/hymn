@@ -87,6 +87,25 @@ data "aws_iam_policy_document" "inline" {
     }
   }
 
+  # The docker daemon on the instance, not the app, calls these: the awslogs
+  # driver uses the instance role. Scoped to one group so the host cannot write
+  # into, or create, any other log group in the account.
+  dynamic "statement" {
+    for_each = var.backend_log_group_arn == "" ? [] : [1]
+    content {
+      sid    = "BackendLogsWrite"
+      effect = "Allow"
+      actions = [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+      ]
+      resources = [
+        var.backend_log_group_arn,
+        "${var.backend_log_group_arn}:*"
+      ]
+    }
+  }
+
   dynamic "statement" {
     for_each = var.allow_ssm ? [1] : []
     content {

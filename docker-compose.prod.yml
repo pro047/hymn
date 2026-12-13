@@ -9,10 +9,30 @@ x-logging: &default-logging
     max-size: "10m"
     max-file: "3"
 
+# The backend's logs leave the host so they survive a deploy (M6 6.2). The group
+# is created by terraform (infra/modules/monitoring, output
+# backend_log_group_name) and the instance role may write to that group only.
+#
+# non-blocking is load-bearing: in the default blocking mode the driver has to
+# create its stream before the container starts, so a missing role, group or
+# route to CloudWatch keeps the backend down (measured locally: exit 125,
+# "failed to initialize logging driver"). non-blocking starts the container and
+# drops log lines instead. `docker logs` keeps working through the daemon's
+# local cache.
+x-backend-logging: &backend-logging
+  driver: awslogs
+  options:
+    awslogs-region: ap-northeast-2
+    awslogs-group: /hymn/stg/backend
+    mode: non-blocking
+    # Stream per container name, so the one-off migration container of a deploy
+    # does not interleave with the running backend.
+    tag: "{{.Name}}"
+
 services:
   backend:
     image: ${IMAGE_BACKEND:?Set IMAGE_BACKEND (ECR URI) in .env.prod}
-    logging: *default-logging
+    logging: *backend-logging
     ports:
       # Loopback only. "8000:8000" binds 0.0.0.0, and docker writes its own
       # iptables rules that bypass the host firewall, so the security group was

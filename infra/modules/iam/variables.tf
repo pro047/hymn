@@ -52,3 +52,9 @@ variable "ses_domain" {
   EOT
   default     = ""
 }
+
+variable "backend_log_group_arn" {
+  type        = string
+  description = "CloudWatch log group the backend container writes to. Empty grants no logs:* at all."
+  default     = ""
+}
