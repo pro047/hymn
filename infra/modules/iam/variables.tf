@@ -53,6 +53,12 @@ variable "ses_domain" {
   default     = ""
 }
 
+variable "allow_agent_metrics" {
+  type        = bool
+  description = "Let the CloudWatch agent on the instance publish into the CWAgent namespace."
+  default     = false
+}
+
 variable "backend_log_group_arn" {
   type        = string
   description = "CloudWatch log group the backend container writes to. Empty grants no logs:* at all."

@@ -36,6 +36,7 @@ module "iam" {
   ses_domain       = var.ses_domain
 
   backend_log_group_arn = module.monitoring.backend_log_group_arn
+  allow_agent_metrics   = true
 }
 
 module "monitoring" {
@@ -44,6 +45,9 @@ module "monitoring" {
   project     = var.project
   environment = var.environment
   alert_email = var.alert_email
+
+  ec2_instance_id        = module.ec2.instance_id
+  db_instance_identifier = module.rds.identifier
 }
 
 module "ecr" {

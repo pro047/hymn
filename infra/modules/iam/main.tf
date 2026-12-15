@@ -106,6 +106,24 @@ data "aws_iam_policy_document" "inline" {
     }
   }
 
+  # The CloudWatch agent on the host publishes disk usage. PutMetricData has no
+  # resource-level scoping, so the namespace condition is the only fence: the
+  # host cannot write into AWS/* or the app's own namespace.
+  dynamic "statement" {
+    for_each = var.allow_agent_metrics ? [1] : []
+    content {
+      sid       = "AgentMetricsWrite"
+      effect    = "Allow"
+      actions   = ["cloudwatch:PutMetricData"]
+      resources = ["*"]
+      condition {
+        test     = "StringEquals"
+        variable = "cloudwatch:namespace"
+        values   = ["CWAgent"]
+      }
+    }
+  }
+
   dynamic "statement" {
     for_each = var.allow_ssm ? [1] : []
     content {
