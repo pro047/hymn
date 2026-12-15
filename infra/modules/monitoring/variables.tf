@@ -12,6 +12,14 @@ variable "alert_email" {
   sensitive   = true
 }
 
+variable "ec2_instance_id" {
+  type = string
+}
+
+variable "db_instance_identifier" {
+  type = string
+}
+
 variable "log_retention_days" {
   type    = number
   default = 30

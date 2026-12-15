@@ -54,3 +54,63 @@ resource "aws_cloudwatch_metric_alarm" "backend_errors" {
 
   alarm_actions = [aws_sns_topic.alerts.arn]
 }
+
+resource "aws_cloudwatch_metric_alarm" "ec2_cpu" {
+  alarm_name        = "${local.name_prefix}-ec2-cpu"
+  alarm_description = "EC2 CPU at or above 80% for 15 minutes"
+
+  namespace           = "AWS/EC2"
+  metric_name         = "CPUUtilization"
+  dimensions          = { InstanceId = var.ec2_instance_id }
+  statistic           = "Average"
+  period              = 300
+  evaluation_periods  = 3
+  threshold           = 80
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "missing"
+
+  alarm_actions = [aws_sns_topic.alerts.arn]
+}
+
+# Published by the CloudWatch agent on the host
+# (infra/cloudwatch-agent/amazon-cloudwatch-agent.json), aggregated down to the
+# InstanceId dimension alone so this alarm does not depend on the path/fstype
+# dimensions the agent picks.
+resource "aws_cloudwatch_metric_alarm" "ec2_disk" {
+  alarm_name        = "${local.name_prefix}-ec2-disk"
+  alarm_description = "EC2 root disk at or above 80%, or the CloudWatch agent stopped reporting"
+
+  namespace           = "CWAgent"
+  metric_name         = "disk_used_percent"
+  dimensions          = { InstanceId = var.ec2_instance_id }
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 80
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+
+  # Unlike the AWS/* metrics, this one stops whenever the agent does. Reading
+  # silence as healthy would let the disk fill with nobody told.
+  treat_missing_data = "breaching"
+
+  alarm_actions = [aws_sns_topic.alerts.arn]
+}
+
+# Storage autoscaling grows the volume once free space drops under 10%; this
+# fires at 20% of the 20 GB allocation so the growth is not silent.
+resource "aws_cloudwatch_metric_alarm" "rds_free_storage" {
+  alarm_name        = "${local.name_prefix}-rds-free-storage"
+  alarm_description = "RDS free storage below 4 GB"
+
+  namespace           = "AWS/RDS"
+  metric_name         = "FreeStorageSpace"
+  dimensions          = { DBInstanceIdentifier = var.db_instance_identifier }
+  statistic           = "Minimum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 4 * 1024 * 1024 * 1024
+  comparison_operator = "LessThanThreshold"
+  treat_missing_data  = "missing"
+
+  alarm_actions = [aws_sns_topic.alerts.arn]
+}
