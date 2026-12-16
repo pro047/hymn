@@ -1,30 +1,32 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### M8 8.2b — 닉네임 읽기 API + 마이페이지 닉네임 카드 (2026-12-16, 사람 결정)
+#### M8 8.3 — 게시판 목록 · 필터 API (2026-12-16, 사람 결정)
 
-배경: 8.2 에서 `PUT /auth/nickname`(쓰기)을 만들었다(`routes/auth.py:276`, 커밋 `6bb4f4b`). **운영 계정 1개의 닉네임이 NULL** 이다(2026-12-16 SSM 읽기 전용 실측: users 1 · nickname NULL 1 · 인도자 1) — 닉네임이 없으면 게시가 409 라 8.6 실제 게시가 막힌다. 그런데 **닉네임을 읽는 API 가 없고 화면에 입구도 없다**. 이번 과제는 그 둘이다. 시안(사람 y 2026-12-16): `docs/screens/style-linear.html` 의 "W17 마이페이지 · 닉네임 — 비어 있음" · "— 중복" 두 섹션.
+배경: 8.2 에서 게시(`POST /teams/{team_id}/conti-posts`)와 상세(`GET /conti-posts/{post_id}`)를 만들었다(`routes/board.py`, 커밋 `6bb4f4b`). 이번 과제는 8.4 게시판 화면(W12)이 쓸 **목록 API** 다. 화면은 사람이 승인한 시안대로 그린다(사람 y 2026-12-15): `docs/screens/style-linear.html` 의 게시판 목록 섹션(게시글 30개 · 3개 상태) — 한 화면에 한 달, 화살표 + 연월 피커, 절기 칩 5개(전체 · 부활절 · 맥추감사절 · 추수감사절 · 성탄절, 칩마다 개수), 피커에서 글 없는 달은 흐리게(`mc zero`).
 
 요구 (번호가 검증 기준이 된다):
-1. **`GET /auth/nickname`** (사람 결정 — 경로 고정): 로그인한 계정이면 팀이 없든 여러 개든 **200** `{"nickname": "<값>" | null}`. 인증 의존성은 `PUT /auth/nickname` 과 같은 것(`get_signed_in_user`). 토큰 없음 · 만료는 기존 라우트와 같은 401. 응답에 닉네임 말고 다른 필드(이메일 · 교회 · 팀)는 없다
-2. 라우트 분류: `backend/tests/test_leader_only.py` 의 `SIGNED_IN_ONLY_BOARD_ROUTES`(8.2 에서 `PUT /auth/nickname` 이 들어간 곳)와 `test_church_isolation.NON_DATA_ROUTES` 에 같은 방식으로 넣는다
-3. **`/auth/me` 는 바꾸지 않는다** — 404(팀 없음) · 409(여러 팀)는 F-1 결정이고 프론트 AC-408(`frontend/src/api/paths.test.js:136` — 테스트 아닌 소스에서 `authMe` 사용 금지)이 받친다. 프론트는 이번에도 `/auth/me` 를 부르지 않는다
-4. **마이페이지 닉네임 카드**: `/account`(`frontend/src/pages/account-page.tsx`)의 **맨 위**(팀 목록 슬롯 `teamsSection` 보다 위)에 "닉네임" 카드. 시안대로 — 제목 "닉네임" · 한 줄 입력칸 + [저장] 버튼 · 입력칸 아래 규칙 안내 `NICKNAME_RULE_HINT`(`frontend/src/lib/validation/auth-schema.ts:95`, 가입 화면과 같은 문구). 시안에 없는 설명 문구를 더하지 않는다
-5. 페이지가 열리면 `GET /auth/nickname` 으로 지금 값을 채운다(null 이면 빈칸). 읽기 실패는 카드 안에서 처리하고 비밀번호 · 탈퇴 카드를 막지 않는다
-6. [저장] → `PUT /auth/nickname`. 클라이언트 검증은 가입과 같은 규칙(`auth-schema.ts` 의 `nicknameField` 를 재사용 — 규칙을 두 벌 두지 않는다). **409(`nickname_taken`) · 422 는 입력칸 아래 오류**로(시안 "— 중복": 입력칸 빨간 테두리 + "이미 사용 중인 닉네임입니다." 자리 — 문구는 서버 `msg` 를 쓴다, `lib/api-error` 의 `readApiError` 관례). 성공하면 입력칸에 서버가 돌려준 값(NFC 정규화된 값)이 남고 저장됨을 알 수 있어야 한다(방식은 설계 — 문구 추가는 최소)
-7. API 호출은 `frontend/src/api/` 에 파일로(`password.ts` 관례: `apiFetch` · outcome 타입 · `readApiError`), 경로는 `api/paths.ts` 의 `API_PATHS` 에. 이벤트 핸들러는 `handle` 접두사
-8. 커밋된 테스트 — 백엔드: 요구 1~2(닉네임 NULL 계정 200 null · 팀 없는 계정 200 · 여러 팀 계정 200 · 401 · 응답 키가 nickname 하나). 프론트: 빈 닉네임으로 열림 · 기존 값으로 열림 · 저장 성공 · 409 를 입력칸 아래 표시 · 규칙 위반은 요청 전 차단 · `/auth/me` 를 부르지 않음
+1. **목록 조회**: 로그인한 계정이면(팀 없음 · 여러 팀 포함) **연 · 월(필수)** 로 그 달의 게시글을 돌려준다. 달의 기준은 `worship_date`(예배일)다 — `created_at` 이 아니다. 연 · 월이 없거나 범위 밖(월 1~12 밖 등)이면 422. 인증 의존성 · 401 은 `GET /conti-posts/{post_id}` 와 같다. 경로 · 쿼리 이름 · 응답 형태는 설계가 정한다(공개 API — 설계 게이트에서 사람이 본다)
+2. **절기 필터(선택)**: `easter` · `wheat_harvest` · `thanksgiving` · `christmas` 중 하나를 주면 그 달의 그 절기 글만. 없으면 전체. 그 밖의 값은 422. "절기 없음" 만 보는 필터는 없다(시안에 칩 없음)
+3. **정렬 (사람 결정 2026-12-16)**: 예배일 내림차순, **같은 예배일 안에서는 최근 올린 순**(`created_at` 내림차순). 순서가 완전히 정해지도록 마지막 기준(예: id)을 둔다
+4. **목록 행 필드 (사람 결정 2026-12-16 — 시안대로)**: 행마다 id · 제목 · 예배일 · 절기 · 작성자 닉네임(탈퇴했으면 null) · **곡 수** · **앞 3곡 제목**(순서대로, 3곡 미만이면 있는 만큼) · **내 글 여부**(작성자 = 요청한 계정, 탈퇴 작성자면 false) · 올린 시각. 상세처럼 전 곡 목록을 다 싣지는 않는다
+5. **절기별 개수**: 같은 응답(또는 설계가 정한 호출)에서 **그 달의** 전체 개수와 절기 4개 각각의 개수를 준다. 이 개수는 절기 필터와 무관하다(칩 하나를 눌러도 다른 칩 숫자는 그대로 — 시안). 0 인 절기도 0 으로 온다
+6. **글 있는 달**: 고른 **연도** 안에서 게시글이 1개 이상 있는 달 목록을 준다(피커의 흐린 달). 이 역시 절기 필터와 무관하다
+7. **응답에 교회 · 팀 · 파일이 없다** — `ContiPostResponse` 와 같은 규칙(`schemas/board.py:31` docstring). `church_id` · `team_id` · 교회 이름 · 파일 URL · 작성자 id · 이메일 0개
+8. 라우트 분류: `backend/tests/test_leader_only.py` 의 `SIGNED_IN_ONLY_BOARD_ROUTES` 와 `test_church_isolation.NON_DATA_ROUTES` 에 8.2 · 8.2b 와 같은 방식으로 넣는다
+9. 로직은 `services/board.py` 에, 라우터는 파싱 · 응답만(`routes/board.py` 관례). 입력 검증은 Pydantic/FastAPI `Query` 로 — 수동 if 검사로 대신하지 않는다
+10. 커밋된 테스트: 달 경계(그 달 1일 · 말일 포함, 앞뒤 달 제외 — 12월 → 이듬해 1월 포함) · 절기 필터 · 정렬(같은 예배일 두 글) · 앞 3곡과 곡 수(0곡 · 2곡 · 5곡) · 내 글 여부(내 글 · 남의 글 · 탈퇴 작성자) · 절기별 개수가 필터와 무관 · 글 있는 달 · 422(연 · 월 없음, 월 13, 잘못된 절기) · 401 · 응답 키에 요구 7 의 필드가 없음 · 팀 없는 계정 200
 
 사실 (2026-12-16 런처 세션 코드 확인):
-- 닉네임을 읽는 GET 은 `/auth/me` 뿐(`routes/auth.py:175-410` 라우트 전수). 프론트 비테스트 소스에 `nickname` 은 가입 화면 · 검증 스키마뿐 — 로그인 응답의 `user` 를 저장하는 곳 없음
-- Flutter 앱은 `GET /scores` 만 부른다(`hymn_app/lib/data/scores_api.dart:12`) — 이번 변경과 무관
-- 마이페이지 구조: `account-page.tsx:95-201` — `teamsSection` 슬롯 → 비밀번호 변경 Card → `WithdrawSection`
-- 마이페이지 전체 재구성은 **M10**(`.claude/plan-community.md`)이다 — 이번엔 카드 하나만 끼운다
+- 테이블: `conti_posts`(`id` · `author_id` SET NULL · `title` · `worship_date` · `season` CHECK 4값 · `created_at`) · `conti_post_songs`(`post_id` CASCADE · `order_no` · `title`, `(post_id, order_no)` 유니크) — `models.py:352-407`
+- 인덱스 `ix_conti_posts_worship_date` · `ix_conti_posts_season_worship_date` 가 이미 있다(`models.py:366-367`) — 이번 과제는 **스키마 변경 없음**을 기본으로 한다
+- 상세 응답 스키마 `ContiPostResponse` · `ContiPostSongItem`(`schemas/board.py:26-42`) · 서비스 `get_conti_post` · `conti_post_response`(`services/board.py:50-60`)
+- 운영 게시글은 0개다(8.6 전, 마이그레이션 `e8b4d2f6a1c9` 도 운영 미적용) — 한 달 글 수 상한 · 페이지네이션 필요 여부는 미측정. 필요하다고 보면 설계가 근거와 함께 적는다
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- `/auth/me` 동작 변경 · AC-408 해제
-- 마이페이지 재구성(M10) · 내 글(W18) · 사이드바 표시 이름 변경
-- 게시판 화면(8.4) · 목록 API(8.3)
-- 스키마 변경 · Flutter 앱
+- 프론트 게시판 화면(8.4) · 신고 · 숨김(8.5) · 좋아요(2단계) · 가져오기(M9) · 내 글 모아보기(M10 10.1)
+- 팀원 · 팀 없는 계정의 게시판 열람 범위 재논의 — 8.2 의 상세와 같이 "로그인만" 으로 간다
+- 스키마 변경 · Flutter 앱 · `GET /scores`
+- 절기 외 특별 주일 태그
 
 알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:703` 근처 "상자가 커지면 배율 표시도 따라가야 한다" — 부하가 높을 때만 실패. 이 과제의 회귀로 판정하지 않는다
 
