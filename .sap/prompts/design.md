@@ -1,23 +1,26 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### M8 8.4b — 게시 화면 [내 콘티 올리기] (2026-12-16, 사람 결정)
+#### M8 8.5 — 신고 · 자동 숨김 (2026-12-16, 사람 결정)
 
-**정본 = 기능 PRD `docs/prd/m8-board-post.md`**(sap 이 자동 주입한다). 요구 · 수용 기준 · 엣지 정책 · "결정 필요" 는 PRD 를 따르고, 여기에는 PRD 에 없는 런처 확인 사실과 범위만 적는다. PRD 의 FR 번호가 검증 기준이 된다.
+**정본 = 기능 PRD `docs/prd/m8-board-report.md`**(sap 이 자동 주입한다). 요구 · 수용 기준 · 엣지 정책 · "결정 필요" 는 PRD 를 따르고, 여기에는 PRD 에 없는 런처 확인 사실과 범위만 적는다. PRD 의 FR 번호가 검증 기준이 된다.
 
-배경: 8.2 게시 API `POST /teams/{team_id}/conti-posts`(`routes/board.py:36-60`), 8.3 목록 API, 8.4 읽기 화면 `/board`(`4553c3f`) 가 develop 에 있다. 이번 과제는 프론트만 — 두 입구(`/board` [내 콘티 올리기] · W10 [게시판에 올리기]) 와 하나의 게시 대화상자, 그리고 게시판의 다음 달 상한 변경(PRD FR-11).
+배경: 8.1 스키마(`conti_posts` · `conti_post_songs`, 마이그레이션 `e8b4d2f6a1c9`) · 8.2 게시/상세 API · 8.3 목록 API · 8.4 읽기 화면 · 8.4b 게시 화면(`4662728`)이 develop 에 있다. 이번 과제는 **백엔드(스키마 · 마이그레이션 · 신고 API · 숨김 반영) + 프론트(상세의 [신고] 와 사유 대화상자)**.
 
 사실 (2026-12-16 런처 세션 코드 확인):
-- 게시 API 입력 `title`(1~100, 앞뒤 공백 제거) · `worship_date` · `season`(선택) · `week_of` · `extra="forbid"`(`backend/src/app/schemas/board.py:16-25`). 409 두 가지 문구(`routes/board.py:24-25`) · 횟수 제한 `10/minute`(`rate_limit.py:119`)
-- `/board` 의 비활성 [내 콘티 올리기]: `frontend/src/pages/board-page.jsx:75`. 팀 목록과 역할은 `useMyTeams`(`features/team/hooks/use-my-teams`, `GET /teams` — `/auth/me` 를 부르지 않는다, AC-408)
-- W10 라우트 `/teams/:teamId/conti/:week`(`App.jsx:124`) · 역할은 `team-layout.jsx:34` 가 `children({ team, role })` 로 넘기고 `team-routes.jsx:28-33` 이 `role === "member"` 로 화면을 가른다
-- 다음 달 막기: `lib/board.ts:37` `canGoNextMonth` · `:41` `isMonthSelectable` · `month-nav.jsx:92` · `:107`. **FR-11 로 이 규칙과 기존 테스트 기대값이 바뀐다 — 사람 결정 2026-12-16(PRD 8절)**. 바꾼 테스트 · 단언 수(전→후)를 보고에 적는다
-- 닉네임 읽기 `API_PATHS.authNickname`(`api/paths.ts:49`) · `api/nickname.ts`. 마이페이지 경로 `/account`(`App.jsx:122`)
-- 기존 대화상자: `features/score/components/score-viewer-dialog.jsx` 등. 시안에 게시 화면은 없다 — 디자인 토큰 · 기존 대화상자 방식을 따르고 설명성 보조 문구를 넣지 않는다
+- 게시판 라우트: `backend/src/app/routes/board.py` — 읽기는 `get_signed_in_user`(`:66-87`), 없는 글 문구 `POST_NOT_FOUND_MESSAGE`(`:26`). 목록 집계(`season_counts` · `months_with_posts` · `total` · `years_with_posts`)는 `services/board.py:117-151` — 숨김은 이 집계 전부에서 빠져야 한다(PRD FR-7)
+- 상세 응답 `ContiPostResponse`(`schemas/board.py:33-44`)에는 지금 `is_mine` 이 없다(목록 행 `ContiPostListItem` 에만 있다, `:58`). PRD FR-8 이 상세에 "신고할 수 있나" 를 요구한다
+- 응답에 교회 · 팀을 넣지 않는 규칙: `schemas/board.py:33-35` · `models.py:352-358` docstring
+- 팀 소속: `memberships`(`models.py:135-150`, `uq_memberships_user_team` — 한 사람 여러 팀 가능)
+- 라우트 분류 테스트: 새 라우트는 `backend/tests/test_leader_only.py` 분류 필수 — 로그인만 요구하는 게시판 라우트는 `SIGNED_IN_ONLY_BOARD_ROUTES`(`:184`)
+- 마이그레이션 head = `e8b4d2f6a1c9`(`backend/alembic/versions/e8b4d2f6a1c9_add_conti_posts.py`, 운영 미적용 — 다음 릴리스에 함께 오른다). 새 revision 은 그 뒤에 붙고, 운영 `conti_posts` 는 0행(추정 — 8.6 전)
+- 횟수 제한 관례: `rate_limit.py:119` `CONTI_POST_CREATE_LIMIT = "10/minute"`
+- 프론트: 비활성 [신고] `frontend/src/features/board/components/post-detail.jsx:59-62` · 상세를 그리는 곳 `pages/board-page.jsx:164` · API `api/board.ts` · 경로 `api/paths.ts:66-76`(`apiFetch` · outcome 타입 · `readApiError` 관례)
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 백엔드 · 스키마 · 마이그레이션 변경 — API 그대로 쓴다
-- 곡 고르기 · 순서 바꾸기(서버가 복사) · 글 수정 · 내리기(M10) · 신고 · 숨김(8.5) · 가져오기(M9) · 정렬 바꾸기 · 좋아요
-- 같은 주차 중복 게시 경고 — 허용으로 결정됨
+- 되살리기 · 신고 목록 · 운영자 역할 · `/admin` (BO-02 · BO-07 — 사람 결정 2026-12-16)
+- 숨김을 작성자에게 보이기 · 알리기 · 신고 취소 · 사유 자유 서술 · 신고자에게서만 먼저 감추기
+- 닉네임 변경 쿨다운 (사람 결정 2026-12-16 — 별도 과제)
+- 댓글 신고 · 계정 정지 · 가져오기 · 좋아요 · [더보기] 메뉴 · 정렬
 - Flutter 앱 · `GET /scores`
 
 알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:703` 근처 "상자가 커지면 배율 표시도 따라가야 한다" — 부하가 높을 때만 실패. 이 과제의 회귀로 판정하지 않는다
