@@ -185,6 +185,8 @@ SIGNED_IN_ONLY_BOARD_ROUTES = (
     ("GET", "/conti-posts/{post_id}"),
     ("PUT", "/auth/nickname"),
     ("GET", "/auth/nickname"),
+    # AC-12: the board's month list is open to every signed-in account, like the detail.
+    ("GET", "/conti-posts"),
 )
 
 

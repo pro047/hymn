@@ -72,6 +72,10 @@ NON_DATA_ROUTES = {
     ("PUT", "/auth/nickname"),
     # AC-7: reading one's own nickname is about the caller's account, too.
     ("GET", "/auth/nickname"),
+    # AC-12: the board's month list is the detail's sibling — open to any
+    # signed-in account, and each row carries no team data
+    # (test_board_list AC-10 holds it to that).
+    ("GET", "/conti-posts"),
 }
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 

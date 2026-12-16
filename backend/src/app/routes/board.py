@@ -1,16 +1,22 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.deps import Caller, get_signed_in_user, require_leader
 from app.models import User
 from app.rate_limit import CONTI_POST_CREATE_LIMIT, limiter
-from app.schemas.board import ContiPostResponse, CreateContiPostRequest
+from app.schemas.board import (
+    ContiPostListResponse,
+    ContiPostResponse,
+    ContiPostSeason,
+    CreateContiPostRequest,
+)
 from app.services.board import (
     NicknameRequiredError,
     conti_post_response,
     create_conti_post,
     get_conti_post,
+    list_conti_posts,
 )
 from app.services.conti import ContiEmpty
 
@@ -52,6 +58,19 @@ def create_post(
         raise HTTPException(status_code=409, detail=CONTI_EMPTY_MESSAGE) from None
     session.commit()
     return conti_post_response(post)
+
+
+@board_router.get("", response_model=ContiPostListResponse)
+def list_posts(
+    # 9998, not 9999: the query needs the first day of the year after.
+    year: int = Query(..., ge=1, le=9998),
+    month: int = Query(..., ge=1, le=12),
+    season: ContiPostSeason | None = Query(default=None),
+    user: User = Depends(get_signed_in_user),
+    session: Session = Depends(get_session),
+):
+    """Open to every signed-in account, with or without a team."""
+    return list_conti_posts(session, viewer_id=user.id, year=year, month=month, season=season)
 
 
 @board_router.get("/{post_id}", response_model=ContiPostResponse)

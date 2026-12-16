@@ -9,6 +9,8 @@ from app.schemas.auth import TrimmedStr
 ContiPostSeason = Literal["easter", "wheat_harvest", "thanksgiving", "christmas"]
 # The width of conti_posts.title.
 CONTI_POST_TITLE_MAX_LENGTH = 100
+# How many song titles a list row previews.
+LIST_FIRST_SONGS = 3
 
 
 class CreateContiPostRequest(BaseModel):
@@ -40,3 +42,34 @@ class ContiPostResponse(BaseModel):
     author_nickname: str | None
     songs: list[ContiPostSongItem]
     created_at: datetime
+
+
+class ContiPostListItem(BaseModel):
+    """One row of the board list. Same rule as ContiPostResponse: no church,
+    team, file or author-id field."""
+
+    id: str
+    title: str
+    worship_date: date
+    season: ContiPostSeason | None
+    author_nickname: str | None
+    song_count: int
+    first_song_titles: list[str]
+    is_mine: bool
+    created_at: datetime
+
+
+class ContiPostSeasonCounts(BaseModel):
+    all: int
+    easter: int
+    wheat_harvest: int
+    thanksgiving: int
+    christmas: int
+
+
+class ContiPostListResponse(BaseModel):
+    posts: list[ContiPostListItem]
+    season_counts: ContiPostSeasonCounts
+    months_with_posts: list[int]
+    total: int
+    years_with_posts: list[int]
