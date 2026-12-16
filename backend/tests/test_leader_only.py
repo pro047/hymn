@@ -169,6 +169,21 @@ TEAM_LEADER_ONLY[("POST", "/teams/{team_id}/leader-handover")] = lambda c: (
     {"json": {"user_id": c.member_user_id}},
 )
 LEADER_ONLY.update(TEAM_LEADER_ONLY)
+# AC-851: sharing a week's conti to the board is the leader's. It exists only
+# under a team's address, so it goes into LEADER_ONLY directly rather than into
+# TEAM_LEADER_ONLY (which mirrors the unprefixed routes). The Church's leader
+# has a nickname and a song on THIS_WEEK, so the leader's own request is 201.
+LEADER_ONLY[("POST", "/teams/{team_id}/conti-posts")] = lambda c: (
+    f"/teams/{c.team_id}/conti-posts",
+    {"json": {"title": "분류 확인", "worship_date": WEEK, "week_of": WEEK}},
+)
+
+# AC-851: reading a board post and setting one's own nickname need a signed-in
+# account, not a team — served, but classified as non-data.
+SIGNED_IN_ONLY_BOARD_ROUTES = (
+    ("GET", "/conti-posts/{post_id}"),
+    ("PUT", "/auth/nickname"),
+)
 
 
 @pytest.fixture()
@@ -206,6 +221,34 @@ def test_withdraw_should_be_served_and_classified_as_signed_in_only_AC_20():
     assert route not in data_routes
     assert route not in LEADER_ONLY
     assert route not in MEMBER_ALLOWED
+
+
+# AC-851 — the board's detail and the nickname route are "signed in only":
+# served, but neither leader-only nor member-allowed team data.
+@pytest.mark.parametrize("route", SIGNED_IN_ONLY_BOARD_ROUTES, ids=lambda route: f"{route[0]} {route[1]}")
+def test_board_detail_and_nickname_should_be_served_and_classified_as_signed_in_only_AC_851(route):
+    # Arrange
+    data_routes = isolation._served_routes() - isolation.NON_DATA_ROUTES
+
+    # Assert
+    assert route in isolation._served_routes()
+    assert route in isolation.NON_DATA_ROUTES
+    assert route not in data_routes
+    assert route not in LEADER_ONLY
+    assert route not in MEMBER_ALLOWED
+
+
+# AC-851 — posting is a served, leader-only team route.
+def test_posting_to_the_board_should_be_served_and_leader_only_AC_851():
+    # Arrange
+    route = ("POST", "/teams/{team_id}/conti-posts")
+
+    # Assert
+    assert route in isolation._served_routes()
+    assert route in LEADER_ONLY
+    assert route not in TEAM_LEADER_ONLY
+    assert route not in MEMBER_ALLOWED
+    assert route not in isolation.NON_DATA_ROUTES
 
 
 @pytest.mark.parametrize("route", sorted(LEADER_ONLY), ids=lambda route: f"{route[0]} {route[1]}")
@@ -248,7 +291,8 @@ def test_the_team_routes_should_add_exactly_eighteen_leader_only_and_two_member_
     team_routes = {route for route in set(LEADER_ONLY) | MEMBER_ALLOWED if route[1].startswith("/teams/")}
     # AC-13: the leader handover route makes it 20 leader-only, 22 in all.
     assert len(TEAM_LEADER_ONLY) == 20
-    assert len(team_routes) == 22
+    # AC-851: posting a conti to the board is one more team route — 23.
+    assert len(team_routes) == 23
     assert {route for route in MEMBER_ALLOWED if route[1].startswith("/teams/")} == {
         ("GET", "/teams/{team_id}/scores"),
         ("GET", "/teams/{team_id}/scores/{score_id}"),

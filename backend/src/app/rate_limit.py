@@ -114,6 +114,10 @@ CONTI_PDF_LIMIT = "10/minute"
 # they get the same ceiling the other authenticated writes use.
 CONTI_READ_LIMIT = "60/minute"
 CONTI_ORDER_LIMIT = "30/minute"
+# Authenticated writes a person makes now and then. A post is a row others can
+# see, and a nickname attempt reveals whether a name is taken.
+CONTI_POST_CREATE_LIMIT = "10/minute"
+NICKNAME_CHANGE_LIMIT = "10/minute"
 REFRESH_LIMIT = "20/minute"
 LOGOUT_LIMIT = "20/minute"
 ME_LIMIT = "60/minute"

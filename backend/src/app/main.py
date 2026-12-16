@@ -15,6 +15,7 @@ from app.rate_limit import HEALTH_READY_LIMIT, limiter, rate_limit_handler
 from app.request_log import RequestLogMiddleware, configure_logging
 from app.routes.auth import PASSWORD_RESET_ENABLED, password_reset_router
 from app.routes.auth import router as auth_router
+from app.routes.board import board_router, team_board_router
 from app.routes.church import router as church_router
 from app.routes.conti import router as conti_router
 from app.routes.score import router as score_router
@@ -74,6 +75,7 @@ app.include_router(song_router)
 app.include_router(conti_router)
 app.include_router(team_router)
 app.include_router(church_router)
+app.include_router(board_router)
 # The same data routers a second time, under the team in the path. The handlers
 # only read caller.team_id, and get_current_caller takes the team from
 # request.path_params, so the prefix is all it takes. The unprefixed mounts
@@ -81,6 +83,7 @@ app.include_router(church_router)
 for _data_router in (score_router, song_router, conti_router):
     app.include_router(_data_router, prefix="/teams/{team_id}")
 app.include_router(team_scoped_router, prefix="/teams/{team_id}")
+app.include_router(team_board_router, prefix="/teams/{team_id}")
 if PASSWORD_RESET_ENABLED:
     # Before the mount, not after: if the transport cannot deliver in this
     # environment the route must not come into existence at all.

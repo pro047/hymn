@@ -167,6 +167,16 @@ class SignupRequest(BaseModel):
         return value
 
 
+class NicknameUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    nickname: Nickname
+
+
+class NicknameResponse(BaseModel):
+    nickname: str
+
+
 class PasswordChangeRequest(BaseModel):
     current_password: CurrentPassword
     new_password: NewPassword

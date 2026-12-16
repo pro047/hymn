@@ -14,6 +14,7 @@ from app.rate_limit import (
     LOGIN_LIMIT,
     LOGOUT_LIMIT,
     ME_LIMIT,
+    NICKNAME_CHANGE_LIMIT,
     PASSWORD_CHANGE_LIMIT,
     PASSWORD_RESET_CONFIRM_LIMIT,
     PASSWORD_RESET_REQUEST_LIMIT,
@@ -32,6 +33,8 @@ from app.schemas.auth import (
     LoginRequest,
     LoginResponse,
     LogoutRequest,
+    NicknameResponse,
+    NicknameUpdateRequest,
     NormalizedEmail,
     PasswordChangeRequest,
     PasswordResetConfirm,
@@ -56,6 +59,7 @@ from app.services.auth import (
     NotChurchLeaderError,
     authenticate,
     begin_password_reset,
+    change_nickname,
     change_password,
     decode_token,
     parse_bearer_token,
@@ -131,6 +135,18 @@ INVALID_RESET_TOKEN_MESSAGE = "재설정 링크가 만료되었거나 이미 사
 WITHDRAWAL_BLOCKED_MESSAGE = "탈퇴하기 전에 정리해야 할 팀이 있습니다."
 
 
+def _nickname_taken() -> HTTPException:
+    """The 409 signup and the nickname route share."""
+    # Same array shape a 422 uses, so the form puts it under the nickname box
+    # through the loc it already reads.
+    return HTTPException(
+        status_code=409,
+        detail=[
+            {"type": "nickname_taken", "loc": ["body", "nickname"], "msg": NICKNAME_TAKEN_MESSAGE}
+        ],
+    )
+
+
 def _auth_response(model: type[LoginResponse], result: AuthResult) -> LoginResponse:
     """Shapes the one payload /login and /signup both answer with."""
     return model(
@@ -196,14 +212,7 @@ def signup(request: Request, payload: SignupRequest, session: Session = Depends(
     except EmailAlreadyRegisteredError:
         raise HTTPException(status_code=409, detail=EMAIL_TAKEN_MESSAGE) from None
     except NicknameTakenError:
-        # Same array shape a 422 uses, so the form puts it under the nickname
-        # box through the loc it already reads.
-        raise HTTPException(
-            status_code=409,
-            detail=[
-                {"type": "nickname_taken", "loc": ["body", "nickname"], "msg": NICKNAME_TAKEN_MESSAGE}
-            ],
-        ) from None
+        raise _nickname_taken() from None
     return _auth_response(SignupResponse, result)
 
 
@@ -262,6 +271,23 @@ def change_own_password(
         # 403 is also the truer word — the caller is authenticated, and it is
         # this one request that is refused.
         raise HTTPException(status_code=403, detail=INVALID_CURRENT_PASSWORD_MESSAGE) from None
+
+
+@router.put("/nickname", response_model=NicknameResponse)
+@limiter.limit(NICKNAME_CHANGE_LIMIT)
+def set_own_nickname(
+    request: Request,
+    payload: NicknameUpdateRequest,
+    user: User = Depends(get_signed_in_user),
+    session: Session = Depends(get_session),
+):
+    """Sets or changes the caller's nickname. A person's, so no team is asked for."""
+    try:
+        nickname = change_nickname(session, user=user, nickname=payload.nickname)
+    except NicknameTakenError:
+        raise _nickname_taken() from None
+    session.commit()
+    return NicknameResponse(nickname=nickname)
 
 
 @router.post("/withdraw", status_code=204)
