@@ -34,6 +34,8 @@ const TEAM_BUILDERS = [
   ["teamMembers", ["t1"], "/teams/t1/members"],
   // AC-15
   ["teamLeaderHandover", ["t1"], "/teams/t1/leader-handover"],
+  // AC-610
+  ["teamContiPosts", ["t1"], "/teams/t1/conti-posts"],
 ];
 
 const OLD_KEYS = [
@@ -80,8 +82,8 @@ describe("팀 경로 빌더", () => {
     );
   });
 
-  // AC-407 · AC-15
-  it("team 으로 시작하는 함수 키는 정확히 이 15개여야 한다 (AC-407, AC-15)", () => {
+  // AC-407 · AC-15 · AC-610
+  it("team 으로 시작하는 함수 키는 정확히 이 16개여야 한다 (AC-407, AC-15, AC-610)", () => {
     const builders = Object.keys(API_PATHS)
       .filter((key) => key.startsWith("team") && typeof API_PATHS[key] === "function")
       .sort();
@@ -179,6 +181,14 @@ describe("게시판 경로", () => {
   it("AC-503 contiPost 는 글 id 의 / 와 ? 를 인코딩해야 한다", () => {
     expect(API_PATHS.contiPost("p1")).toBe(`${BASE}/conti-posts/p1`);
     expect(API_PATHS.contiPost("a/b?c")).toBe(`${BASE}/conti-posts/a%2Fb%3Fc`);
+  });
+});
+
+describe("게시 경로", () => {
+  // AC-610
+  it("AC-610 teamContiPosts 는 팀 주소 아래 conti-posts 이고 팀 id 를 인코딩해야 한다", () => {
+    expect(API_PATHS.teamContiPosts("t1")).toBe(`${BASE}/teams/t1/conti-posts`);
+    expect(API_PATHS.teamContiPosts("a/b?c")).toBe(`${BASE}/teams/a%2Fb%3Fc/conti-posts`);
   });
 });
 

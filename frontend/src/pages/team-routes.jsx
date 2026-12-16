@@ -1,10 +1,12 @@
-import { Navigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 
+import PostContiButton from "../features/board/components/post-conti-button";
 import MemberContiView from "../features/conti/components/member-conti-view";
 import FirstUseGuide from "../features/team/components/first-use-guide";
 import { LeaderOnlyNotice } from "../features/team/components/team-notice";
 import TeamLayout from "../features/team/components/team-layout";
 import { isAuthenticated } from "../lib/auth-storage";
+import { sundayOnOrBefore } from "../lib/board-post";
 import ContiPage from "./conti-page";
 import LibraryPage from "./library-page";
 import TeamManagePage from "./team-manage-page";
@@ -22,9 +24,23 @@ function SignedIn({ children }) {
 // without the first-use card: that one is for a known leader.
 export function TeamContiRoute() {
   const { teamId, week } = useParams();
+  const navigate = useNavigate();
+  // The URL may name any day; the screen shows the week the server reads it as.
+  const weekOf = sundayOnOrBefore(week);
+  const handlePosted = (post) => navigate("/board", { state: { posted: post } });
+  const renderActions = ({ team, role }) => (
+    <PostContiButton
+      label="게시판에 올리기"
+      disabled={role !== "leader" || weekOf === null}
+      teams={team ? [team] : []}
+      initialWeekOf={weekOf}
+      fixed={{ teamId, weekOf }}
+      onPosted={handlePosted}
+    />
+  );
   return (
     <SignedIn>
-      <TeamLayout teamId={teamId}>
+      <TeamLayout teamId={teamId} actions={renderActions}>
         {({ role }) =>
           role === "member" ? (
             <MemberContiView teamId={teamId} weekOf={week} />

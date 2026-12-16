@@ -97,9 +97,12 @@ function boardServer({
 const urlsOf = (fetchMock) =>
   fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://test"));
 
-// The query string of every GET /conti-posts, in order.
+// The query string of every GET /conti-posts, in order. A POST to the same
+// path (publishing) is not a list request and is left out.
 const listQueries = (fetchMock) =>
-  urlsOf(fetchMock)
+  fetchMock.mock.calls
+    .filter(([, init]) => (init?.method ?? "GET").toUpperCase() === "GET")
+    .map(([input]) => new URL(String(input), "http://test"))
     .filter((url) => /\/conti-posts$/.test(url.pathname))
     .map((url) => url.search);
 
@@ -839,5 +842,336 @@ describe("늦은 응답", () => {
     await settle(400);
     expect(screen.getByRole("heading", { level: 2, name: "상세 p2" })).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 2, name: "상세 p1" })).toBeNull();
+  });
+});
+
+// ---- M8 8.4b: posting from /board, landing on the new post, the month limit ----
+
+const leaderTeam = (id, role = "leader") => ({
+  id,
+  name: `${id} 찬양팀`,
+  church_id: "c1",
+  church_name: "작은샘골사랑의교회",
+  role,
+});
+
+const contiOf = (weekOf, titles) => ({
+  week_of: weekOf,
+  slot_ratio: 0.75,
+  pages: [
+    titles.map((title, index) => ({
+      score_id: `s${index}`,
+      title,
+      starts_new_page: index === 0,
+      image_url: `https://files.example.com/s${index}.png`,
+    })),
+  ],
+});
+
+/**
+ * boardServer plus what posting needs: GET /teams answers `teams`, the
+ * nickname is set, every week has songs, and POST answers `created`.
+ */
+function postingServer({
+  teams = [leaderTeam("t1")],
+  list = () => reply(200, monthBody()),
+  post = (id) => reply(200, detailBody(id)),
+  created = () => reply(201, detailBody("new-1", { worship_date: "2026-12-20" })),
+} = {}) {
+  const fetchMock = vi.fn((input, init) => {
+    const url = new URL(String(input), "http://test");
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (/\/teams$/.test(url.pathname)) return reply(200, teams);
+    if (url.pathname.endsWith("/auth/nickname")) return reply(200, { nickname: "찬양" });
+    const week = url.pathname.match(/\/teams\/[^/]+\/weeks\/([^/]+)\/conti$/);
+    if (week) return reply(200, contiOf(decodeURIComponent(week[1]), ["은혜", "평안"]));
+    if (method === "POST" && /\/teams\/[^/]+\/conti-posts$/.test(url.pathname)) {
+      return created(JSON.parse(String(init.body)));
+    }
+    if (/\/conti-posts$/.test(url.pathname)) return list(url.searchParams);
+    const detail = url.pathname.match(/\/conti-posts\/([^/]+)$/);
+    if (detail) return post(decodeURIComponent(detail[1]));
+    return reply(404, { detail: "Not Found" });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const renderBoardAt = (entry) =>
+  render(
+    <MemoryRouter initialEntries={[entry]}>
+      <BoardPage />
+    </MemoryRouter>
+  );
+
+const postButton = () => screen.getByRole("button", { name: "내 콘티 올리기" });
+const postDialog = () => screen.queryByRole("dialog", { name: "콘티 올리기" });
+
+async function postFromBoard({ worshipDate } = {}) {
+  await vi.waitFor(() => expect(postButton().disabled).toBe(false));
+  fireEvent.click(postButton());
+  const dialog = await screen.findByRole("dialog", { name: "콘티 올리기" });
+  await within(dialog).findByRole("textbox", { name: "제목" });
+  await vi.waitFor(() =>
+    expect(
+      within(within(dialog).getByRole("list", { name: "곡" })).getAllByRole("listitem")
+    ).toHaveLength(2)
+  );
+  if (worshipDate) {
+    fireEvent.change(within(dialog).getByLabelText("예배일"), { target: { value: worshipDate } });
+  }
+  fireEvent.click(within(dialog).getByRole("button", { name: "올리기" }));
+}
+
+describe("내 콘티 올리기 입구", () => {
+  // AC-624
+  it("AC-624 인도자 팀이 있으면 [내 콘티 올리기] 가 활성이고 누르면 대화상자가 열려야 한다", async () => {
+    postingServer({ teams: [leaderTeam("m1", "member"), leaderTeam("t1")] });
+    renderBoard();
+
+    await vi.waitFor(() => expect(postButton().disabled).toBe(false));
+    expect(postDialog()).toBeNull();
+    fireEvent.click(postButton());
+
+    expect(await screen.findByRole("dialog", { name: "콘티 올리기" })).toBeTruthy();
+  });
+
+  // AC-624 — only the teams the account leads are offered.
+  it("AC-624 대화상자의 팀은 인도자 팀만이어야 한다", async () => {
+    postingServer({ teams: [leaderTeam("A"), leaderTeam("m1", "member"), leaderTeam("B")] });
+    renderBoard();
+    await vi.waitFor(() => expect(postButton().disabled).toBe(false));
+
+    fireEvent.click(postButton());
+
+    const dialog = await screen.findByRole("dialog", { name: "콘티 올리기" });
+    const select = await within(dialog).findByRole("combobox", { name: "팀" });
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent)
+    ).toEqual(["A 찬양팀 · 작은샘골사랑의교회", "B 찬양팀 · 작은샘골사랑의교회"]);
+  });
+
+  // AC-624
+  it.each([
+    ["팀원 팀만", [leaderTeam("m1", "member"), leaderTeam("m2", "member")]],
+    ["팀 없음", []],
+  ])(
+    "AC-624 %s 있으면 [내 콘티 올리기] 가 비활성이고 눌러도 열리지 않아야 한다",
+    async (_label, teams) => {
+      const fetchMock = postingServer({ teams });
+      renderBoard();
+      await screen.findByRole("heading", { level: 2, name: "상세 p1" });
+      await settle();
+
+      fireEvent.click(postButton());
+      await settle();
+
+      expect(postButton().disabled).toBe(true);
+      expect(postDialog()).toBeNull();
+      expect(urlsOf(fetchMock).filter((url) => url.pathname.endsWith("/auth/nickname"))).toEqual(
+        []
+      );
+    }
+  );
+
+  // AC-624 — the first week offered is this week's Sunday (2026-12-16 → 2026-12-20).
+  it("AC-624 대화상자의 처음 주차는 이번 주 일요일이어야 한다", async () => {
+    const fetchMock = postingServer();
+    renderBoard();
+    await vi.waitFor(() => expect(postButton().disabled).toBe(false));
+
+    fireEvent.click(postButton());
+
+    const dialog = await screen.findByRole("dialog", { name: "콘티 올리기" });
+    expect((await within(dialog).findByLabelText("예배일")).value).toBe("2026-12-20");
+    await vi.waitFor(() =>
+      expect(
+        urlsOf(fetchMock)
+          .map((url) => url.pathname)
+          .filter((path) => path.endsWith("/conti") && path.includes("/weeks/"))
+      ).toEqual([expect.stringMatching(/\/teams\/t1\/weeks\/2026-12-20\/conti$/)])
+    );
+  });
+});
+
+describe("올린 뒤 게시판", () => {
+  // AC-625
+  it("AC-625 다음 해 1월 예배일로 올리면 대화상자가 닫히고 절기 없이 그 달을 열어 새 글 상세를 보여야 한다", async () => {
+    const fetchMock = postingServer({
+      list: (params) =>
+        reply(
+          200,
+          params.get("year") === "2027"
+            ? monthBody({
+                posts: [row("old", { worship_date: "2027-01-10" }), row("new-1")],
+                months_with_posts: [1],
+                years_with_posts: [2026, 2027],
+              })
+            : monthBody()
+        ),
+      created: () => reply(201, detailBody("new-1", { worship_date: "2027-01-03" })),
+      post: (id) => reply(200, detailBody(id, { title: id === "new-1" ? "새 글" : `상세 ${id}` })),
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    fireEvent.click(chip(/^성탄절/));
+    await vi.waitFor(() =>
+      expect(lastListQuery(fetchMock)).toBe("?year=2026&month=12&season=christmas")
+    );
+
+    await postFromBoard({ worshipDate: "2027-01-03" });
+
+    await vi.waitFor(() => expect(postDialog()).toBeNull());
+    await vi.waitFor(() => expect(lastListQuery(fetchMock)).toBe("?year=2027&month=1"));
+    expect(await screen.findByRole("heading", { level: 2, name: "새 글" })).toBeTruthy();
+    expect(detailIds(fetchMock).at(-1)).toBe("new-1");
+    expect(screen.getByRole("button", { name: "2027년 1월" })).toBeTruthy();
+    expect(chip(/^전체/).getAttribute("aria-pressed")).toBe("true");
+    expect(rowButtons().map((button) => button.getAttribute("aria-current"))).toEqual([
+      null,
+      "true",
+    ]);
+  });
+
+  // AC-625 — posting into the month on screen reads that month again.
+  it("AC-625 같은 달에 올리면 그 달 목록을 다시 요청하고 새 글을 골라야 한다", async () => {
+    let posted = false;
+    const fetchMock = postingServer({
+      list: () =>
+        reply(200, monthBody({ posts: posted ? [row("p1"), row("new-1")] : [row("p1")] })),
+      created: () => {
+        posted = true;
+        return reply(201, detailBody("new-1", { worship_date: "2026-12-20" }));
+      },
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(1));
+    const before = listQueries(fetchMock).length;
+
+    await postFromBoard();
+
+    await vi.waitFor(() => expect(postDialog()).toBeNull());
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    expect(listQueries(fetchMock).slice(before)).toEqual(["?year=2026&month=12"]);
+    expect(await screen.findByRole("heading", { level: 2, name: "상세 new-1" })).toBeTruthy();
+    expect(rowButtons().map((button) => button.getAttribute("aria-current"))).toEqual([
+      null,
+      "true",
+    ]);
+  });
+
+  // AC-625 — a refused post leaves the board where it was.
+  it("AC-625 올리기가 거절되면 대화상자가 열린 채 게시판 요청이 늘지 않아야 한다", async () => {
+    const fetchMock = postingServer({
+      created: () => reply(409, { detail: "그 주차에 등록된 곡이 없습니다." }),
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    await settle();
+    const before = listQueries(fetchMock).length;
+
+    await postFromBoard();
+
+    expect((await within(postDialog()).findByRole("alert")).textContent).toContain(
+      "그 주차에 등록된 곡이 없습니다."
+    );
+    await settle();
+    expect(listQueries(fetchMock)).toHaveLength(before);
+  });
+
+  // AC-626
+  it("AC-626 location.state.posted 를 가지고 들어오면 그 예배일의 달을 열고 그 글을 골라야 한다", async () => {
+    const fetchMock = postingServer({
+      list: () =>
+        reply(
+          200,
+          monthBody({
+            posts: [row("a1"), row("p9")],
+            months_with_posts: [1],
+            years_with_posts: [2026, 2027],
+          })
+        ),
+    });
+
+    renderBoardAt({
+      pathname: "/board",
+      state: { posted: { id: "p9", worshipDate: "2027-01-03" } },
+    });
+
+    expect(await screen.findByRole("heading", { level: 2, name: "상세 p9" })).toBeTruthy();
+    expect(listQueries(fetchMock)[0]).toBe("?year=2027&month=1");
+    expect(detailIds(fetchMock)).toEqual(["p9"]);
+    expect(screen.getByRole("button", { name: "2027년 1월" })).toBeTruthy();
+  });
+
+  // AC-626 — a state that is not a post is ignored: this month, first row.
+  it("AC-626 state.posted 가 글 모양이 아니면 이번 달 첫 행을 열어야 한다", async () => {
+    const fetchMock = postingServer();
+
+    renderBoardAt({ pathname: "/board", state: { posted: "p9" } });
+
+    expect(await screen.findByRole("heading", { level: 2, name: "상세 p1" })).toBeTruthy();
+    expect(listQueries(fetchMock)[0]).toBe("?year=2026&month=12");
+  });
+});
+
+describe("다음 달 상한", () => {
+  const byYear = (params) =>
+    reply(
+      200,
+      params.get("year") === "2027"
+        ? monthBody({ months_with_posts: [1], years_with_posts: [2026, 2027] })
+        : monthBody({ months_with_posts: [12], years_with_posts: [2026, 2027] })
+    );
+
+  // AC-627
+  it("AC-627 다음 해 1월에 글이 있으면 이번 달에서 [다음 달]로 그 달까지 가고 거기서 막혀야 한다", async () => {
+    const fetchMock = postingServer({ list: byYear });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+
+    await vi.waitFor(() =>
+      expect(screen.getByRole("button", { name: "다음 달" }).disabled).toBe(false)
+    );
+    fireEvent.click(screen.getByRole("button", { name: "다음 달" }));
+
+    expect(await screen.findByRole("button", { name: "2027년 1월" })).toBeTruthy();
+    await vi.waitFor(() => expect(lastListQuery(fetchMock)).toBe("?year=2027&month=1"));
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    await settle();
+    const before = listQueries(fetchMock).length;
+    const next = screen.getByRole("button", { name: "다음 달" });
+    expect(next.disabled).toBe(true);
+    fireEvent.click(next);
+    await settle();
+    expect(listQueries(fetchMock)).toHaveLength(before);
+  });
+
+  // AC-627
+  it("AC-627 다음 해에 글이 있으면 피커의 [다음 해] 가 이번 해에서 활성이어야 한다", async () => {
+    postingServer({ list: byYear });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+
+    const dialog = await openPicker("2026년 12월");
+
+    await vi.waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "다음 해" }).disabled).toBe(false)
+    );
+  });
+
+  // AC-627 — the old rule still holds when no post is later than this month.
+  it("AC-627 글이 이번 달까지만 있으면 이번 달에서 [다음 달] 이 비활성이어야 한다", async () => {
+    postingServer({
+      list: () =>
+        reply(200, monthBody({ months_with_posts: [12], years_with_posts: [2025, 2026] })),
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    await settle();
+
+    expect(screen.getByRole("button", { name: "다음 달" }).disabled).toBe(true);
   });
 });

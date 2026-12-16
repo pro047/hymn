@@ -32,9 +32,23 @@ export type BoardPost = {
 };
 export type BoardMonthOutcome = { ok: true; month: BoardMonth } | { ok: false; error: ApiError };
 export type BoardPostOutcome = { ok: true; post: BoardPost } | { ok: false; error: ApiError };
+export type CreateContiPostBody = {
+  /** Already trimmed. */
+  title: string;
+  /** "YYYY-MM-DD" */
+  worship_date: string;
+  /** "YYYY-MM-DD", always a Sunday. */
+  week_of: string;
+  /** Absent means no season. */
+  season?: Season;
+};
+export type CreatedContiPost = { id: string; worshipDate: string };
+export type CreateContiPostOutcome =
+  { ok: true; post: CreatedContiPost } | { ok: false; error: ApiError };
 
 export const BOARD_LIST_FAILED = "게시글을 불러오지 못했습니다.";
 export const BOARD_POST_FAILED = "글을 불러오지 못했습니다.";
+export const BOARD_CREATE_FAILED = "글을 올리지 못했습니다.";
 const NETWORK_FAILED = "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
 
 type Json = Record<string, unknown>;
@@ -141,4 +155,30 @@ export async function fetchBoardMonth(query: {
 export async function fetchBoardPost(postId: string): Promise<BoardPostOutcome> {
   const result = await getParsed(API_PATHS.contiPost(postId), toBoardPost, BOARD_POST_FAILED);
   return result.ok ? { ok: true, post: result.value } : result;
+}
+
+export async function createContiPost(
+  teamId: string,
+  body: CreateContiPostBody
+): Promise<CreateContiPostOutcome> {
+  let response: Response;
+  try {
+    response = await apiFetch(API_PATHS.teamContiPosts(teamId), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return { ok: false, error: toFormError(NETWORK_FAILED) };
+  }
+
+  if (!response.ok) {
+    return { ok: false, error: await readApiError(response, BOARD_CREATE_FAILED, []) };
+  }
+
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!isObject(payload) || !isString(payload.id) || !isString(payload.worship_date)) {
+    return { ok: false, error: toFormError(BOARD_CREATE_FAILED) };
+  }
+  return { ok: true, post: { id: payload.id, worshipDate: payload.worship_date } };
 }

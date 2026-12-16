@@ -3,7 +3,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { BOARD_LIST_FAILED, BOARD_POST_FAILED, fetchBoardMonth, fetchBoardPost } from "./board";
+import {
+  BOARD_CREATE_FAILED,
+  BOARD_LIST_FAILED,
+  BOARD_POST_FAILED,
+  createContiPost,
+  fetchBoardMonth,
+  fetchBoardPost,
+} from "./board";
 import { API_PATHS } from "./paths";
 
 // fetch is the only fake: apiFetch is the real one.
@@ -332,5 +339,118 @@ describe("fetchBoardPost", () => {
     const outcome = await fetchBoardPost("p1");
 
     expect(outcome).toMatchObject({ ok: false, error: { formError: NETWORK_MESSAGE } });
+  });
+});
+
+// The body POST /teams/{t}/conti-posts answers with (backend schemas/board.py ContiPostResponse).
+const CREATED_BODY = {
+  id: "new-1",
+  title: "1월 3일 주일 콘티",
+  worship_date: "2027-01-03",
+  season: null,
+  author_nickname: "찬양",
+  songs: [{ order_no: 1, title: "첫째" }],
+  created_at: "2026-12-16T09:00:00Z",
+};
+
+const CREATE_BODY = {
+  title: "1월 3일 주일 콘티",
+  worship_date: "2027-01-03",
+  week_of: "2027-01-03",
+};
+
+describe("createContiPost", () => {
+  // AC-611
+  it("AC-611 팀의 conti-posts 주소로 JSON 본문을 준 값 그대로 POST 한 번 보내야 한다", async () => {
+    const fetchMock = respond(201, CREATED_BODY);
+
+    await createContiPost("t1", { ...CREATE_BODY, season: "christmas" });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(API_PATHS.teamContiPosts("t1"));
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(String(init?.body))).toStrictEqual({ ...CREATE_BODY, season: "christmas" });
+  });
+
+  // AC-611 — no season chosen: the body carries no season key at all.
+  it("AC-611 season 이 없는 본문은 season 키 없이 보내야 한다", async () => {
+    const fetchMock = respond(201, CREATED_BODY);
+
+    await createContiPost("t1", CREATE_BODY);
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(Object.keys(body).sort()).toEqual(["title", "week_of", "worship_date"]);
+  });
+
+  // AC-611
+  it("AC-611 201 이면 ok:true 와 새 글의 id·예배일을 돌려줘야 한다", async () => {
+    respond(201, CREATED_BODY);
+
+    const outcome = await createContiPost("t1", CREATE_BODY);
+
+    expect(outcome).toStrictEqual({ ok: true, post: { id: "new-1", worshipDate: "2027-01-03" } });
+  });
+
+  // AC-611
+  it.each([
+    ["그 주차에 등록된 곡이 없습니다."],
+    ["게시판에 글을 올리려면 먼저 닉네임을 정해 주세요."],
+  ])("AC-611 409 면 서버 detail '%s' 가 formError 여야 한다", async (detail) => {
+    respond(409, { detail });
+
+    const outcome = await createContiPost("t1", CREATE_BODY);
+
+    expect(outcome).toMatchObject({ ok: false, error: { status: 409, formError: detail } });
+  });
+
+  // AC-611
+  it("AC-611 429 면 서버 detail 이 formError 여야 한다", async () => {
+    respond(429, { detail: "요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요." });
+
+    const outcome = await createContiPost("t1", CREATE_BODY);
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { status: 429, formError: "요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요." },
+    });
+  });
+
+  // AC-611
+  it("AC-611 본문 없는 500 이면 게시 실패 문구여야 한다", async () => {
+    respond(500);
+
+    const outcome = await createContiPost("t1", CREATE_BODY);
+
+    expect(BOARD_CREATE_FAILED).toBe("글을 올리지 못했습니다.");
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { status: 500, formError: BOARD_CREATE_FAILED },
+    });
+  });
+
+  // AC-611
+  it("AC-611 네트워크 예외면 throw 하지 않고 네트워크 문구여야 한다", async () => {
+    failNetwork();
+
+    const outcome = await createContiPost("t1", CREATE_BODY);
+
+    expect(outcome).toMatchObject({ ok: false, error: { formError: NETWORK_MESSAGE } });
+  });
+
+  // AC-611
+  it.each([
+    ["본문 없음", undefined],
+    ["본문이 배열", []],
+    ["id 없음", { ...CREATED_BODY, id: undefined }],
+    ["id 가 숫자", { ...CREATED_BODY, id: 7 }],
+    ["worship_date 가 null", { ...CREATED_BODY, worship_date: null }],
+  ])("AC-611 2xx 여도 %s 이면 게시 실패 문구여야 한다", async (_label, body) => {
+    respond(201, body);
+
+    const outcome = await createContiPost("t1", CREATE_BODY);
+
+    expect(outcome).toMatchObject({ ok: false, error: { formError: BOARD_CREATE_FAILED } });
   });
 });

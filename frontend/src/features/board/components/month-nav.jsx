@@ -16,7 +16,7 @@ const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1);
 
 export default function MonthNav({
   view,
-  today,
+  limit,
   monthsWithPosts,
   yearsWithPosts,
   count,
@@ -24,7 +24,7 @@ export default function MonthNav({
 }) {
   const [open, setOpen] = useState(false);
   const [pickerYear, setPickerYear] = useState(view.year);
-  const { min, max } = pickerYearBounds(yearsWithPosts, view.year, today.year);
+  const { min, max } = pickerYearBounds(yearsWithPosts, view.year, limit.year);
 
   const handleOpenChange = (nextOpen) => {
     if (nextOpen) setPickerYear(view.year);
@@ -89,7 +89,7 @@ export default function MonthNav({
                   size="sm"
                   aria-current={current ? "true" : undefined}
                   data-empty={empty ? "true" : undefined}
-                  disabled={!isMonthSelectable({ year: pickerYear, month }, today)}
+                  disabled={!isMonthSelectable({ year: pickerYear, month }, limit)}
                   onClick={() => handlePickMonth(month)}
                   className={cn(empty && "opacity-45", current && "bg-side-on text-accent-ink")}
                 >
@@ -104,7 +104,7 @@ export default function MonthNav({
         variant="ghost"
         size="icon"
         aria-label="다음 달"
-        disabled={!canGoNextMonth(view, today)}
+        disabled={!canGoNextMonth(view, limit)}
         onClick={() => onChange(stepMonth(view, 1))}
       >
         <ChevronRight strokeWidth={1.5} />

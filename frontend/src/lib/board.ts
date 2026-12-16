@@ -34,12 +34,30 @@ export function compareYearMonth(a: YearMonth, b: YearMonth): number {
   return a.year - b.year || a.month - b.month;
 }
 
-export function canGoNextMonth(view: YearMonth, today: YearMonth): boolean {
-  return compareYearMonth(view, today) < 0;
+/**
+ * The last month the board may move to: the later of this month and the latest
+ * month with a post. monthsWithPosts covers view.year only, so a later year with
+ * posts is open through its December until that year is viewed.
+ */
+export function boardMonthLimit(
+  today: YearMonth,
+  view: YearMonth,
+  monthsWithPosts: number[] | null,
+  yearsWithPosts: number[]
+): YearMonth {
+  if (yearsWithPosts.length === 0) return today;
+  const year = Math.max(...yearsWithPosts);
+  const known = year === view.year && monthsWithPosts !== null && monthsWithPosts.length > 0;
+  const latest = { year, month: known ? Math.max(...monthsWithPosts) : 12 };
+  return compareYearMonth(latest, today) > 0 ? latest : today;
 }
 
-export function isMonthSelectable(ym: YearMonth, today: YearMonth): boolean {
-  return compareYearMonth(ym, today) <= 0;
+export function canGoNextMonth(view: YearMonth, limit: YearMonth): boolean {
+  return compareYearMonth(view, limit) < 0;
+}
+
+export function isMonthSelectable(ym: YearMonth, limit: YearMonth): boolean {
+  return compareYearMonth(ym, limit) <= 0;
 }
 
 export function yearMonthLabel({ year, month }: YearMonth): string {
@@ -74,7 +92,7 @@ export function authorLabel(nickname: string | null): string {
 export function pickerYearBounds(
   yearsWithPosts: number[],
   viewYear: number,
-  todayYear: number
+  limitYear: number
 ): { min: number; max: number } {
-  return { min: Math.min(viewYear, ...yearsWithPosts), max: todayYear };
+  return { min: Math.min(viewYear, ...yearsWithPosts), max: limitYear };
 }

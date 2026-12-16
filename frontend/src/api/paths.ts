@@ -62,6 +62,8 @@ export const API_PATHS = {
     `${teamBase(teamId)}/weeks/${encodeURIComponent(weekOf)}/conti/order`,
   teamWeekPdf: (teamId: string, weekOf: string) =>
     `${teamBase(teamId)}/weeks/${encodeURIComponent(weekOf)}/pdf`,
+  // POST target for sharing a week. Under the team: the server copies that team's week.
+  teamContiPosts: (teamId: string) => `${teamBase(teamId)}/conti-posts`,
   teamJoinCode: (teamId: string) => `${teamBase(teamId)}/join-code`,
   teamMembers: (teamId: string) => `${teamBase(teamId)}/members`,
   teamLeaderHandover: (teamId: string) => `${teamBase(teamId)}/leader-handover`,

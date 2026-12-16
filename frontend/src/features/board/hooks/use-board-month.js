@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 
 import { fetchBoardMonth } from "../../../api/board";
 
-export function useBoardMonth({ year, month, season }) {
+// reload has no part in the query: a bump only re-reads the same month.
+export function useBoardMonth({ year, month, season, reload = 0 }) {
   // A new object per change, so an answer is matched to the request that asked
   // for it: going back to an earlier month loads again instead of reusing it.
-  const request = useMemo(() => ({ year, month, season }), [year, month, season]);
+  const request = useMemo(() => ({ year, month, season, reload }), [year, month, season, reload]);
   const [answer, setAnswer] = useState(null);
 
   useEffect(() => {

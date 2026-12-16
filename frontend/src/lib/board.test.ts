@@ -9,6 +9,7 @@ import {
   SEASONS,
   WITHDRAWN_AUTHOR,
   authorLabel,
+  boardMonthLimit,
   canGoNextMonth,
   compareYearMonth,
   isMonthSelectable,
@@ -180,5 +181,90 @@ describe("pickerYearBounds", () => {
   it("AC-515 화살표로 간 해가 글 있는 해보다 이르면 그 해가 최소여야 한다", () => {
     expect(pickerYearBounds([2025, 2026], 2023, 2026)).toEqual({ min: 2023, max: 2026 });
     expect(pickerYearBounds([2026, 2022, 2025], 2026, 2027)).toEqual({ min: 2022, max: 2027 });
+  });
+});
+
+describe("boardMonthLimit", () => {
+  const today = { year: 2026, month: 12 };
+
+  // AC-609
+  it("AC-609 글이 없거나 이번 달까지만 있으면 이번 달이어야 한다", () => {
+    expect(boardMonthLimit(today, today, [], [])).toEqual({ year: 2026, month: 12 });
+    expect(boardMonthLimit(today, today, null, [])).toEqual({ year: 2026, month: 12 });
+    expect(boardMonthLimit(today, today, [3, 12], [2025, 2026])).toEqual({
+      year: 2026,
+      month: 12,
+    });
+    expect(
+      boardMonthLimit({ year: 2026, month: 6 }, { year: 2026, month: 6 }, [1, 6], [2026])
+    ).toEqual({ year: 2026, month: 6 });
+  });
+
+  // AC-609
+  it("AC-609 보고 있는 해의 더 늦은 달에 글이 있으면 그 달이어야 한다", () => {
+    expect(
+      boardMonthLimit({ year: 2026, month: 6 }, { year: 2026, month: 6 }, [8, 1], [2026])
+    ).toEqual({ year: 2026, month: 8 });
+    expect(
+      boardMonthLimit({ year: 2026, month: 6 }, { year: 2026, month: 3 }, [3, 11], [2025, 2026])
+    ).toEqual({ year: 2026, month: 11 });
+  });
+
+  // AC-609 — [결정] 7: a later year not yet viewed stays open through its December.
+  it("AC-609 보고 있는 해보다 늦은 해에 글이 있으면 그 해 12월이어야 한다", () => {
+    expect(boardMonthLimit(today, today, [12], [2026, 2027])).toEqual({ year: 2027, month: 12 });
+    expect(boardMonthLimit(today, { year: 2025, month: 4 }, [4], [2027, 2025])).toEqual({
+      year: 2027,
+      month: 12,
+    });
+  });
+
+  // AC-609
+  it("AC-609 그 늦은 해를 보고 있으면 그 해의 마지막 글 달이어야 한다", () => {
+    expect(boardMonthLimit(today, { year: 2027, month: 1 }, [1], [2026, 2027])).toEqual({
+      year: 2027,
+      month: 1,
+    });
+    expect(boardMonthLimit(today, { year: 2027, month: 1 }, [1, 3], [2026, 2027])).toEqual({
+      year: 2027,
+      month: 3,
+    });
+  });
+
+  // AC-609 — while the viewed year's months are unknown, that year is open through December.
+  it("AC-609 보고 있는 해의 달을 아직 모르면(null) 그 해 12월까지여야 한다", () => {
+    expect(
+      boardMonthLimit({ year: 2026, month: 6 }, { year: 2026, month: 6 }, null, [2026])
+    ).toEqual({ year: 2026, month: 12 });
+  });
+
+  // AC-609 — the limit never falls before this month.
+  it("AC-609 글 있는 마지막 달이 이번 달보다 이르면 이번 달이어야 한다", () => {
+    expect(boardMonthLimit(today, { year: 2025, month: 5 }, [5], [2024, 2025])).toEqual({
+      year: 2026,
+      month: 12,
+    });
+  });
+});
+
+describe("상한을 받은 달 이동 규칙", () => {
+  const limit = { year: 2027, month: 1 };
+
+  // AC-609
+  it("AC-609 상한이 이번 달보다 늦으면 [다음 달]은 상한 앞까지 열려야 한다", () => {
+    expect(canGoNextMonth({ year: 2026, month: 12 }, limit)).toBe(true);
+    expect(canGoNextMonth({ year: 2027, month: 1 }, limit)).toBe(false);
+  });
+
+  // AC-609
+  it("AC-609 피커는 상한 달까지 고를 수 있고 그 뒤는 고를 수 없어야 한다", () => {
+    expect(isMonthSelectable({ year: 2027, month: 1 }, limit)).toBe(true);
+    expect(isMonthSelectable({ year: 2026, month: 12 }, limit)).toBe(true);
+    expect(isMonthSelectable({ year: 2027, month: 2 }, limit)).toBe(false);
+  });
+
+  // AC-609
+  it("AC-609 피커의 최대 해는 상한의 해여야 한다", () => {
+    expect(pickerYearBounds([2026, 2027], 2026, limit.year)).toEqual({ min: 2026, max: 2027 });
   });
 });
