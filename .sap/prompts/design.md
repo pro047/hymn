@@ -1,33 +1,32 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### M8 8.2 — 콘티 게시 API + 닉네임 설정 (2026-12-16, 사람 결정 — `.claude/plan-community.md` M8 8.2)
+#### M8 8.2b — 닉네임 읽기 API + 마이페이지 닉네임 카드 (2026-12-16, 사람 결정)
 
-배경: 8.1 에서 `conti_posts` · `conti_post_songs` 가 생겼다(`models.py` `ContiPost` · `ContiPostSong`, revision `e8b4d2f6a1c9`, 커밋 `ba9eef2`). 이번 과제는 **게시(쓰기) · 상세(읽기) API 와 닉네임 설정 API** 다. 목록 · 절기 · 월 필터는 8.3. 화면 시안: `docs/screens/style-linear.html` "W12·W13 게시판" — 상세는 제목 · 절기 · 예배일 · 올린 사람(닉네임) · 곡 수 · 곡 순서.
+배경: 8.2 에서 `PUT /auth/nickname`(쓰기)을 만들었다(`routes/auth.py:276`, 커밋 `6bb4f4b`). **운영 계정 1개의 닉네임이 NULL** 이다(2026-12-16 SSM 읽기 전용 실측: users 1 · nickname NULL 1 · 인도자 1) — 닉네임이 없으면 게시가 409 라 8.6 실제 게시가 막힌다. 그런데 **닉네임을 읽는 API 가 없고 화면에 입구도 없다**. 이번 과제는 그 둘이다. 시안(사람 y 2026-12-16): `docs/screens/style-linear.html` 의 "W17 마이페이지 · 닉네임 — 비어 있음" · "— 중복" 두 섹션.
 
 요구 (번호가 검증 기준이 된다):
-1. **게시**: 인도자가 **자기 팀의 한 주차 콘티**를 지정해 게시한다. 서버가 그 콘티의 곡 **제목을 `order_no` 순서대로** `conti_post_songs` 에 복사한다(사람 결정 — 클라이언트가 곡 목록을 보내지 않는다). 요청 본문: 제목 · 예배일 · 절기(선택, 8.1 의 4개 값 또는 없음) · 콘티 주차. 주차는 기존 콘티 라우트처럼 주일로 정규화한다(`services/song.py` `normalize_week_date`). 곡이 0개인 주차면 거부(상태 코드는 설계가 정한다)
-2. **게시는 인도자만**: 팀 범위 라우트(`/teams/{team_id}/…`, `main.py:83` `team_scoped_router` 관례)로 두고, 팀원이면 403 `LEADER_ONLY_DETAIL`. `backend/tests/test_leader_only.py` 에 분류한다(분류 안 하면 `test_every_data_route_should_be_leader_only_or_explicitly_open_to_members` 가 깨진다)
-3. **같은 주차 콘티를 여러 번 게시해도 된다**(사람 결정) — 중복 막지 않는다
-4. **닉네임이 없는 계정은 게시를 거부한다**(사람 결정, 409 · 메시지는 설계). `users.nickname` 은 nullable 이고(`models.py:178`) 필수가 된 건 `c3f5a9e1d7b2` 이후 가입부터다(`schemas/auth.py:159`) — 그 전 계정(운영 인도자 계정 포함, 추정)은 NULL 일 수 있다
-5. **닉네임 설정 API**(사람 결정 — 8.2 에 포함): 로그인한 사용자가 자기 닉네임을 정한다(NULL → 값, 값 → 다른 값). 검증은 가입과 같은 `Nickname` 타입(`schemas/auth.py:143`), 대소문자 무시 중복은 가입과 같은 409 형태(`routes/auth.py:199-204` · `services/auth.py` `NICKNAME_UNIQUE_INDEX`). 팀이 없는 계정도 쓸 수 있어야 한다. 경로 · 메서드는 설계가 정한다. 이 라우트도 leader-only 분류 테스트 체계에 맞춘다
-6. **상세 조회**: 게시글 id 로 읽는다. 응답 = id · 제목 · 예배일 · 절기 · 올린 사람 닉네임(작성자 탈퇴로 `author_id` NULL 이면 어떻게 보일지 설계가 정한다) · 곡 목록(순서 · 제목) · 생성 시각. 로그인한 사용자면 누구나(다른 교회 · 팀원 · 팀 없는 계정 포함) 읽는다 — 어느 인증 의존성을 쓸지(`deps.py` `get_signed_in_user` 등) 설계가 근거를 적는다. 게시 응답도 같은 모양이다
-7. **교회 정보 0**: 게시 · 상세 응답 어디에도 `church_id` · `team_id` · 교회 이름 · 팀 이름 · 악보 파일 키 · 파일 URL 이 없다 — 테스트로 고정한다(응답 JSON 전체를 훑는 단언)
-8. **사본**: 게시 뒤 원본 곡을 지우거나 이름을 바꾸거나 콘티 순서를 바꿔도 게시글의 곡 목록은 그대로다 — 테스트
-9. 커밋된 테스트: 요구 1~8 · 다른 팀 콘티 주차로는 게시 못 함(`test_church_isolation.py` 체계에 맞춘다) · 없는 게시글 404
+1. **`GET /auth/nickname`** (사람 결정 — 경로 고정): 로그인한 계정이면 팀이 없든 여러 개든 **200** `{"nickname": "<값>" | null}`. 인증 의존성은 `PUT /auth/nickname` 과 같은 것(`get_signed_in_user`). 토큰 없음 · 만료는 기존 라우트와 같은 401. 응답에 닉네임 말고 다른 필드(이메일 · 교회 · 팀)는 없다
+2. 라우트 분류: `backend/tests/test_leader_only.py` 의 `SIGNED_IN_ONLY_BOARD_ROUTES`(8.2 에서 `PUT /auth/nickname` 이 들어간 곳)와 `test_church_isolation.NON_DATA_ROUTES` 에 같은 방식으로 넣는다
+3. **`/auth/me` 는 바꾸지 않는다** — 404(팀 없음) · 409(여러 팀)는 F-1 결정이고 프론트 AC-408(`frontend/src/api/paths.test.js:136` — 테스트 아닌 소스에서 `authMe` 사용 금지)이 받친다. 프론트는 이번에도 `/auth/me` 를 부르지 않는다
+4. **마이페이지 닉네임 카드**: `/account`(`frontend/src/pages/account-page.tsx`)의 **맨 위**(팀 목록 슬롯 `teamsSection` 보다 위)에 "닉네임" 카드. 시안대로 — 제목 "닉네임" · 한 줄 입력칸 + [저장] 버튼 · 입력칸 아래 규칙 안내 `NICKNAME_RULE_HINT`(`frontend/src/lib/validation/auth-schema.ts:95`, 가입 화면과 같은 문구). 시안에 없는 설명 문구를 더하지 않는다
+5. 페이지가 열리면 `GET /auth/nickname` 으로 지금 값을 채운다(null 이면 빈칸). 읽기 실패는 카드 안에서 처리하고 비밀번호 · 탈퇴 카드를 막지 않는다
+6. [저장] → `PUT /auth/nickname`. 클라이언트 검증은 가입과 같은 규칙(`auth-schema.ts` 의 `nicknameField` 를 재사용 — 규칙을 두 벌 두지 않는다). **409(`nickname_taken`) · 422 는 입력칸 아래 오류**로(시안 "— 중복": 입력칸 빨간 테두리 + "이미 사용 중인 닉네임입니다." 자리 — 문구는 서버 `msg` 를 쓴다, `lib/api-error` 의 `readApiError` 관례). 성공하면 입력칸에 서버가 돌려준 값(NFC 정규화된 값)이 남고 저장됨을 알 수 있어야 한다(방식은 설계 — 문구 추가는 최소)
+7. API 호출은 `frontend/src/api/` 에 파일로(`password.ts` 관례: `apiFetch` · outcome 타입 · `readApiError`), 경로는 `api/paths.ts` 의 `API_PATHS` 에. 이벤트 핸들러는 `handle` 접두사
+8. 커밋된 테스트 — 백엔드: 요구 1~2(닉네임 NULL 계정 200 null · 팀 없는 계정 200 · 여러 팀 계정 200 · 401 · 응답 키가 nickname 하나). 프론트: 빈 닉네임으로 열림 · 기존 값으로 열림 · 저장 성공 · 409 를 입력칸 아래 표시 · 규칙 위반은 요청 전 차단 · `/auth/me` 를 부르지 않음
 
 사실 (2026-12-16 런처 세션 코드 확인):
-- 팀 범위 라우트 = `/teams/{team_id}` prefix(`main.py:82-83`), `get_current_caller` 가 path 의 team_id 로 멤버십을 찾는다(`deps.py:95-130`) · `require_leader`(`deps.py:143`)
-- 콘티 곡 = `scores` 의 `conti_id` · `order_no` · `title`(`models.py:294-308`), 콘티 = `contis(team_id, week_of)`
-- 닉네임을 바꾸는 라우트는 지금 없다(`routes/auth.py` 라우트 목록 확인)
-- 라우트 분류 테스트: `test_leader_only.py` `LEADER_ONLY` · `MEMBER_ALLOWED` · `test_church_isolation.NON_DATA_ROUTES`
+- 닉네임을 읽는 GET 은 `/auth/me` 뿐(`routes/auth.py:175-410` 라우트 전수). 프론트 비테스트 소스에 `nickname` 은 가입 화면 · 검증 스키마뿐 — 로그인 응답의 `user` 를 저장하는 곳 없음
+- Flutter 앱은 `GET /scores` 만 부른다(`hymn_app/lib/data/scores_api.dart:12`) — 이번 변경과 무관
+- 마이페이지 구조: `account-page.tsx:95-201` — `teamsSection` 슬롯 → 비밀번호 변경 Card → `WithdrawSection`
+- 마이페이지 전체 재구성은 **M10**(`.claude/plan-community.md`)이다 — 이번엔 카드 하나만 끼운다
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 목록 · 절기 · 월 필터 · "글 있는 달" API — 8.3
-- 게시글 수정 · 삭제, 신고 · 숨김(8.5), 좋아요(2단계), 가져오기(M9), 설교 본문 칸
-- 게시글에 `team_id` 를 더하는 스키마 변경 — 8.1 에서 사람이 "뺀다" 로 정했다. **이번 과제는 스키마를 바꾸지 않는다**
-- 프론트 · Flutter 앱 · `GET /scores` 계약
+- `/auth/me` 동작 변경 · AC-408 해제
+- 마이페이지 재구성(M10) · 내 글(W18) · 사이드바 표시 이름 변경
+- 게시판 화면(8.4) · 목록 API(8.3)
+- 스키마 변경 · Flutter 앱
 
-알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:652` — 부하가 높을 때만 실패. 이 과제의 회귀로 판정하지 않는다
+알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:703` 근처 "상자가 커지면 배율 표시도 따라가야 한다" — 부하가 높을 때만 실패. 이 과제의 회귀로 판정하지 않는다
 
 > **낡은 과제 서술을 남겨두면 다음 실행이 그걸 읽는다.** 새 과제를 여기 쓰고,
 > 요구는 번호를 매겨 검증 가능한 문장으로 적는다 — 그 번호가 설계의 검증 기준이 된다.

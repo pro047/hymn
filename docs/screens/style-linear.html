@@ -187,6 +187,24 @@ html[data-brand=linear][data-theme=dark]{--accent:#5e6ad2;--accent-ink:#828fff;-
 .mc.on em{color:var(--accent-ink)}
 .mc.zero{color:var(--faint)}
 .ypf{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);color:var(--faint);font-size:12px}
+
+.acc{flex:1;overflow:auto;display:flex;justify-content:center;padding:32px 16px}
+.acol{width:400px;display:flex;flex-direction:column;gap:16px}
+.card{border:1px solid var(--line);border-radius:8px;background:var(--bg, transparent);padding:20px}
+.card h2{font-size:14px;font-weight:500;margin:0 0 16px;color:var(--ink)}
+.fld{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.fld label{font-size:12px;color:var(--muted)}
+.inp{height:32px;border:1px solid var(--line-2);border-radius:6px;background:var(--ctl);padding:0 10px;font:inherit;font-size:13px;color:var(--ink);display:flex;align-items:center}
+.inp.ph{color:var(--faint)}
+.inp.bad{border-color:#d9534a;box-shadow:0 0 0 3px rgb(217 83 74/.12)}
+.inp.foc{border-color:var(--accent);box-shadow:0 0 0 3px var(--sel-ring)}
+.card .fld:last-child{margin-bottom:0}
+.hint{font-size:12px;color:var(--faint)}
+.err{font-size:12px;color:#d9534a}
+.card .btn.full{width:100%;justify-content:center;height:32px}
+.card .row2{display:flex;gap:8px;align-items:center}
+.card .row2 .inp{flex:1}
+.card .row2 .btn{height:32px}
 </style></head><body>
 <div class="top"><span>hymn 시안 · Linear 레퍼런스</span><span class="sp"></span>
 <div class="tg" role="group" aria-label="테마"><button data-t="light" class="on"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>라이트</button><button data-t="dark"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.6A5.5 5.5 0 0 1 6.4 3a5.5 5.5 0 1 0 6.6 6.6z"/></svg>다크</button></div></div>
@@ -336,4 +354,60 @@ function set(t){document.documentElement.dataset.theme=t;document.querySelectorA
 if(p)set(p);
 document.querySelectorAll('.tg button').forEach(b=>b.onclick=()=>set(b.dataset.t));
 </script><div style="position:fixed;right:12px;bottom:12px;z-index:99;display:flex;gap:6px;background:#111;padding:6px 8px;border-radius:6px;font:12px Pretendard,sans-serif;color:#fff">브랜드 <button onclick="document.documentElement.dataset.brand='linear'" style="font:inherit;border:0;border-radius:4px;padding:3px 8px;background:#5e6ad2;color:#fff;cursor:pointer">Linear(현재)</button><button onclick="document.documentElement.dataset.brand='indigo'" style="font:inherit;border:0;border-radius:4px;padding:3px 8px;background:#5856d6;color:#fff;cursor:pointer">남보라</button><button onclick="document.documentElement.dataset.brand='teal'" style="font:inherit;border:0;border-radius:4px;padding:3px 8px;background:#0f766e;color:#fff;cursor:pointer">짙은 청록</button><button onclick="document.documentElement.dataset.brand='amber'" style="font:inherit;border:0;border-radius:4px;padding:3px 8px;background:#b45309;color:#fff;cursor:pointer">호박</button><button onclick="delete document.documentElement.dataset.brand" style="font:inherit;border:0;border-radius:4px;padding:3px 8px;cursor:pointer">v2 원래</button></div>
+
+<section class="screen" aria-label="W17 마이페이지 · 닉네임 — 비어 있음">
+<aside class="side">
+  <div class="ws"><span class="mark"><svg viewBox="0 0 16 16"><path d="M5 4v8M11 4v8M5 8h6"/></svg></span><b>hymn</b><span class="sp"></span><button class="ib"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="m10.2 10.2 3.3 3.3"/></svg></button></div>
+  <nav>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7 8 2.5 13.5 7v6.5h-4v-4h-3v4h-4z"/></svg><span>메인</span></a>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v7.5h-6L4.5 13v-2.5h-2z"/><path d="M5.5 6h5M5.5 8h3"/></svg><span>게시판</span></a>
+    <div class="sec">내 팀 <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></div>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">작</span><span>작은샘골 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11v9h-11zM2 2.5h12v2H2zM6.5 7.5h3"/></svg><span>보관함</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.3"/><path d="M1.8 13.5c.4-2.4 2.1-3.7 4.2-3.7s3.8 1.3 4.2 3.7M10.5 3.4a2.2 2.2 0 0 1 0 4.3M12 9.9c1.2.5 2 1.6 2.2 3.6"/></svg><span>팀 관리</span></a>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">청</span><span>청년부 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+  </nav>
+  <div class="sp"></div>
+  <a class="nv me on"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span>마이페이지</span><span class="sp"></span><span class="who">이진성</span></a>
+</aside>
+ <main class="pane">
+  <header class="bar"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span class="crumb">마이페이지</span></header>
+  <div class="acc"><div class="acol">
+   <div class="card"><h2>닉네임</h2>
+    <div class="fld"><div class="row2"><div class="inp ph foc" role="textbox">닉네임</div><button class="btn pri">저장</button></div><span class="hint">2~12자, 한글·영문·숫자·밑줄(_)</span></div>
+   </div>
+   <div class="card"><h2>비밀번호 변경</h2><div class="fld"><label>현재 비밀번호</label><div class="inp"></div></div><div class="fld"><label>새 비밀번호</label><div class="inp"></div></div><div class="fld"><label>새 비밀번호 확인</label><div class="inp"></div></div><button class="btn pri full">비밀번호 변경</button></div>
+  </div></div>
+ </main>
+</section>
+
+<section class="screen" aria-label="W17 마이페이지 · 닉네임 — 중복">
+<aside class="side">
+  <div class="ws"><span class="mark"><svg viewBox="0 0 16 16"><path d="M5 4v8M11 4v8M5 8h6"/></svg></span><b>hymn</b><span class="sp"></span><button class="ib"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="m10.2 10.2 3.3 3.3"/></svg></button></div>
+  <nav>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7 8 2.5 13.5 7v6.5h-4v-4h-3v4h-4z"/></svg><span>메인</span></a>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v7.5h-6L4.5 13v-2.5h-2z"/><path d="M5.5 6h5M5.5 8h3"/></svg><span>게시판</span></a>
+    <div class="sec">내 팀 <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></div>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">작</span><span>작은샘골 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11v9h-11zM2 2.5h12v2H2zM6.5 7.5h3"/></svg><span>보관함</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.3"/><path d="M1.8 13.5c.4-2.4 2.1-3.7 4.2-3.7s3.8 1.3 4.2 3.7M10.5 3.4a2.2 2.2 0 0 1 0 4.3M12 9.9c1.2.5 2 1.6 2.2 3.6"/></svg><span>팀 관리</span></a>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">청</span><span>청년부 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+  </nav>
+  <div class="sp"></div>
+  <a class="nv me on"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span>마이페이지</span><span class="sp"></span><span class="who">이진성</span></a>
+</aside>
+ <main class="pane">
+  <header class="bar"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span class="crumb">마이페이지</span></header>
+  <div class="acc"><div class="acol">
+   <div class="card"><h2>닉네임</h2>
+    <div class="fld"><div class="row2"><div class="inp bad" role="textbox">새벽찬양</div><button class="btn pri">저장</button></div><span class="err">이미 사용 중인 닉네임입니다.</span></div>
+   </div>
+   <div class="card"><h2>비밀번호 변경</h2><div class="fld"><label>현재 비밀번호</label><div class="inp"></div></div><div class="fld"><label>새 비밀번호</label><div class="inp"></div></div><div class="fld"><label>새 비밀번호 확인</label><div class="inp"></div></div><button class="btn pri full">비밀번호 변경</button></div>
+  </div></div>
+ </main>
+</section>
 <script>const q=new URLSearchParams(location.search).get('brand'); if(q) document.documentElement.dataset.brand=q;</script></body></html>
