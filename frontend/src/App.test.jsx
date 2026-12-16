@@ -144,6 +144,30 @@ describe("라우팅", () => {
     expect(await screen.findByText("내 팀")).toBeTruthy();
   });
 
+  // AC-21 — fakeServer answers /auth/nickname with its default 200 [], which the
+  // card reads as a failed load; the card itself still shows.
+  it("로그인 상태에서 /account 는 닉네임 카드를 보여주고 /auth/nickname 만 읽어야 한다 (AC-21)", async () => {
+    signIn();
+    const fetchMock = fakeServer();
+
+    renderAt("/account");
+
+    expect(await screen.findByRole("heading", { name: "닉네임" })).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(calledUrls(fetchMock).some((url) => url.endsWith("/auth/nickname"))).toBe(true)
+    );
+    await settle();
+    const nicknameCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).endsWith("/auth/nickname")
+    );
+    expect(nicknameCalls.every(([, init]) => (init?.method ?? "GET").toUpperCase() === "GET")).toBe(
+      true
+    );
+    expect(calledUrls(fetchMock).filter((url) => url.includes("/auth/me"))).toEqual([]);
+    // The rest of the page is still there with it.
+    expect(screen.getByLabelText("현재 비밀번호")).toBeTruthy();
+  });
+
   // AC-409
   it.each(["/", `/teams/t1/conti/${W}`, "/teams/t1/library", "/teams/t1/manage", "/account"])(
     "로그아웃 상태에서 %s 는 로그인으로 보내야 한다 (AC-409)",

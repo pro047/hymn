@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import AppShell from "./components/app-shell";
 import SiteFooter from "./components/site-footer";
+import NicknameSection from "./features/account/nickname-section";
 import { useUpcomingSunday } from "./features/home/hooks/use-upcoming-sunday";
 import MyTeamsSection from "./features/team/components/my-teams-section";
 import { useMyTeams } from "./features/team/hooks/use-my-teams";
@@ -42,7 +43,7 @@ function AccountShell() {
       weekOf={weekOf}
       crumb={<span className="font-medium text-ink">마이페이지</span>}
     >
-      <AccountPage teamsSection={<MyTeamsSection />} />
+      <AccountPage nicknameSection={<NicknameSection />} teamsSection={<MyTeamsSection />} />
     </AppShell>
   );
 }

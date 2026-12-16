@@ -112,6 +112,11 @@ describe("팀 경로 빌더", () => {
   it("탈퇴 키는 /auth/withdraw 여야 한다 (AC-29)", () => {
     expect(API_PATHS.authWithdraw).toBe(`${BASE}/auth/withdraw`);
   });
+
+  // AC-8
+  it("닉네임 키는 /auth/nickname 이어야 한다 (AC-8)", () => {
+    expect(API_PATHS.authNickname).toBe(`${BASE}/auth/nickname`);
+  });
 });
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));

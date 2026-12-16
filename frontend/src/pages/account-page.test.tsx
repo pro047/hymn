@@ -251,3 +251,38 @@ describe("로그인 화면의 변경 안내", () => {
     expect(screen.queryByText(PASSWORD_CHANGED_NOTICE)).toBeNull();
   });
 });
+
+describe("마이페이지의 슬롯 순서", () => {
+  // AC-20 — the nickname card sits above the teams list, which sits above the password card.
+  it("AC-20 닉네임 슬롯 → 팀 슬롯 → 비밀번호 변경 제목 순서여야 한다", () => {
+    mockChangePassword();
+    render(
+      <MemoryRouter initialEntries={["/account"]}>
+        <AccountPage
+          nicknameSection={<div data-testid="nickname-slot" />}
+          teamsSection={<div data-testid="teams-slot" />}
+        />
+      </MemoryRouter>
+    );
+
+    const nodes = [
+      screen.getByTestId("nickname-slot"),
+      screen.getByTestId("teams-slot"),
+      screen.getByRole("heading", { name: "비밀번호 변경" }),
+    ];
+    for (let index = 1; index < nodes.length; index += 1) {
+      const relation = nodes[index - 1].compareDocumentPosition(nodes[index]);
+      expect(relation & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    // The slots are filled in, not fetched: rendering them sends nothing.
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  // AC-20 — with no slot given, the page renders without one.
+  it("AC-20 슬롯 없이 렌더하면 닉네임 카드가 없어야 한다", () => {
+    mockChangePassword();
+    renderAccount();
+
+    expect(screen.queryByRole("heading", { name: "닉네임" })).toBeNull();
+  });
+});

@@ -70,6 +70,8 @@ NON_DATA_ROUTES = {
     ("GET", "/conti-posts/{post_id}"),
     # AC-852: setting one's own nickname is about the caller's account.
     ("PUT", "/auth/nickname"),
+    # AC-7: reading one's own nickname is about the caller's account, too.
+    ("GET", "/auth/nickname"),
 }
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 

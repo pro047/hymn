@@ -43,6 +43,8 @@ export const API_PATHS = {
   authMe: `${API_BASE}/auth/me`,
   authPassword: `${API_BASE}/auth/password`,
   authWithdraw: `${API_BASE}/auth/withdraw`,
+  // GET reads, PUT sets. The person's, so no team in the path.
+  authNickname: `${API_BASE}/auth/nickname`,
   // Both live behind PASSWORD_RESET_ENABLED on the server, so a deployment
   // without that flag answers 404 here rather than 202/204.
   authPasswordResetRequest: `${API_BASE}/auth/password-reset/request`,

@@ -33,6 +33,7 @@ from app.schemas.auth import (
     LoginRequest,
     LoginResponse,
     LogoutRequest,
+    NicknameReadResponse,
     NicknameResponse,
     NicknameUpdateRequest,
     NormalizedEmail,
@@ -271,6 +272,12 @@ def change_own_password(
         # 403 is also the truer word — the caller is authenticated, and it is
         # this one request that is refused.
         raise HTTPException(status_code=403, detail=INVALID_CURRENT_PASSWORD_MESSAGE) from None
+
+
+@router.get("/nickname", response_model=NicknameReadResponse)
+def read_own_nickname(user: User = Depends(get_signed_in_user)) -> NicknameReadResponse:
+    """The caller's nickname, or null. Apart from /me, which needs exactly one team."""
+    return NicknameReadResponse(nickname=user.nickname)
 
 
 @router.put("/nickname", response_model=NicknameResponse)

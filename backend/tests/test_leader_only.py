@@ -180,9 +180,11 @@ LEADER_ONLY[("POST", "/teams/{team_id}/conti-posts")] = lambda c: (
 
 # AC-851: reading a board post and setting one's own nickname need a signed-in
 # account, not a team — served, but classified as non-data.
+# AC-7: reading one's own nickname is the same kind of route as setting it.
 SIGNED_IN_ONLY_BOARD_ROUTES = (
     ("GET", "/conti-posts/{post_id}"),
     ("PUT", "/auth/nickname"),
+    ("GET", "/auth/nickname"),
 )
 
 

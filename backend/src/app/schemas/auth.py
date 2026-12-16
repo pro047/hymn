@@ -177,6 +177,11 @@ class NicknameResponse(BaseModel):
     nickname: str
 
 
+class NicknameReadResponse(BaseModel):
+    # None until the account sets one (accounts made before nicknames existed).
+    nickname: str | None
+
+
 class PasswordChangeRequest(BaseModel):
     current_password: CurrentPassword
     new_password: NewPassword
