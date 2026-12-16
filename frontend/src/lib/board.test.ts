@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  REPORT_REASONS,
   SEASONS,
   WITHDRAWN_AUTHOR,
   authorLabel,
@@ -14,6 +15,7 @@ import {
   compareYearMonth,
   isMonthSelectable,
   pickerYearBounds,
+  reportButtonOf,
   seasonDotClass,
   seasonLabel,
   songCountLabel,
@@ -266,5 +268,51 @@ describe("상한을 받은 달 이동 규칙", () => {
   // AC-609
   it("AC-609 피커의 최대 해는 상한의 해여야 한다", () => {
     expect(pickerYearBounds([2026, 2027], 2026, limit.year)).toEqual({ min: 2026, max: 2027 });
+  });
+});
+
+describe("신고 사유 표", () => {
+  // AC-33
+  it("AC-33 사유는 광고 · 욕설·비방 · 개인정보 · 기타 순서이고 키가 서버의 네 값이어야 한다", () => {
+    expect(REPORT_REASONS.map((reason) => [reason.key, reason.label])).toEqual([
+      ["ad", "광고"],
+      ["abuse", "욕설·비방"],
+      ["personal_info", "개인정보"],
+      ["other", "기타"],
+    ]);
+  });
+});
+
+describe("reportButtonOf", () => {
+  // AC-33
+  it("AC-33 남의 글이고 신고하지 않았으면 [신고] 활성이어야 한다", () => {
+    expect(reportButtonOf({ isMine: false, reportedByMe: false })).toEqual({
+      label: "신고",
+      disabled: false,
+    });
+  });
+
+  // AC-33
+  it("AC-33 내 글이면 [신고] 비활성이어야 한다", () => {
+    expect(reportButtonOf({ isMine: true, reportedByMe: false })).toEqual({
+      label: "신고",
+      disabled: true,
+    });
+  });
+
+  // AC-33
+  it("AC-33 이미 신고했으면 [신고함] 비활성이어야 한다", () => {
+    expect(reportButtonOf({ isMine: false, reportedByMe: true })).toEqual({
+      label: "신고함",
+      disabled: true,
+    });
+  });
+
+  // AC-33 — the server never answers both, but "reported" wins if it does.
+  it("AC-33 내 글이면서 신고함이면 [신고함] 비활성이어야 한다", () => {
+    expect(reportButtonOf({ isMine: true, reportedByMe: true })).toEqual({
+      label: "신고함",
+      disabled: true,
+    });
   });
 });

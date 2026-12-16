@@ -1,4 +1,4 @@
-import type { Season } from "../api/board";
+import type { ReportReason, Season } from "../api/board";
 
 export type YearMonth = { year: number; month: number };
 
@@ -95,4 +95,19 @@ export function pickerYearBounds(
   limitYear: number
 ): { min: number; max: number } {
   return { min: Math.min(viewYear, ...yearsWithPosts), max: limitYear };
+}
+
+export const REPORT_REASONS: { key: ReportReason; label: string }[] = [
+  { key: "ad", label: "광고" },
+  { key: "abuse", label: "욕설·비방" },
+  { key: "personal_info", label: "개인정보" },
+  { key: "other", label: "기타" },
+];
+
+export function reportButtonOf(post: { isMine: boolean; reportedByMe: boolean }): {
+  label: "신고" | "신고함";
+  disabled: boolean;
+} {
+  if (post.reportedByMe) return { label: "신고함", disabled: true };
+  return { label: "신고", disabled: post.isMine };
 }

@@ -36,7 +36,19 @@ SONG_A = "Amazing Grace"
 SONG_B = "Blessed Assurance"
 SONG_C = "Come Thou Fount"
 
-POST_KEYS = {"id", "title", "worship_date", "season", "author_nickname", "songs", "created_at"}
+# AC-29 (m8-board-report) — the detail also says whether it is the viewer's own
+# post and whether the viewer has reported it; nothing about church or team.
+POST_KEYS = {
+    "id",
+    "title",
+    "worship_date",
+    "season",
+    "author_nickname",
+    "songs",
+    "created_at",
+    "is_mine",
+    "reported_by_me",
+}
 SONG_KEYS = {"order_no", "title"}
 FORBIDDEN_KEYS = {"church_id", "team_id", "church", "church_name", "team_name", "file_url", "file_uri", "url", "s3_key"}
 
@@ -454,10 +466,11 @@ def test_the_detail_should_equal_the_posted_body_and_be_open_to_every_signed_in_
     # Act
     answers = {name: board.read(post_id, headers=headers) for name, headers in readers.items()}
 
-    # Assert
+    # Assert — the same post for everyone; only the author sees it as their own (AC-40).
     for name, answer in answers.items():
+        expected = posted.json() if name == "author" else {**posted.json(), "is_mine": False}
         assert answer.status_code == 200, (name, answer.text)
-        assert answer.json() == posted.json(), name
+        assert answer.json() == expected, name
 
 
 # AC-828
@@ -496,7 +509,8 @@ def test_a_post_whose_author_is_gone_should_answer_a_null_nickname_and_keep_the_
 
     # Assert
     assert response.status_code == 200, response.text
-    assert response.json() == {**posted, "author_nickname": None}
+    # AC-40 — with the author gone the post is nobody's own, the former author included.
+    assert response.json() == {**posted, "author_nickname": None, "is_mine": False}
 
 
 # AC-831

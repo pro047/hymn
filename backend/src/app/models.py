@@ -349,6 +349,10 @@ class Score(Base):
 CONTI_POST_SEASONS: tuple[str, ...] = ("easter", "wheat_harvest", "thanksgiving", "christmas")
 
 
+# The only values ck_conti_post_reports_reason accepts.
+CONTI_POST_REPORT_REASONS: tuple[str, ...] = ("ad", "abuse", "personal_info", "other")
+
+
 class ContiPost(Base):
     """A conti shared to the community board.
 
@@ -379,6 +383,8 @@ class ContiPost(Base):
     worship_date: Mapped[dt.date] = mapped_column(Date, nullable=False)
     season: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=naive_utc_now, nullable=False)
+    # NULL = shown. Set once, by the report that meets the threshold; never cleared here.
+    hidden_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
 
     author: Mapped["User | None"] = relationship()
     songs: Mapped[list["ContiPostSong"]] = relationship(
@@ -405,3 +411,33 @@ class ContiPostSong(Base):
     title: Mapped[str] = mapped_column(String(255), nullable=False)
 
     post: Mapped["ContiPost"] = relationship(back_populates="songs")
+
+
+class ContiPostReport(Base):
+    """One account's report of one post. Carries no team: the threshold reads the
+    reporter's memberships at the moment it judges."""
+
+    __tablename__ = "conti_post_reports"
+    __table_args__ = (
+        UniqueConstraint("post_id", "reporter_id", name="uq_conti_post_reports_post_reporter"),
+        CheckConstraint(
+            "reason IN ('ad', 'abuse', 'personal_info', 'other')",
+            name="ck_conti_post_reports_reason",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    post_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "conti_posts.id", ondelete="CASCADE", name="fk_conti_post_reports_post_id_conti_posts"
+        ),
+        nullable=False,
+    )
+    # SET NULL: a withdrawn reporter still counts as one person who reported.
+    reporter_id: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL", name="fk_conti_post_reports_reporter_id_users"),
+        nullable=True,
+        index=True,
+    )
+    reason: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=naive_utc_now, nullable=False)

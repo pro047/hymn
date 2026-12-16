@@ -187,6 +187,8 @@ SIGNED_IN_ONLY_BOARD_ROUTES = (
     ("GET", "/auth/nickname"),
     # AC-12: the board's month list is open to every signed-in account, like the detail.
     ("GET", "/conti-posts"),
+    # AC-28: reporting a post needs a signed-in account, not a team.
+    ("POST", "/conti-posts/{post_id}/reports"),
 )
 
 

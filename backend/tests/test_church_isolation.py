@@ -76,6 +76,9 @@ NON_DATA_ROUTES = {
     # signed-in account, and each row carries no team data
     # (test_board_list AC-10 holds it to that).
     ("GET", "/conti-posts"),
+    # AC-28: reporting a post is open to any signed-in account, team or not,
+    # and answers 204 with no body — no team data either way.
+    ("POST", "/conti-posts/{post_id}/reports"),
 }
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 

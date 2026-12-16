@@ -7,6 +7,8 @@ from app.schemas.auth import TrimmedStr
 
 # The keys of models.CONTI_POST_SEASONS, spelled out so pydantic can refuse the rest.
 ContiPostSeason = Literal["easter", "wheat_harvest", "thanksgiving", "christmas"]
+# models.CONTI_POST_REPORT_REASONS, spelled out for the same reason.
+ContiPostReportReason = Literal["ad", "abuse", "personal_info", "other"]
 # The width of conti_posts.title.
 CONTI_POST_TITLE_MAX_LENGTH = 100
 # How many song titles a list row previews.
@@ -23,6 +25,12 @@ class CreateContiPostRequest(BaseModel):
     worship_date: date
     season: ContiPostSeason | None = None
     week_of: date
+
+
+class ReportContiPostRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: ContiPostReportReason
 
 
 class ContiPostSongItem(BaseModel):
@@ -42,6 +50,10 @@ class ContiPostResponse(BaseModel):
     author_nickname: str | None
     songs: list[ContiPostSongItem]
     created_at: datetime
+    # False once the author has withdrawn.
+    is_mine: bool
+    # The viewer's own report only -- never a count, nor whether it hid anything.
+    reported_by_me: bool
 
 
 class ContiPostListItem(BaseModel):

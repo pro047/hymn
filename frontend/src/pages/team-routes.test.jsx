@@ -503,6 +503,8 @@ describe("W10 게시판에 올리기", () => {
           author_nickname: "찬양",
           songs: [{ order_no: 1, title: "은혜" }],
           created_at: "2026-12-16T09:00:00Z",
+          is_mine: id === "new-1",
+          reported_by_me: false,
         });
       }
       return reply(404, { detail: "Not Found" });

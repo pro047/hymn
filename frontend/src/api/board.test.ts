@@ -7,9 +7,11 @@ import {
   BOARD_CREATE_FAILED,
   BOARD_LIST_FAILED,
   BOARD_POST_FAILED,
+  BOARD_REPORT_FAILED,
   createContiPost,
   fetchBoardMonth,
   fetchBoardPost,
+  reportContiPost,
 } from "./board";
 import { API_PATHS } from "./paths";
 
@@ -86,6 +88,8 @@ const DETAIL_BODY = {
     { order_no: 2, title: "둘째" },
   ],
   created_at: "2026-12-01T09:00:00Z",
+  is_mine: false,
+  reported_by_me: false,
 };
 
 beforeEach(() => {
@@ -452,5 +456,116 @@ describe("createContiPost", () => {
     const outcome = await createContiPost("t1", CREATE_BODY);
 
     expect(outcome).toMatchObject({ ok: false, error: { formError: BOARD_CREATE_FAILED } });
+  });
+});
+
+describe("fetchBoardPost — is_mine · reported_by_me", () => {
+  // AC-32
+  it.each([
+    [false, false],
+    [true, false],
+    [false, true],
+  ])(
+    "AC-32 is_mine %s · reported_by_me %s 를 isMine · reportedByMe 로 옮겨야 한다",
+    async (isMine, reportedByMe) => {
+      respond(200, { ...DETAIL_BODY, is_mine: isMine, reported_by_me: reportedByMe });
+
+      const outcome = await fetchBoardPost("p1");
+
+      expect(outcome.ok).toBe(true);
+      expect(outcome.ok && [outcome.post.isMine, outcome.post.reportedByMe]).toEqual([
+        isMine,
+        reportedByMe,
+      ]);
+    }
+  );
+
+  // AC-32
+  it.each([
+    ["is_mine 없음", { ...DETAIL_BODY, is_mine: undefined }],
+    ["reported_by_me 없음", { ...DETAIL_BODY, reported_by_me: undefined }],
+    ["is_mine 이 문자열", { ...DETAIL_BODY, is_mine: "false" }],
+    ["reported_by_me 가 null", { ...DETAIL_BODY, reported_by_me: null }],
+    ["reported_by_me 가 숫자", { ...DETAIL_BODY, reported_by_me: 1 }],
+  ])("AC-32 200 이어도 %s 이면 상세 실패 문구여야 한다", async (_label, body) => {
+    respond(200, body);
+
+    const outcome = await fetchBoardPost("p1");
+
+    expect(outcome).toMatchObject({ ok: false, error: { formError: BOARD_POST_FAILED } });
+  });
+});
+
+describe("reportContiPost", () => {
+  // AC-31
+  it("AC-31 contiPostReports 주소로 JSON 본문 {reason} 을 POST 한 번 보내야 한다", async () => {
+    const fetchMock = respond(204);
+
+    await reportContiPost("p1", "abuse");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(API_PATHS.contiPostReports("p1"));
+    expect(String(url)).toMatch(/\/conti-posts\/p1\/reports$/);
+    expect((init?.method ?? "GET").toUpperCase()).toBe("POST");
+    expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(String(init?.body))).toEqual({ reason: "abuse" });
+  });
+
+  // AC-31
+  it.each(["ad", "abuse", "personal_info", "other"] as const)(
+    "AC-31 사유 %s 를 그대로 보내야 한다",
+    async (reason) => {
+      const fetchMock = respond(204);
+
+      await reportContiPost("p1", reason);
+
+      expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ reason });
+    }
+  );
+
+  // AC-31
+  it("AC-31 204 면 본문을 읽지 않고 ok:true 여야 한다", async () => {
+    respond(204);
+
+    const outcome = await reportContiPost("p1", "ad");
+
+    expect(outcome).toEqual({ ok: true });
+  });
+
+  // AC-31
+  it.each([
+    [404, "게시글을 찾을 수 없습니다."],
+    [409, "내 글은 신고할 수 없습니다."],
+    [409, "이미 신고한 글입니다."],
+    [429, "요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요."],
+  ])("AC-31 %s 면 status 와 서버 detail '%s' 가 formError 여야 한다", async (status, detail) => {
+    respond(status, { detail });
+
+    const outcome = await reportContiPost("p1", "ad");
+
+    expect(outcome).toMatchObject({ ok: false, error: { status, formError: detail } });
+  });
+
+  // AC-31
+  it("AC-31 본문 없는 500 이면 신고 실패 문구여야 한다", async () => {
+    respond(500);
+
+    const outcome = await reportContiPost("p1", "ad");
+
+    expect(BOARD_REPORT_FAILED).toBe("신고하지 못했습니다.");
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { status: 500, formError: BOARD_REPORT_FAILED },
+    });
+  });
+
+  // AC-31
+  it("AC-31 네트워크 예외면 throw 하지 않고 네트워크 문구여야 한다", async () => {
+    failNetwork();
+
+    const outcome = await reportContiPost("p1", "ad");
+
+    expect(outcome).toMatchObject({ ok: false, error: { formError: NETWORK_MESSAGE } });
   });
 });

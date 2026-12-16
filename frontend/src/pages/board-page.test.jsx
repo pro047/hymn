@@ -71,20 +71,26 @@ const detailBody = (id, overrides = {}) => ({
   author_nickname: "찬양",
   songs: [{ order_no: 1, title: "곡 하나" }],
   created_at: "2026-12-01T09:00:00Z",
+  is_mine: false,
+  reported_by_me: false,
   ...overrides,
 });
 
 /**
- * list(params) answers GET /conti-posts, post(id) answers GET /conti-posts/{id}.
+ * list(params) answers GET /conti-posts, post(id) answers GET /conti-posts/{id},
+ * report(id, body) answers POST /conti-posts/{id}/reports.
  * GET /teams is the sidebar's and answers an empty list.
  */
 function boardServer({
   list = () => reply(200, monthBody()),
   post = (id) => reply(200, detailBody(id)),
+  report = () => reply(204),
 } = {}) {
-  const fetchMock = vi.fn((input) => {
+  const fetchMock = vi.fn((input, init) => {
     const url = new URL(String(input), "http://test");
     if (/\/teams$/.test(url.pathname)) return reply(200, []);
+    const reported = url.pathname.match(/\/conti-posts\/([^/]+)\/reports$/);
+    if (reported) return report(decodeURIComponent(reported[1]), JSON.parse(String(init?.body)));
     if (/\/conti-posts$/.test(url.pathname)) return list(url.searchParams);
     const detail = url.pathname.match(/\/conti-posts\/([^/]+)$/);
     if (detail) return post(decodeURIComponent(detail[1]));
@@ -672,21 +678,15 @@ describe("선택과 상세", () => {
 });
 
 describe("비활성 버튼", () => {
-  // AC-519
-  it("AC-519 아직 없는 동작의 버튼 5개는 비활성이고 눌러도 요청이 늘지 않아야 한다", async () => {
+  // AC-519 — [신고] left this list when reporting arrived (m8-board-report US-1).
+  it("AC-519 아직 없는 동작의 버튼 4개는 비활성이고 눌러도 요청이 늘지 않아야 한다", async () => {
     const fetchMock = boardServer();
     renderBoard();
     await screen.findByRole("heading", { level: 2, name: "상세 p1" });
     await settle();
     const before = fetchMock.mock.calls.length;
 
-    for (const name of [
-      "최신 주일순",
-      "내 콘티 올리기",
-      "우리 팀 콘티로 가져오기",
-      "신고",
-      "더보기",
-    ]) {
+    for (const name of ["최신 주일순", "내 콘티 올리기", "우리 팀 콘티로 가져오기", "더보기"]) {
       const button = screen.getByRole("button", { name });
       expect(button.disabled).toBe(true);
       fireEvent.click(button);
@@ -695,6 +695,7 @@ describe("비활성 버튼", () => {
 
     expect(fetchMock.mock.calls.length).toBe(before);
     expect(screen.getByRole("heading", { level: 2, name: "상세 p1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "신고" }).disabled).toBe(false);
   });
 });
 
@@ -1173,5 +1174,108 @@ describe("다음 달 상한", () => {
     await settle();
 
     expect(screen.getByRole("button", { name: "다음 달" }).disabled).toBe(true);
+  });
+});
+
+// POST /conti-posts/{id}/reports, in order: [post id, body].
+const reportRequests = (fetchMock) =>
+  fetchMock.mock.calls
+    .filter(([, init]) => (init?.method ?? "GET").toUpperCase() === "POST")
+    .map(([input, init]) => [
+      new URL(String(input), "http://test").pathname.match(/\/conti-posts\/([^/]+)\/reports$/),
+      init?.body ? JSON.parse(String(init.body)) : null,
+    ])
+    .filter(([match]) => match)
+    .map(([match, body]) => [decodeURIComponent(match[1]), body]);
+
+// A server that remembers who reported what, like the real one does.
+function reportingServer(initiallyReported = []) {
+  const reported = new Set(initiallyReported);
+  return boardServer({
+    post: (id) => reply(200, detailBody(id, { reported_by_me: reported.has(id) })),
+    report: (id) => {
+      reported.add(id);
+      return reply(204);
+    },
+  });
+}
+
+async function reportOpenPost(reasonLabel = "광고") {
+  fireEvent.click(screen.getByRole("button", { name: "신고" }));
+  const dialog = await screen.findByRole("dialog", { name: "글 신고" });
+  fireEvent.click(within(dialog).getByRole("radio", { name: reasonLabel }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "신고하기" }));
+  await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: "글 신고" })).toBeNull());
+}
+
+describe("신고", () => {
+  // AC-38
+  it("AC-38 상세가 reported_by_me:true 인 글을 열면 [신고함] 비활성이어야 한다", async () => {
+    reportingServer(["p1"]);
+    renderBoard();
+
+    await screen.findByRole("heading", { level: 2, name: "상세 p1" });
+
+    const button = await screen.findByRole("button", { name: "신고함" });
+    expect(button.disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "신고" })).toBeNull();
+  });
+
+  // AC-38
+  it("AC-38 신고한 뒤 다른 글로 옮기면 그 글의 서버 값대로 [신고], 돌아오면 [신고함] 이어야 한다", async () => {
+    const fetchMock = reportingServer();
+    renderBoard();
+    await screen.findByRole("heading", { level: 2, name: "상세 p1" });
+
+    await reportOpenPost("욕설·비방");
+
+    expect(reportRequests(fetchMock)).toEqual([["p1", { reason: "abuse" }]]);
+    expect(screen.getByRole("button", { name: "신고함" }).disabled).toBe(true);
+
+    fireEvent.click(rowButtons()[1]);
+    await screen.findByRole("heading", { level: 2, name: "상세 p2" });
+    const onP2 = await screen.findByRole("button", { name: "신고" });
+    expect(onP2.disabled).toBe(false);
+    expect(screen.queryByRole("button", { name: "신고함" })).toBeNull();
+
+    fireEvent.click(rowButtons()[0]);
+    await screen.findByRole("heading", { level: 2, name: "상세 p1" });
+    const backOnP1 = await screen.findByRole("button", { name: "신고함" });
+    expect(backOnP1.disabled).toBe(true);
+    expect(detailIds(fetchMock)).toEqual(["p1", "p2", "p1"]);
+  });
+
+  // AC-38 — the label follows the server: a post the server calls mine stays [신고] disabled.
+  it("AC-38 상세가 is_mine:true 면 [신고] 비활성이고 눌러도 대화상자가 열리지 않아야 한다", async () => {
+    const fetchMock = boardServer({ post: (id) => reply(200, detailBody(id, { is_mine: true })) });
+    renderBoard();
+    await screen.findByRole("heading", { level: 2, name: "상세 p1" });
+
+    const button = screen.getByRole("button", { name: "신고" });
+    fireEvent.click(button);
+    await settle();
+
+    expect(button.disabled).toBe(true);
+    expect(screen.queryByRole("dialog", { name: "글 신고" })).toBeNull();
+    expect(reportRequests(fetchMock)).toEqual([]);
+  });
+
+  // AC-39
+  it("AC-39 신고에 성공해도 목록을 다시 요청하지 않아야 한다", async () => {
+    const fetchMock = reportingServer();
+    renderBoard();
+    await screen.findByRole("heading", { level: 2, name: "상세 p1" });
+    await settle();
+    const listsBefore = listQueries(fetchMock);
+    const detailsBefore = detailIds(fetchMock);
+
+    await reportOpenPost();
+    await settle();
+
+    expect(reportRequests(fetchMock)).toEqual([["p1", { reason: "ad" }]]);
+    expect(listQueries(fetchMock)).toEqual(listsBefore);
+    expect(detailIds(fetchMock)).toEqual(detailsBefore);
+    expect(rowButtons()).toHaveLength(2);
+    expect(screen.getByRole("heading", { level: 2, name: "상세 p1" })).toBeTruthy();
   });
 });

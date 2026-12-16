@@ -182,6 +182,12 @@ describe("게시판 경로", () => {
     expect(API_PATHS.contiPost("p1")).toBe(`${BASE}/conti-posts/p1`);
     expect(API_PATHS.contiPost("a/b?c")).toBe(`${BASE}/conti-posts/a%2Fb%3Fc`);
   });
+
+  // AC-30
+  it("AC-30 contiPostReports 는 글 주소 아래 reports 이고 글 id 의 / 와 ? 를 인코딩해야 한다", () => {
+    expect(API_PATHS.contiPostReports("p1")).toBe(`${BASE}/conti-posts/p1/reports`);
+    expect(API_PATHS.contiPostReports("a/b?c")).toBe(`${BASE}/conti-posts/a%2Fb%3Fc/reports`);
+  });
 });
 
 describe("게시 경로", () => {

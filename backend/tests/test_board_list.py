@@ -706,7 +706,8 @@ def test_the_detail_should_still_answer_after_the_list_route_is_added_AC_13(boar
 
     # Assert
     assert detail.status_code == 200, detail.text
-    assert detail.json() == posted
+    # AC-40 — the reader is not the author: only is_mine differs from the posting answer.
+    assert detail.json() == {**posted, "is_mine": False}
     assert not_an_id.status_code == 404, not_an_id.text
     assert not_an_id.json() == POST_NOT_FOUND
     assert listed.status_code == 200, listed.text

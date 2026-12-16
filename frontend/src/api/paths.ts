@@ -74,4 +74,6 @@ export const API_PATHS = {
     return `${API_BASE}/conti-posts?${query}`;
   },
   contiPost: (postId: string) => `${API_BASE}/conti-posts/${encodeURIComponent(postId)}`,
+  contiPostReports: (postId: string) =>
+    `${API_BASE}/conti-posts/${encodeURIComponent(postId)}/reports`,
 };

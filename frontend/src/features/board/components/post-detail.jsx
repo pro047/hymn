@@ -1,4 +1,5 @@
 import { Download, Ellipsis, Flag } from "lucide-react";
+import { useState } from "react";
 
 import { TeamAvatar } from "../../../components/app-shell";
 import { Alert, AlertDescription } from "../../../components/ui/alert";
@@ -6,14 +7,25 @@ import { Button } from "../../../components/ui/button";
 import { alertMessageOf } from "../../../lib/api-error";
 import {
   authorLabel,
+  reportButtonOf,
   seasonDotClass,
   seasonLabel,
   songCountLabel,
   worshipDateLabel,
 } from "../../../lib/board";
 import { cn } from "../../../lib/utils";
+import ReportPostDialog from "./report-post-dialog";
 
 function PostBody({ post }) {
+  const [reported, setReported] = useState(post.reportedByMe);
+  const [reporting, setReporting] = useState(false);
+  const reportButton = reportButtonOf({ isMine: post.isMine, reportedByMe: reported });
+
+  const handleReported = () => {
+    setReported(true);
+    setReporting(false);
+  };
+
   return (
     <>
       <div className="flex items-start gap-2">
@@ -58,11 +70,18 @@ function PostBody({ post }) {
           <Download strokeWidth={1.5} />
           우리 팀 콘티로 가져오기
         </Button>
-        <Button variant="ghost" disabled>
+        <Button variant="ghost" disabled={reportButton.disabled} onClick={() => setReporting(true)}>
           <Flag strokeWidth={1.5} />
-          신고
+          {reportButton.label}
         </Button>
       </div>
+      {reporting ? (
+        <ReportPostDialog
+          postId={post.id}
+          onClose={() => setReporting(false)}
+          onReported={handleReported}
+        />
+      ) : null}
     </>
   );
 }
@@ -80,7 +99,7 @@ export default function PostDetail({ status, post, error, onBack }) {
           <AlertDescription>{alertMessageOf(error)}</AlertDescription>
         </Alert>
       ) : null}
-      {status === "ready" ? <PostBody post={post} /> : null}
+      {status === "ready" ? <PostBody key={post.id} post={post} /> : null}
     </div>
   );
 }

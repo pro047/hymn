@@ -29,7 +29,11 @@ export type BoardPost = {
   season: Season | null;
   authorNickname: string | null;
   songs: { orderNo: number; title: string }[];
+  isMine: boolean;
+  reportedByMe: boolean;
 };
+export type ReportReason = "ad" | "abuse" | "personal_info" | "other";
+export type ReportContiPostOutcome = { ok: true } | { ok: false; error: ApiError };
 export type BoardMonthOutcome = { ok: true; month: BoardMonth } | { ok: false; error: ApiError };
 export type BoardPostOutcome = { ok: true; post: BoardPost } | { ok: false; error: ApiError };
 export type CreateContiPostBody = {
@@ -49,6 +53,7 @@ export type CreateContiPostOutcome =
 export const BOARD_LIST_FAILED = "게시글을 불러오지 못했습니다.";
 export const BOARD_POST_FAILED = "글을 불러오지 못했습니다.";
 export const BOARD_CREATE_FAILED = "글을 올리지 못했습니다.";
+export const BOARD_REPORT_FAILED = "신고하지 못했습니다.";
 const NETWORK_FAILED = "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
 
 type Json = Record<string, unknown>;
@@ -116,9 +121,16 @@ function toBoardPost(body: unknown): BoardPost | null {
   if (!isObject(body) || !Array.isArray(body.songs)) return null;
   const head = toPostHead(body);
   const songs = body.songs.map(toSong);
+  const { is_mine, reported_by_me } = body;
   if (head === null || !songs.every((song) => song !== null)) return null;
+  if (typeof is_mine !== "boolean" || typeof reported_by_me !== "boolean") return null;
   // The order shown is the order sung, so it does not rest on the server's.
-  return { ...head, songs: songs.sort((a, b) => a.orderNo - b.orderNo) };
+  return {
+    ...head,
+    songs: songs.sort((a, b) => a.orderNo - b.orderNo),
+    isMine: is_mine,
+    reportedByMe: reported_by_me,
+  };
 }
 
 async function getParsed<T>(
@@ -181,4 +193,25 @@ export async function createContiPost(
     return { ok: false, error: toFormError(BOARD_CREATE_FAILED) };
   }
   return { ok: true, post: { id: payload.id, worshipDate: payload.worship_date } };
+}
+
+export async function reportContiPost(
+  postId: string,
+  reason: ReportReason
+): Promise<ReportContiPostOutcome> {
+  let response: Response;
+  try {
+    response = await apiFetch(API_PATHS.contiPostReports(postId), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reason }),
+    });
+  } catch {
+    return { ok: false, error: toFormError(NETWORK_FAILED) };
+  }
+
+  if (!response.ok) {
+    return { ok: false, error: await readApiError(response, BOARD_REPORT_FAILED, []) };
+  }
+  return { ok: true };
 }

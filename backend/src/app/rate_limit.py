@@ -117,6 +117,7 @@ CONTI_ORDER_LIMIT = "30/minute"
 # Authenticated writes a person makes now and then. A post is a row others can
 # see, and a nickname attempt reveals whether a name is taken.
 CONTI_POST_CREATE_LIMIT = "10/minute"
+CONTI_POST_REPORT_LIMIT = "10/minute"
 NICKNAME_CHANGE_LIMIT = "10/minute"
 REFRESH_LIMIT = "20/minute"
 LOGOUT_LIMIT = "20/minute"
@@ -155,6 +156,7 @@ SCORE_EDIT_SAVE_SCOPE = "scores:edit-save"
 SCORE_EDIT_CLEAR_SCOPE = "scores:edit-clear"
 SCORE_UPDATE_SCOPE = "scores:update"
 SCORE_DELETE_SCOPE = "scores:delete"
+CONTI_POST_REPORT_SCOPE = "conti-posts:report"
 
 RATE_LIMIT_MESSAGE = "요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요."
 
