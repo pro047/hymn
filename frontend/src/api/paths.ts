@@ -1,3 +1,5 @@
+import type { Season } from "./board";
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL;
 
 // Every data route lives under a team. The team id is a path segment, so it is
@@ -63,4 +65,11 @@ export const API_PATHS = {
   teamJoinCode: (teamId: string) => `${teamBase(teamId)}/join-code`,
   teamMembers: (teamId: string) => `${teamBase(teamId)}/members`,
   teamLeaderHandover: (teamId: string) => `${teamBase(teamId)}/leader-handover`,
+  // Reading the board belongs to no team, so there is no team in the path.
+  contiPosts: (year: number, month: number, season?: Season | null) => {
+    const query = new URLSearchParams({ year: String(year), month: String(month) });
+    if (season) query.set("season", season);
+    return `${API_BASE}/conti-posts?${query}`;
+  },
+  contiPost: (postId: string) => `${API_BASE}/conti-posts/${encodeURIComponent(postId)}`,
 };

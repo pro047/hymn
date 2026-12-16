@@ -1,0 +1,144 @@
+import { readApiError, toFormError, type ApiError } from "../lib/api-error";
+import { apiFetch } from "./client";
+import { API_PATHS } from "./paths";
+
+export type Season = "easter" | "wheat_harvest" | "thanksgiving" | "christmas";
+export type BoardListItem = {
+  id: string;
+  title: string;
+  /** "YYYY-MM-DD" */
+  worshipDate: string;
+  season: Season | null;
+  authorNickname: string | null;
+  songCount: number;
+  firstSongTitles: string[];
+  isMine: boolean;
+};
+export type SeasonCounts = { all: number } & Record<Season, number>;
+export type BoardMonth = {
+  posts: BoardListItem[];
+  seasonCounts: SeasonCounts;
+  monthsWithPosts: number[];
+  total: number;
+  yearsWithPosts: number[];
+};
+export type BoardPost = {
+  id: string;
+  title: string;
+  worshipDate: string;
+  season: Season | null;
+  authorNickname: string | null;
+  songs: { orderNo: number; title: string }[];
+};
+export type BoardMonthOutcome = { ok: true; month: BoardMonth } | { ok: false; error: ApiError };
+export type BoardPostOutcome = { ok: true; post: BoardPost } | { ok: false; error: ApiError };
+
+export const BOARD_LIST_FAILED = "게시글을 불러오지 못했습니다.";
+export const BOARD_POST_FAILED = "글을 불러오지 못했습니다.";
+const NETWORK_FAILED = "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
+
+type Json = Record<string, unknown>;
+
+const SEASON_KEYS: readonly string[] = ["easter", "wheat_harvest", "thanksgiving", "christmas"];
+
+const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null;
+const isString = (value: unknown): value is string => typeof value === "string";
+const isNumber = (value: unknown): value is number => typeof value === "number";
+const isArrayOf = <T>(value: unknown, guard: (item: unknown) => item is T): value is T[] =>
+  Array.isArray(value) && value.every(guard);
+const isSeasonOrNull = (value: unknown): value is Season | null =>
+  value === null || (isString(value) && SEASON_KEYS.includes(value));
+const isNicknameOrNull = (value: unknown): value is string | null =>
+  value === null || isString(value);
+
+// The fields a list row and the detail share.
+function toPostHead(body: Json) {
+  const { id, title, worship_date, season, author_nickname } = body;
+  if (!isString(id) || !isString(title) || !isString(worship_date)) return null;
+  if (!isSeasonOrNull(season) || !isNicknameOrNull(author_nickname)) return null;
+  return { id, title, worshipDate: worship_date, season, authorNickname: author_nickname };
+}
+
+function toListItem(row: unknown): BoardListItem | null {
+  if (!isObject(row)) return null;
+  const head = toPostHead(row);
+  const { song_count, first_song_titles, is_mine } = row;
+  if (head === null || !isNumber(song_count) || typeof is_mine !== "boolean") return null;
+  if (!isArrayOf(first_song_titles, isString)) return null;
+  return { ...head, songCount: song_count, firstSongTitles: first_song_titles, isMine: is_mine };
+}
+
+function toSeasonCounts(body: unknown): SeasonCounts | null {
+  if (!isObject(body)) return null;
+  const { all, easter, wheat_harvest, thanksgiving, christmas } = body;
+  if (!isNumber(all) || !isNumber(easter) || !isNumber(wheat_harvest)) return null;
+  if (!isNumber(thanksgiving) || !isNumber(christmas)) return null;
+  return { all, easter, wheat_harvest, thanksgiving, christmas };
+}
+
+function toBoardMonth(body: unknown): BoardMonth | null {
+  if (!isObject(body) || !Array.isArray(body.posts)) return null;
+  const posts = body.posts.map(toListItem);
+  const seasonCounts = toSeasonCounts(body.season_counts);
+  const { months_with_posts, total, years_with_posts } = body;
+  if (!posts.every((post) => post !== null) || seasonCounts === null) return null;
+  if (!isArrayOf(months_with_posts, isNumber) || !isNumber(total)) return null;
+  if (!isArrayOf(years_with_posts, isNumber)) return null;
+  return {
+    posts,
+    seasonCounts,
+    monthsWithPosts: months_with_posts,
+    total,
+    yearsWithPosts: years_with_posts,
+  };
+}
+
+function toSong(song: unknown) {
+  if (!isObject(song) || !isNumber(song.order_no) || !isString(song.title)) return null;
+  return { orderNo: song.order_no, title: song.title };
+}
+
+function toBoardPost(body: unknown): BoardPost | null {
+  if (!isObject(body) || !Array.isArray(body.songs)) return null;
+  const head = toPostHead(body);
+  const songs = body.songs.map(toSong);
+  if (head === null || !songs.every((song) => song !== null)) return null;
+  // The order shown is the order sung, so it does not rest on the server's.
+  return { ...head, songs: songs.sort((a, b) => a.orderNo - b.orderNo) };
+}
+
+async function getParsed<T>(
+  url: string,
+  parse: (body: unknown) => T | null,
+  fallback: string
+): Promise<{ ok: true; value: T } | { ok: false; error: ApiError }> {
+  let response: Response;
+  try {
+    response = await apiFetch(url);
+  } catch {
+    return { ok: false, error: toFormError(NETWORK_FAILED) };
+  }
+
+  if (!response.ok) {
+    return { ok: false, error: await readApiError(response, fallback, []) };
+  }
+
+  const value = parse(await response.json().catch(() => undefined));
+  if (value === null) return { ok: false, error: toFormError(fallback) };
+  return { ok: true, value };
+}
+
+export async function fetchBoardMonth(query: {
+  year: number;
+  month: number;
+  season: Season | null;
+}): Promise<BoardMonthOutcome> {
+  const url = API_PATHS.contiPosts(query.year, query.month, query.season);
+  const result = await getParsed(url, toBoardMonth, BOARD_LIST_FAILED);
+  return result.ok ? { ok: true, month: result.value } : result;
+}
+
+export async function fetchBoardPost(postId: string): Promise<BoardPostOutcome> {
+  const result = await getParsed(API_PATHS.contiPost(postId), toBoardPost, BOARD_POST_FAILED);
+  return result.ok ? { ok: true, post: result.value } : result;
+}

@@ -1,0 +1,86 @@
+import { Download, Ellipsis, Flag } from "lucide-react";
+
+import { TeamAvatar } from "../../../components/app-shell";
+import { Alert, AlertDescription } from "../../../components/ui/alert";
+import { Button } from "../../../components/ui/button";
+import { alertMessageOf } from "../../../lib/api-error";
+import {
+  authorLabel,
+  seasonDotClass,
+  seasonLabel,
+  songCountLabel,
+  worshipDateLabel,
+} from "../../../lib/board";
+import { cn } from "../../../lib/utils";
+
+function PostBody({ post }) {
+  return (
+    <>
+      <div className="flex items-start gap-2">
+        <h2 className="min-w-0 flex-1 text-base font-semibold break-words text-ink">
+          {post.title}
+        </h2>
+        <Button variant="ghost" size="icon" aria-label="더보기" disabled>
+          <Ellipsis strokeWidth={1.5} />
+        </Button>
+      </div>
+      <dl className="mt-3 grid grid-cols-[72px_1fr] gap-y-2 text-body">
+        <dt className="text-muted">절기</dt>
+        <dd className="flex items-center gap-1.5">
+          {post.season ? (
+            <span
+              aria-hidden="true"
+              className={cn("size-2 rounded-[2px]", seasonDotClass(post.season))}
+            />
+          ) : null}
+          {seasonLabel(post.season) ?? "없음"}
+        </dd>
+        <dt className="text-muted">예배일</dt>
+        <dd>{worshipDateLabel(post.worshipDate)}</dd>
+        <dt className="text-muted">올린 사람</dt>
+        <dd className="flex items-center gap-1.5">
+          {post.authorNickname === null ? null : <TeamAvatar name={post.authorNickname} />}
+          <span className={post.authorNickname === null ? "text-muted" : undefined}>
+            {authorLabel(post.authorNickname)}
+          </span>
+        </dd>
+        <dt className="text-muted">곡</dt>
+        <dd>{songCountLabel(post.songs.length)}</dd>
+      </dl>
+      <p className="mt-5 text-meta text-muted">곡 순서</p>
+      <ol className="mt-1 list-decimal space-y-1 pl-5 text-body text-ink">
+        {post.songs.map((song) => (
+          <li key={song.orderNo}>{song.title}</li>
+        ))}
+      </ol>
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+        <Button disabled>
+          <Download strokeWidth={1.5} />
+          우리 팀 콘티로 가져오기
+        </Button>
+        <Button variant="ghost" disabled>
+          <Flag strokeWidth={1.5} />
+          신고
+        </Button>
+      </div>
+    </>
+  );
+}
+
+export default function PostDetail({ status, post, error, onBack }) {
+  if (status === "idle") return null;
+  return (
+    <div className="p-4">
+      <Button variant="ghost" size="sm" className="mb-2 md:hidden" onClick={onBack}>
+        목록
+      </Button>
+      {status === "loading" ? <p className="text-body text-muted">불러오는 중…</p> : null}
+      {status === "error" ? (
+        <Alert variant="destructive">
+          <AlertDescription>{alertMessageOf(error)}</AlertDescription>
+        </Alert>
+      ) : null}
+      {status === "ready" ? <PostBody post={post} /> : null}
+    </div>
+  );
+}

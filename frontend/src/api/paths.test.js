@@ -157,6 +157,31 @@ describe("웹 소스의 옛 경로", () => {
   });
 });
 
+describe("게시판 경로", () => {
+  // AC-503
+  it("AC-503 contiPosts 는 year → month 순서의 쿼리를 만들고 절기가 없으면 season 을 빼야 한다", () => {
+    expect(API_PATHS.contiPosts(2026, 12)).toBe(`${BASE}/conti-posts?year=2026&month=12`);
+    expect(API_PATHS.contiPosts(2026, 12, null)).toBe(`${BASE}/conti-posts?year=2026&month=12`);
+    expect(API_PATHS.contiPosts(2026, 1)).toBe(`${BASE}/conti-posts?year=2026&month=1`);
+  });
+
+  // AC-503
+  it("AC-503 contiPosts 에 절기를 주면 season 을 맨 뒤에 붙여야 한다", () => {
+    expect(API_PATHS.contiPosts(2026, 12, "christmas")).toBe(
+      `${BASE}/conti-posts?year=2026&month=12&season=christmas`
+    );
+    expect(API_PATHS.contiPosts(2025, 4, "wheat_harvest")).toBe(
+      `${BASE}/conti-posts?year=2025&month=4&season=wheat_harvest`
+    );
+  });
+
+  // AC-503
+  it("AC-503 contiPost 는 글 id 의 / 와 ? 를 인코딩해야 한다", () => {
+    expect(API_PATHS.contiPost("p1")).toBe(`${BASE}/conti-posts/p1`);
+    expect(API_PATHS.contiPost("a/b?c")).toBe(`${BASE}/conti-posts/a%2Fb%3Fc`);
+  });
+});
+
 describe("교회 검색 경로", () => {
   // AC-35
   it("AC-35 authCheckChurch 는 없어져야 한다", () => {

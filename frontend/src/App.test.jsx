@@ -185,6 +185,75 @@ describe("라우팅", () => {
   );
 });
 
+describe("게시판", () => {
+  const mainNav = async () =>
+    within(within(await screen.findByRole("banner")).getByRole("navigation", { name: "주 메뉴" }));
+
+  // AC-501
+  it("AC-501 팀 없는 계정의 주 메뉴에는 '메인' 바로 다음에 /board 로 가는 '게시판' 링크가 있어야 한다", async () => {
+    signIn();
+    fakeServer({ teams: [] });
+
+    renderAt("/");
+
+    const nav = await mainNav();
+    await settle();
+    const links = nav.getAllByRole("link");
+    const mainIndex = links.findIndex((link) => link.textContent.trim() === "메인");
+    expect(mainIndex).toBeGreaterThanOrEqual(0);
+    expect(links[mainIndex + 1].textContent.trim()).toBe("게시판");
+    expect(links[mainIndex + 1].getAttribute("href")).toBe("/board");
+    expect(nav.getByRole("link", { name: "게시판" }).getAttribute("href")).toBe("/board");
+  });
+
+  // AC-501
+  it("AC-501 팀 있는 계정에서도 '게시판' 링크는 '메인' 다음이고 내 팀 목록 밖에 있어야 한다", async () => {
+    signIn();
+    fakeServer();
+
+    renderAt("/");
+
+    const nav = await mainNav();
+    // The team list has arrived: the team's own link is in the menu.
+    expect(await nav.findByRole("link", { name: /청년부 찬양팀/ })).toBeTruthy();
+    const links = nav.getAllByRole("link");
+    const mainIndex = links.findIndex((link) => link.textContent.trim() === "메인");
+    expect(links[mainIndex + 1].textContent.trim()).toBe("게시판");
+    const board = nav.getByRole("link", { name: "게시판" });
+    expect(board.getAttribute("href")).toBe("/board");
+    expect(board.closest("ul")).toBeNull();
+  });
+
+  // AC-502
+  it("AC-502 로그아웃 상태에서 /board 는 로그인으로 보내고 게시판을 요청하지 않아야 한다", async () => {
+    const fetchMock = fakeServer();
+
+    renderAt("/board");
+
+    expect(screen.getByRole("button", { name: "로그인" })).toBeTruthy();
+    await settle();
+    expect(calledUrls(fetchMock).filter((url) => url.includes("conti-posts"))).toEqual([]);
+    expect(screen.queryByText("콘티 나눔")).toBeNull();
+  });
+
+  // AC-502
+  it("AC-502 로그인한 팀 없는 계정이 /board 를 열면 게시판을 보여주고 /auth/me 는 부르지 않아야 한다", async () => {
+    signIn();
+    const fetchMock = fakeServer({ teams: [] });
+
+    renderAt("/board");
+
+    expect(await screen.findByText("콘티 나눔")).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(calledUrls(fetchMock).some((url) => url.includes("/conti-posts?"))).toBe(true)
+    );
+    await settle();
+    expect(calledUrls(fetchMock).filter((url) => url.includes("/auth/me"))).toEqual([]);
+    expect(screen.queryByText(/없는 주소입니다/)).toBeNull();
+    expect(screen.queryByRole("button", { name: "로그인" })).toBeNull();
+  });
+});
+
 describe("헤더", () => {
   // AC-409: queried through the landmark, so a floating layer fails here even
   // though the controls would still render.

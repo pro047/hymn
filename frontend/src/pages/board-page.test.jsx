@@ -1,0 +1,843 @@
+/** @vitest-environment jsdom */
+
+/**
+ * The board page (/board): one month of shared contis, filtered by season,
+ * with the first post opened beside the list.
+ *
+ * Only fetch and the Date clock are replaced; the page, its hooks and the API
+ * wrappers are real. The clock is faked with toFake: ["Date"] alone — faking
+ * timers as well leaves Testing Library's findBy* waiting forever.
+ */
+
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+
+import BoardPage from "./board-page";
+
+const PICKER = "예배일 연·월 선택";
+const LOADING = "불러오는 중…";
+
+const reply = (status, body) =>
+  Promise.resolve({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => {
+      if (body === undefined) throw new SyntaxError("Unexpected end of JSON input");
+      return body;
+    },
+  });
+
+const later = (ms, status, body) =>
+  new Promise((resolve) => setTimeout(() => resolve(reply(status, body)), ms));
+
+function deferred(status, body) {
+  let release;
+  const promise = new Promise((resolve) => {
+    release = () => resolve(reply(status, body));
+  });
+  return { promise, release };
+}
+
+const row = (id, overrides = {}) => ({
+  id,
+  title: `글 ${id}`,
+  worship_date: "2026-12-20",
+  season: null,
+  author_nickname: "찬양",
+  song_count: 3,
+  first_song_titles: ["가", "나", "다"],
+  is_mine: false,
+  created_at: "2026-12-01T09:00:00Z",
+  ...overrides,
+});
+
+const COUNTS = { all: 5, easter: 0, wheat_harvest: 1, thanksgiving: 0, christmas: 4 };
+
+const monthBody = (overrides = {}) => ({
+  posts: [row("p1"), row("p2")],
+  season_counts: COUNTS,
+  months_with_posts: [12],
+  total: 30,
+  years_with_posts: [2026],
+  ...overrides,
+});
+
+const detailBody = (id, overrides = {}) => ({
+  id,
+  title: `상세 ${id}`,
+  worship_date: "2026-12-20",
+  season: null,
+  author_nickname: "찬양",
+  songs: [{ order_no: 1, title: "곡 하나" }],
+  created_at: "2026-12-01T09:00:00Z",
+  ...overrides,
+});
+
+/**
+ * list(params) answers GET /conti-posts, post(id) answers GET /conti-posts/{id}.
+ * GET /teams is the sidebar's and answers an empty list.
+ */
+function boardServer({
+  list = () => reply(200, monthBody()),
+  post = (id) => reply(200, detailBody(id)),
+} = {}) {
+  const fetchMock = vi.fn((input) => {
+    const url = new URL(String(input), "http://test");
+    if (/\/teams$/.test(url.pathname)) return reply(200, []);
+    if (/\/conti-posts$/.test(url.pathname)) return list(url.searchParams);
+    const detail = url.pathname.match(/\/conti-posts\/([^/]+)$/);
+    if (detail) return post(decodeURIComponent(detail[1]));
+    return reply(200, []);
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const urlsOf = (fetchMock) =>
+  fetchMock.mock.calls.map(([input]) => new URL(String(input), "http://test"));
+
+// The query string of every GET /conti-posts, in order.
+const listQueries = (fetchMock) =>
+  urlsOf(fetchMock)
+    .filter((url) => /\/conti-posts$/.test(url.pathname))
+    .map((url) => url.search);
+
+const lastListQuery = (fetchMock) => listQueries(fetchMock).at(-1);
+
+// The post id of every GET /conti-posts/{id}, in order.
+const detailIds = (fetchMock) =>
+  urlsOf(fetchMock)
+    .map((url) => url.pathname.match(/\/conti-posts\/([^/]+)$/))
+    .filter(Boolean)
+    .map((match) => decodeURIComponent(match[1]));
+
+const settle = (ms = 30) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+
+const setClock = (year, monthIndex, day) =>
+  vi.setSystemTime(new Date(year, monthIndex, day, 10, 0));
+
+const renderBoard = () =>
+  render(
+    <MemoryRouter initialEntries={["/board"]}>
+      <BoardPage />
+    </MemoryRouter>
+  );
+
+const postList = () => screen.getByRole("list", { name: "게시글" });
+const rows = () => within(postList()).getAllByRole("listitem");
+const rowButtons = () => rows().map((item) => within(item).getByRole("button"));
+const chip = (pattern) =>
+  within(screen.getByRole("group", { name: "절기" })).getByRole("button", { name: pattern });
+
+async function openPicker(label) {
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  return screen.findByRole("dialog", { name: PICKER });
+}
+
+const monthButtons = (dialog) => within(dialog).getAllByRole("button", { name: /^\d{1,2}월$/ });
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  setClock(2026, 11, 16);
+  localStorage.setItem("hymn_access_token", "token");
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+describe("달 이동", () => {
+  // AC-508
+  it("AC-508 열면 이번 달(2026-12) 목록을 season 없이 요청하고 연월을 보여줘야 한다", async () => {
+    const fetchMock = boardServer();
+
+    renderBoard();
+
+    expect(await screen.findByRole("button", { name: "2026년 12월" })).toBeTruthy();
+    await vi.waitFor(() => expect(listQueries(fetchMock).length).toBeGreaterThan(0));
+    expect(listQueries(fetchMock)[0]).toBe("?year=2026&month=12");
+  });
+
+  // AC-509
+  it("AC-509 [지난 달]을 누르면 11월 목록을 요청하고 '2026년 11월' 을 보여줘야 한다", async () => {
+    const fetchMock = boardServer();
+    renderBoard();
+    await screen.findByRole("button", { name: "2026년 12월" });
+
+    fireEvent.click(screen.getByRole("button", { name: "지난 달" }));
+
+    expect(await screen.findByRole("button", { name: "2026년 11월" })).toBeTruthy();
+    await vi.waitFor(() => expect(lastListQuery(fetchMock)).toBe("?year=2026&month=11"));
+  });
+
+  // AC-510
+  it("AC-510 1월에 [지난 달]을 누르면 지난 해 12월을 요청해야 한다", async () => {
+    setClock(2027, 0, 10);
+    const fetchMock = boardServer();
+    renderBoard();
+    await screen.findByRole("button", { name: "2027년 1월" });
+    await vi.waitFor(() => expect(lastListQuery(fetchMock)).toBe("?year=2027&month=1"));
+
+    fireEvent.click(screen.getByRole("button", { name: "지난 달" }));
+
+    expect(await screen.findByRole("button", { name: "2026년 12월" })).toBeTruthy();
+    await vi.waitFor(() => expect(lastListQuery(fetchMock)).toBe("?year=2026&month=12"));
+  });
+
+  // AC-510
+  it("AC-510 지난 해 12월에서 [다음 달]을 누르면 다음 해 1월을 요청해야 한다", async () => {
+    setClock(2027, 2, 5);
+    const fetchMock = boardServer();
+    renderBoard();
+    await screen.findByRole("button", { name: "2027년 3월" });
+
+    for (const label of ["2027년 2월", "2027년 1월", "2026년 12월"]) {
+      fireEvent.click(screen.getByRole("button", { name: "지난 달" }));
+      await screen.findByRole("button", { name: label });
+    }
+    await vi.waitFor(() => expect(lastListQuery(fetchMock)).toBe("?year=2026&month=12"));
+    fireEvent.click(screen.getByRole("button", { name: "다음 달" }));
+
+    expect(await screen.findByRole("button", { name: "2027년 1월" })).toBeTruthy();
+    await vi.waitFor(() => expect(lastListQuery(fetchMock)).toBe("?year=2027&month=1"));
+  });
+
+  // AC-511
+  it("AC-511 이번 달에서는 [다음 달]이 비활성이고 눌러도 요청이 늘지 않아야 한다", async () => {
+    const fetchMock = boardServer();
+    renderBoard();
+    await screen.findByRole("button", { name: "2026년 12월" });
+    await settle();
+    const before = listQueries(fetchMock).length;
+
+    const next = screen.getByRole("button", { name: "다음 달" });
+    fireEvent.click(next);
+    await settle();
+
+    expect(next.disabled).toBe(true);
+    expect(listQueries(fetchMock)).toHaveLength(before);
+    expect(screen.getByRole("button", { name: "2026년 12월" })).toBeTruthy();
+  });
+
+  // AC-511
+  it("AC-511 지난 달로 가면 [다음 달]이 활성이고 누르면 이번 달로 돌아와야 한다", async () => {
+    const fetchMock = boardServer();
+    renderBoard();
+    await screen.findByRole("button", { name: "2026년 12월" });
+
+    fireEvent.click(screen.getByRole("button", { name: "지난 달" }));
+    await screen.findByRole("button", { name: "2026년 11월" });
+
+    const next = screen.getByRole("button", { name: "다음 달" });
+    expect(next.disabled).toBe(false);
+    fireEvent.click(next);
+    expect(await screen.findByRole("button", { name: "2026년 12월" })).toBeTruthy();
+    await vi.waitFor(() => expect(lastListQuery(fetchMock)).toBe("?year=2026&month=12"));
+    expect(screen.getByRole("button", { name: "다음 달" }).disabled).toBe(true);
+  });
+
+  // AC-511
+  it("AC-511 피커에서 이번 해의 이번 달 뒤의 달과 [다음 해]는 비활성이어야 한다", async () => {
+    setClock(2026, 5, 10);
+    boardServer({ list: () => reply(200, monthBody({ months_with_posts: [1, 2, 3, 4, 5, 6] })) });
+    renderBoard();
+
+    const dialog = await openPicker("2026년 6월");
+
+    const buttons = monthButtons(dialog);
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "1월",
+      "2월",
+      "3월",
+      "4월",
+      "5월",
+      "6월",
+      "7월",
+      "8월",
+      "9월",
+      "10월",
+      "11월",
+      "12월",
+    ]);
+    expect(buttons.map((button) => button.disabled)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect(within(dialog).getByRole("button", { name: "다음 해" }).disabled).toBe(true);
+  });
+});
+
+describe("개수", () => {
+  // AC-512 — the breadcrumb counts the whole board, the month header counts
+  // the rows on screen.
+  it("AC-512 빵부스러기 옆은 total(30), 달 머리줄 옆은 보이는 행 수(5)여야 한다", async () => {
+    boardServer({
+      list: () =>
+        reply(
+          200,
+          monthBody({
+            posts: ["p1", "p2", "p3", "p4", "p5"].map((id) => row(id)),
+            total: 30,
+          })
+        ),
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(5));
+
+    // The breadcrumb bar is the one AppShell draws right above <main>.
+    const main = screen.getByRole("main");
+    const crumbBar = main.previousElementSibling;
+    expect(crumbBar.textContent).toContain("콘티 나눔");
+    expect(crumbBar.textContent).toContain("30");
+    expect(main.textContent).not.toContain("30");
+    const monthCounts = within(main)
+      .getAllByText("5")
+      .filter((element) => element.closest('[role="group"]') === null);
+    expect(monthCounts).toHaveLength(1);
+  });
+});
+
+describe("절기 칩", () => {
+  // AC-513
+  it("AC-513 칩 5개가 이름에 season_counts 개수를 담고 0 인 칩만 data-zero 여야 한다", async () => {
+    boardServer();
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+
+    const group = screen.getByRole("group", { name: "절기" });
+    expect(within(group).getAllByRole("button")).toHaveLength(5);
+    const expected = [
+      [/^전체\s*5$/, null],
+      [/^부활절\s*0$/, "true"],
+      [/^맥추감사절\s*1$/, null],
+      [/^추수감사절\s*0$/, "true"],
+      [/^성탄절\s*4$/, null],
+    ];
+    for (const [pattern, zero] of expected) {
+      expect(chip(pattern).getAttribute("data-zero")).toBe(zero);
+    }
+    expect(chip(/^전체/).getAttribute("aria-pressed")).toBe("true");
+    expect(chip(/^성탄절/).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  // AC-513
+  it("AC-513 '성탄절' 을 누르면 season=christmas 로 요청하고 그 칩이 눌린 상태여야 한다", async () => {
+    const fetchMock = boardServer();
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+
+    fireEvent.click(chip(/^성탄절/));
+
+    await vi.waitFor(() =>
+      expect(lastListQuery(fetchMock)).toBe("?year=2026&month=12&season=christmas")
+    );
+    expect(chip(/^성탄절/).getAttribute("aria-pressed")).toBe("true");
+    expect(chip(/^전체/).getAttribute("aria-pressed")).toBe("false");
+    await settle();
+    // The answer carried the same counts, so the chips still read the same.
+    expect(chip(/^전체\s*5$/)).toBeTruthy();
+    expect(chip(/^성탄절\s*4$/)).toBeTruthy();
+  });
+
+  // AC-513
+  it("AC-513 절기를 고른 채 [지난 달]을 누르면 season 이 유지되고 '전체' 를 누르면 빠져야 한다", async () => {
+    const fetchMock = boardServer();
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+
+    fireEvent.click(chip(/^성탄절/));
+    await vi.waitFor(() =>
+      expect(lastListQuery(fetchMock)).toBe("?year=2026&month=12&season=christmas")
+    );
+    fireEvent.click(screen.getByRole("button", { name: "지난 달" }));
+    await vi.waitFor(() =>
+      expect(lastListQuery(fetchMock)).toBe("?year=2026&month=11&season=christmas")
+    );
+    expect(chip(/^성탄절/).getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(chip(/^전체/));
+
+    await vi.waitFor(() => expect(lastListQuery(fetchMock)).toBe("?year=2026&month=11"));
+    expect(chip(/^전체/).getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("연·월 피커", () => {
+  // AC-514
+  it("AC-514 연월을 누르면 달 12개가 있는 피커가 열리고 글 없는 달만 흐리고 이번 달이 현재여야 한다", async () => {
+    boardServer({
+      list: () =>
+        reply(200, monthBody({ months_with_posts: [1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12] })),
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+
+    const dialog = await openPicker("2026년 12월");
+
+    const buttons = monthButtons(dialog);
+    expect(buttons).toHaveLength(12);
+    expect(
+      buttons
+        .filter((button) => button.getAttribute("data-empty") === "true")
+        .map((b) => b.textContent)
+    ).toEqual(["6월"]);
+    expect(
+      buttons
+        .filter((button) => button.getAttribute("aria-current") === "true")
+        .map((b) => b.textContent)
+    ).toEqual(["12월"]);
+    expect(within(dialog).getByText("2026년")).toBeTruthy();
+  });
+
+  // AC-514
+  it("AC-514 피커에서 '3월' 을 누르면 3월을 요청하고 피커가 닫혀야 한다", async () => {
+    const fetchMock = boardServer();
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    const dialog = await openPicker("2026년 12월");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "3월" }));
+
+    await vi.waitFor(() => expect(lastListQuery(fetchMock)).toBe("?year=2026&month=3"));
+    await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: PICKER })).toBeNull());
+    expect(screen.getByRole("button", { name: "2026년 3월" })).toBeTruthy();
+  });
+
+  // AC-515 — [결정] 1 answered yes: another year in the picker is not fetched,
+  // so it shows no dimmed month and asks the server nothing.
+  it("AC-515 글 있는 해까지만 [이전 해]로 갈 수 있고 [다음 해]는 이번 해에서 비활성이어야 한다", async () => {
+    const fetchMock = boardServer({
+      list: () =>
+        reply(200, monthBody({ years_with_posts: [2025, 2026], months_with_posts: [12] })),
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    const dialog = await openPicker("2026년 12월");
+    expect(within(dialog).getByRole("button", { name: "다음 해" }).disabled).toBe(true);
+    await settle();
+    const before = fetchMock.mock.calls.length;
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "이전 해" }));
+
+    expect(await within(dialog).findByText("2025년")).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "이전 해" }).disabled).toBe(true);
+    expect(within(dialog).getByRole("button", { name: "다음 해" }).disabled).toBe(false);
+    const buttons = monthButtons(dialog);
+    expect(buttons.filter((button) => button.getAttribute("data-empty") === "true")).toEqual([]);
+    expect(buttons.filter((button) => button.getAttribute("aria-current") === "true")).toEqual([]);
+    expect(buttons.every((button) => button.disabled === false)).toBe(true);
+    await settle();
+    expect(fetchMock.mock.calls.length).toBe(before);
+  });
+
+  // AC-515 — a picked month of the earlier year is requested with that year.
+  it("AC-515 지난 해로 넘겨 '5월' 을 누르면 그 해 5월을 요청해야 한다", async () => {
+    const fetchMock = boardServer({
+      list: () => reply(200, monthBody({ years_with_posts: [2025, 2026] })),
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    const dialog = await openPicker("2026년 12월");
+    fireEvent.click(within(dialog).getByRole("button", { name: "이전 해" }));
+    await within(dialog).findByText("2025년");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "5월" }));
+
+    await vi.waitFor(() => expect(lastListQuery(fetchMock)).toBe("?year=2025&month=5"));
+    expect(await screen.findByRole("button", { name: "2025년 5월" })).toBeTruthy();
+  });
+
+  // AC-515 — reopening starts again at the year being viewed.
+  it("AC-515 피커를 다시 열면 피커의 해는 보고 있는 해여야 한다", async () => {
+    boardServer({ list: () => reply(200, monthBody({ years_with_posts: [2025, 2026] })) });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    let dialog = await openPicker("2026년 12월");
+    fireEvent.click(within(dialog).getByRole("button", { name: "이전 해" }));
+    await within(dialog).findByText("2025년");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await vi.waitFor(() => expect(screen.queryByRole("dialog", { name: PICKER })).toBeNull());
+
+    dialog = await openPicker("2026년 12월");
+
+    expect(within(dialog).getByText("2026년")).toBeTruthy();
+  });
+});
+
+describe("목록 행", () => {
+  // AC-516 — dates are deliberately out of order: the page keeps the server's.
+  it("AC-516 행이 응답 순서대로 절기·제목·내 글·곡 미리보기·곡 수·작성자·예배일을 보여줘야 한다", async () => {
+    boardServer({
+      list: () =>
+        reply(
+          200,
+          monthBody({
+            posts: [
+              row("p1", {
+                title: "성탄 감사 예배",
+                worship_date: "2026-12-25",
+                season: "christmas",
+                author_nickname: "다윗",
+                song_count: 5,
+                first_song_titles: ["a", "b", "c"],
+                is_mine: false,
+              }),
+              row("p2", {
+                title: "대림 둘째 주일",
+                worship_date: "2026-12-06",
+                season: null,
+                song_count: 3,
+                first_song_titles: ["d", "e", "f"],
+                is_mine: true,
+              }),
+              row("p3", {
+                title: "빈 콘티",
+                worship_date: "2026-12-20",
+                song_count: 0,
+                first_song_titles: [],
+              }),
+              row("p4", {
+                title: "탈퇴자 글",
+                worship_date: "2026-12-13",
+                author_nickname: null,
+              }),
+            ],
+          })
+        ),
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(4));
+
+    const [first, second, third, fourth] = rows();
+    expect(rows().map((item) => item.textContent)).toEqual([
+      expect.stringContaining("성탄 감사 예배"),
+      expect.stringContaining("대림 둘째 주일"),
+      expect.stringContaining("빈 콘티"),
+      expect.stringContaining("탈퇴자 글"),
+    ]);
+
+    expect(first.textContent).toContain("a · b · c …");
+    expect(first.textContent).toContain("5곡");
+    expect(first.textContent).toContain("12월 25일");
+    expect(first.textContent).toContain("다윗");
+    expect(first.textContent).not.toContain("내 글");
+    expect(within(first).getByRole("img", { name: "성탄절" })).toBeTruthy();
+
+    expect(second.textContent).toContain("내 글");
+    expect(second.textContent).toContain("d · e · f");
+    expect(second.textContent).not.toContain("…");
+    expect(second.textContent).toContain("12월 6일");
+    expect(within(second).queryByRole("img", { name: "성탄절" })).toBeNull();
+
+    expect(third.textContent).toContain("0곡");
+    expect(third.textContent).toContain("12월 20일");
+
+    expect(fourth.textContent).toContain("탈퇴한 사용자");
+    expect(fourth.textContent).toContain("12월 13일");
+  });
+});
+
+describe("선택과 상세", () => {
+  // AC-517
+  it("AC-517 목록이 오면 첫 행을 골라 그 글만 상세 요청해야 한다", async () => {
+    const fetchMock = boardServer();
+    renderBoard();
+
+    await vi.waitFor(() => expect(detailIds(fetchMock)).toEqual(["p1"]));
+    await settle();
+
+    expect(detailIds(fetchMock)).toEqual(["p1"]);
+    expect(rowButtons().map((button) => button.getAttribute("aria-current"))).toEqual([
+      "true",
+      null,
+    ]);
+  });
+
+  // AC-517
+  it("AC-517 둘째 행을 누르면 그 글을 상세 요청하고 둘째 행만 현재여야 한다", async () => {
+    const fetchMock = boardServer();
+    renderBoard();
+    await vi.waitFor(() => expect(detailIds(fetchMock)).toEqual(["p1"]));
+
+    fireEvent.click(rowButtons()[1]);
+
+    await vi.waitFor(() => expect(detailIds(fetchMock).at(-1)).toBe("p2"));
+    expect(rowButtons().map((button) => button.getAttribute("aria-current"))).toEqual([
+      null,
+      "true",
+    ]);
+    expect(await screen.findByRole("heading", { level: 2, name: "상세 p2" })).toBeTruthy();
+  });
+
+  // AC-517
+  it("AC-517 칩을 바꿔 새 목록이 오면 그 목록의 첫 행을 상세 요청해야 한다", async () => {
+    const fetchMock = boardServer({
+      list: (params) =>
+        reply(
+          200,
+          params.get("season") === "christmas"
+            ? monthBody({ posts: [row("c9", { season: "christmas" }), row("c8")] })
+            : monthBody()
+        ),
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(detailIds(fetchMock)).toEqual(["p1"]));
+
+    fireEvent.click(chip(/^성탄절/));
+
+    await vi.waitFor(() => expect(detailIds(fetchMock).at(-1)).toBe("c9"));
+    expect(rowButtons()[0].getAttribute("aria-current")).toBe("true");
+    expect(await screen.findByRole("heading", { level: 2, name: "상세 c9" })).toBeTruthy();
+  });
+
+  // AC-518
+  it("AC-518 상세는 제목·절기·예배일·작성자·곡 수와 order_no 순서의 곡 목록을 보여줘야 한다", async () => {
+    boardServer({
+      list: () => reply(200, monthBody({ posts: [row("p1", { season: "christmas" })] })),
+      post: (id) =>
+        reply(
+          200,
+          detailBody(id, {
+            title: "성탄 감사 예배",
+            season: "christmas",
+            worship_date: "2026-12-25",
+            author_nickname: "다윗",
+            songs: [
+              { order_no: 3, title: "셋" },
+              { order_no: 1, title: "하나" },
+              { order_no: 6, title: "여섯" },
+              { order_no: 2, title: "둘" },
+              { order_no: 5, title: "다섯" },
+              { order_no: 4, title: "넷" },
+            ],
+          })
+        ),
+    });
+    renderBoard();
+
+    expect(await screen.findByRole("heading", { level: 2, name: "성탄 감사 예배" })).toBeTruthy();
+    const facts = document.querySelector("dl");
+    expect(facts).not.toBeNull();
+    expect(facts.textContent).toContain("성탄절");
+    expect(facts.textContent).toContain("2026년 12월 25일");
+    expect(facts.textContent).toContain("다윗");
+    expect(facts.textContent).toContain("6곡");
+    expect(screen.getByText("곡 순서")).toBeTruthy();
+    const songs = document.querySelector("main ol");
+    expect(songs).not.toBeNull();
+    expect(
+      within(songs)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent)
+    ).toEqual([
+      expect.stringContaining("하나"),
+      expect.stringContaining("둘"),
+      expect.stringContaining("셋"),
+      expect.stringContaining("넷"),
+      expect.stringContaining("다섯"),
+      expect.stringContaining("여섯"),
+    ]);
+  });
+
+  // AC-518
+  it("AC-518 절기가 없으면 '없음', 작성자가 탈퇴했으면 '탈퇴한 사용자' 여야 한다", async () => {
+    boardServer({
+      post: (id) => reply(200, detailBody(id, { season: null, author_nickname: null })),
+    });
+    renderBoard();
+
+    await screen.findByRole("heading", { level: 2, name: "상세 p1" });
+    const facts = document.querySelector("dl");
+    expect(facts.textContent).toContain("없음");
+    expect(facts.textContent).toContain("탈퇴한 사용자");
+    expect(facts.textContent).not.toContain("성탄절");
+  });
+});
+
+describe("비활성 버튼", () => {
+  // AC-519
+  it("AC-519 아직 없는 동작의 버튼 5개는 비활성이고 눌러도 요청이 늘지 않아야 한다", async () => {
+    const fetchMock = boardServer();
+    renderBoard();
+    await screen.findByRole("heading", { level: 2, name: "상세 p1" });
+    await settle();
+    const before = fetchMock.mock.calls.length;
+
+    for (const name of [
+      "최신 주일순",
+      "내 콘티 올리기",
+      "우리 팀 콘티로 가져오기",
+      "신고",
+      "더보기",
+    ]) {
+      const button = screen.getByRole("button", { name });
+      expect(button.disabled).toBe(true);
+      fireEvent.click(button);
+    }
+    await settle();
+
+    expect(fetchMock.mock.calls.length).toBe(before);
+    expect(screen.getByRole("heading", { level: 2, name: "상세 p1" })).toBeTruthy();
+  });
+});
+
+describe("실패·빈 달·로딩", () => {
+  // AC-520
+  it("AC-520 목록이 500 이면 목록 실패 문구를 알리고 상세를 요청하지 않으며 [지난 달]은 동작해야 한다", async () => {
+    const fetchMock = boardServer({ list: () => reply(500) });
+    renderBoard();
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "게시글을 불러오지 못했습니다."
+    );
+    await settle();
+    expect(detailIds(fetchMock)).toEqual([]);
+    const before = listQueries(fetchMock).length;
+
+    const previous = screen.getByRole("button", { name: "지난 달" });
+    expect(previous.disabled).toBe(false);
+    fireEvent.click(previous);
+
+    await vi.waitFor(() => expect(listQueries(fetchMock)).toHaveLength(before + 1));
+    expect(lastListQuery(fetchMock)).toBe("?year=2026&month=11");
+  });
+
+  // AC-521
+  it("AC-521 상세가 500 이면 상세 자리에 상세 실패 문구를 보이고 목록은 남아야 한다", async () => {
+    boardServer({ post: () => reply(500) });
+    renderBoard();
+
+    expect((await screen.findByRole("alert")).textContent.trim()).toBe("글을 불러오지 못했습니다.");
+    expect(rows()).toHaveLength(2);
+    expect(screen.queryByText("게시글을 불러오지 못했습니다.")).toBeNull();
+  });
+
+  // AC-521
+  it("AC-521 상세가 404 면 서버 문구 '게시글을 찾을 수 없습니다.' 를 보여야 한다", async () => {
+    boardServer({ post: () => reply(404, { detail: "게시글을 찾을 수 없습니다." }) });
+    renderBoard();
+
+    expect((await screen.findByRole("alert")).textContent).toContain("게시글을 찾을 수 없습니다.");
+    expect(rows()).toHaveLength(2);
+  });
+
+  // AC-522
+  it("AC-522 글이 없는 달이면 빈 달 문구를 보이고 상세를 요청하지 않아야 한다", async () => {
+    const fetchMock = boardServer({
+      list: () =>
+        reply(
+          200,
+          monthBody({
+            posts: [],
+            season_counts: { all: 0, easter: 0, wheat_harvest: 0, thanksgiving: 0, christmas: 0 },
+            months_with_posts: [],
+          })
+        ),
+    });
+    renderBoard();
+
+    expect(await screen.findByText("이 달에 올라온 글이 없습니다.")).toBeTruthy();
+    await settle();
+    expect(detailIds(fetchMock)).toEqual([]);
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  // AC-522 — a month emptied by a season filter drops the earlier selection.
+  it("AC-522 칩을 바꿔 빈 목록이 오면 이전 글의 상세가 사라져야 한다", async () => {
+    const fetchMock = boardServer({
+      list: (params) =>
+        reply(
+          200,
+          params.get("season") === "easter"
+            ? monthBody({ posts: [] })
+            : monthBody({ posts: [row("p1")] })
+        ),
+    });
+    renderBoard();
+    await screen.findByRole("heading", { level: 2, name: "상세 p1" });
+
+    fireEvent.click(chip(/^부활절/));
+
+    expect(await screen.findByText("이 달에 올라온 글이 없습니다.")).toBeTruthy();
+    await settle();
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(detailIds(fetchMock)).toEqual(["p1"]);
+  });
+
+  // AC-523
+  it("AC-523 목록·상세 응답 전에는 '불러오는 중…' 이 보이고 응답 뒤 사라져야 한다", async () => {
+    const list = deferred(200, monthBody());
+    const post = deferred(200, detailBody("p1"));
+    boardServer({ list: () => list.promise, post: () => post.promise });
+    renderBoard();
+
+    expect(await screen.findByText(LOADING)).toBeTruthy();
+    expect(screen.getAllByText(LOADING)).toHaveLength(1);
+    expect(screen.queryByRole("list", { name: "게시글" })).toBeNull();
+
+    await act(async () => list.release());
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+    // The list is in; the detail is the one still waiting.
+    await vi.waitFor(() => expect(screen.getAllByText(LOADING)).toHaveLength(1));
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+
+    await act(async () => post.release());
+    expect(await screen.findByRole("heading", { level: 2, name: "상세 p1" })).toBeTruthy();
+    expect(screen.queryByText(LOADING)).toBeNull();
+  });
+});
+
+describe("늦은 응답", () => {
+  // AC-524 — the old month's answer arrives last and must be dropped.
+  it("AC-524 12월 목록이 11월 목록보다 늦게 와도 11월 행만 남아야 한다", async () => {
+    const fetchMock = boardServer({
+      list: (params) =>
+        params.get("month") === "12"
+          ? later(300, 200, monthBody({ posts: [row("d1", { title: "12월 글" })] }))
+          : later(20, 200, monthBody({ posts: [row("n1", { title: "11월 글" })] })),
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(listQueries(fetchMock)).toEqual(["?year=2026&month=12"]));
+
+    fireEvent.click(screen.getByRole("button", { name: "지난 달" }));
+
+    expect(await screen.findByText("11월 글")).toBeTruthy();
+    await settle(400);
+    expect(screen.getByText("11월 글")).toBeTruthy();
+    expect(screen.queryByText("12월 글")).toBeNull();
+    expect(screen.getByRole("button", { name: "2026년 11월" })).toBeTruthy();
+    expect(detailIds(fetchMock)).not.toContain("d1");
+  });
+
+  // AC-524 — the first post's detail arrives after the second's.
+  it("AC-524 첫 글 상세가 둘째 글 상세보다 늦게 와도 둘째 글이 남아야 한다", async () => {
+    const fetchMock = boardServer({
+      post: (id) =>
+        id === "p1" ? later(300, 200, detailBody("p1")) : later(20, 200, detailBody(id)),
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(detailIds(fetchMock)).toEqual(["p1"]));
+
+    fireEvent.click(rowButtons()[1]);
+
+    expect(await screen.findByRole("heading", { level: 2, name: "상세 p2" })).toBeTruthy();
+    await settle(400);
+    expect(screen.getByRole("heading", { level: 2, name: "상세 p2" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: "상세 p1" })).toBeNull();
+  });
+});
