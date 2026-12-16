@@ -1,30 +1,31 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### M8 8.1 — 콘티 게시판 스키마 (2026-12-15, 사람 결정 — `.claude/plan-community.md` M8 8.1)
+#### M8 8.2 — 콘티 게시 API + 닉네임 설정 (2026-12-16, 사람 결정 — `.claude/plan-community.md` M8 8.2)
 
-배경: 커뮤니티화 M8(콘티 게시판). 다른 교회 인도자가 자기 팀 콘티의 **곡 제목과 순서만** 공개 게시판에 올리고, 다른 인도자가 그걸 보고 가져간다(가져오기는 M9). 화면 시안은 8.0 에서 승인됨 — `docs/screens/style-linear.html` 의 "W12·W13 게시판" 두 섹션(목록: 연·월 선택 + 절기 칩, 상세: 절기 · 예배일 · 올린 사람 · 곡 순서). 이번 과제는 **스키마(모델 + 마이그레이션 + 왕복 테스트)까지**다. API 는 8.2~8.3.
+배경: 8.1 에서 `conti_posts` · `conti_post_songs` 가 생겼다(`models.py` `ContiPost` · `ContiPostSong`, revision `e8b4d2f6a1c9`, 커밋 `ba9eef2`). 이번 과제는 **게시(쓰기) · 상세(읽기) API 와 닉네임 설정 API** 다. 목록 · 절기 · 월 필터는 8.3. 화면 시안: `docs/screens/style-linear.html` "W12·W13 게시판" — 상세는 제목 · 절기 · 예배일 · 올린 사람(닉네임) · 곡 수 · 곡 순서.
 
 요구 (번호가 검증 기준이 된다):
-1. **게시글** 테이블: 제목(자유 입력, 필수, 길이 상한은 설계가 정한다) · **예배일**(date, 필수 — 목록의 연·월 필터 기준) · 절기(빈칸 허용) · 올린 사람 · 생성 시각
-2. **절기 값은 4개뿐**: 부활절 · 맥추감사절 · 추수감사절 · 성탄절 (사람 결정 — 목회자 확인, 그 밖의 주일은 설교 말씀을 따라가므로 절기 없음 = NULL). **저장은 문자열 + CHECK 제약**으로 한다(사람 결정 — Postgres enum 은 값 변경 마이그레이션이 번거롭다). 저장 값(영문 키 등)은 설계가 정하고 고정한다. 제약 밖의 값은 DB 가 거부한다 — 테스트로 고정한다
-3. **게시 곡**: 게시글에 딸린 곡 행 — 곡 **제목 사본**과 **순서**. 원본 `songs`·`scores` 로 가는 FK 는 **두지 않는다**(원본을 지우거나 고쳐도 게시글은 그대로). 같은 게시글 안에서 순서는 유일하다(제약으로)
-4. **올린 사람과 게시 권한**: 게시는 **인도자만** 한다(사람 결정 — 검사는 8.2 API 에서, `test_leader_only.py` 분류). 스키마에는 그 검사와 이후 M9 가져오기·신고(8.5)가 쓸 수 있도록 올린 사람을 남긴다. user 만 둘지 team(=어느 팀의 인도자로 올렸나)도 둘지, 사용자·팀·교회 삭제 때 게시글이 어떻게 되는지(`ondelete`)는 설계가 정하고 근거를 적는다. 표시 이름은 `users.nickname`(이미 있음)이다
-5. **교회 정보를 게시글 테이블에 복사하지 않는다** — 게시판은 교회 이름·악보 파일을 노출하지 않는다(8.2 의 계약). 조회로 교회에 닿는 경로가 생기는 건 괜찮지만, 게시글 행 자체에 교회 이름·악보 파일 키가 들어가면 안 된다
-6. 목록 질의를 위한 인덱스: "예배일 연·월 범위 + 절기(선택)로 최신 예배일순" 과 "어느 연·월에 글이 있는가"(시안의 흐린 달). 어떤 인덱스가 필요한지는 설계가 정한다
-7. **마이그레이션**: 현재 head `c3f5a9e1d7b2` 위에 새 revision 하나. 새 테이블만 만든다 — **기존 테이블·운영 데이터는 건드리지 않는다**(rowcount 단언은 "기존 행 수 불변" 으로)
-8. **커밋된 테스트**: 기존 `backend/tests/test_migration_*.py` 관례대로 전용 DB 에서 up → down → up 왕복 · down 뒤 새 테이블 0개 · 절기 CHECK 거부 · 게시 곡 순서 유일 · 원본 곡 삭제 후에도 게시 곡이 남는다(FK 없음) · 요구 4 의 ondelete 동작
+1. **게시**: 인도자가 **자기 팀의 한 주차 콘티**를 지정해 게시한다. 서버가 그 콘티의 곡 **제목을 `order_no` 순서대로** `conti_post_songs` 에 복사한다(사람 결정 — 클라이언트가 곡 목록을 보내지 않는다). 요청 본문: 제목 · 예배일 · 절기(선택, 8.1 의 4개 값 또는 없음) · 콘티 주차. 주차는 기존 콘티 라우트처럼 주일로 정규화한다(`services/song.py` `normalize_week_date`). 곡이 0개인 주차면 거부(상태 코드는 설계가 정한다)
+2. **게시는 인도자만**: 팀 범위 라우트(`/teams/{team_id}/…`, `main.py:83` `team_scoped_router` 관례)로 두고, 팀원이면 403 `LEADER_ONLY_DETAIL`. `backend/tests/test_leader_only.py` 에 분류한다(분류 안 하면 `test_every_data_route_should_be_leader_only_or_explicitly_open_to_members` 가 깨진다)
+3. **같은 주차 콘티를 여러 번 게시해도 된다**(사람 결정) — 중복 막지 않는다
+4. **닉네임이 없는 계정은 게시를 거부한다**(사람 결정, 409 · 메시지는 설계). `users.nickname` 은 nullable 이고(`models.py:178`) 필수가 된 건 `c3f5a9e1d7b2` 이후 가입부터다(`schemas/auth.py:159`) — 그 전 계정(운영 인도자 계정 포함, 추정)은 NULL 일 수 있다
+5. **닉네임 설정 API**(사람 결정 — 8.2 에 포함): 로그인한 사용자가 자기 닉네임을 정한다(NULL → 값, 값 → 다른 값). 검증은 가입과 같은 `Nickname` 타입(`schemas/auth.py:143`), 대소문자 무시 중복은 가입과 같은 409 형태(`routes/auth.py:199-204` · `services/auth.py` `NICKNAME_UNIQUE_INDEX`). 팀이 없는 계정도 쓸 수 있어야 한다. 경로 · 메서드는 설계가 정한다. 이 라우트도 leader-only 분류 테스트 체계에 맞춘다
+6. **상세 조회**: 게시글 id 로 읽는다. 응답 = id · 제목 · 예배일 · 절기 · 올린 사람 닉네임(작성자 탈퇴로 `author_id` NULL 이면 어떻게 보일지 설계가 정한다) · 곡 목록(순서 · 제목) · 생성 시각. 로그인한 사용자면 누구나(다른 교회 · 팀원 · 팀 없는 계정 포함) 읽는다 — 어느 인증 의존성을 쓸지(`deps.py` `get_signed_in_user` 등) 설계가 근거를 적는다. 게시 응답도 같은 모양이다
+7. **교회 정보 0**: 게시 · 상세 응답 어디에도 `church_id` · `team_id` · 교회 이름 · 팀 이름 · 악보 파일 키 · 파일 URL 이 없다 — 테스트로 고정한다(응답 JSON 전체를 훑는 단언)
+8. **사본**: 게시 뒤 원본 곡을 지우거나 이름을 바꾸거나 콘티 순서를 바꿔도 게시글의 곡 목록은 그대로다 — 테스트
+9. 커밋된 테스트: 요구 1~8 · 다른 팀 콘티 주차로는 게시 못 함(`test_church_isolation.py` 체계에 맞춘다) · 없는 게시글 404
 
-사실 (2026-12-15 런처 세션 코드 확인):
-- `users.nickname` 이미 있음: `String(12)`, nullable, `lower(nickname)` 유일 인덱스 (`backend/src/app/models.py:171,177`)
-- 인도자 = `memberships.role = 'leader'` (`models.py:145`) · 콘티 = `contis(team_id, week_of)` (`models.py:152-166`)
-- 게시판 관련 테이블·라우트 없음 (`backend/src/app/routes/` = auth · church · conti · score · song · team)
-- alembic head = `c3f5a9e1d7b2` (`alembic heads` 실측)
+사실 (2026-12-16 런처 세션 코드 확인):
+- 팀 범위 라우트 = `/teams/{team_id}` prefix(`main.py:82-83`), `get_current_caller` 가 path 의 team_id 로 멤버십을 찾는다(`deps.py:95-130`) · `require_leader`(`deps.py:143`)
+- 콘티 곡 = `scores` 의 `conti_id` · `order_no` · `title`(`models.py:294-308`), 콘티 = `contis(team_id, week_of)`
+- 닉네임을 바꾸는 라우트는 지금 없다(`routes/auth.py` 라우트 목록 확인)
+- 라우트 분류 테스트: `test_leader_only.py` `LEADER_ONLY` · `MEMBER_ALLOWED` · `test_church_isolation.NON_DATA_ROUTES`
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- **좋아요** — 2단계로 미룸(사람 결정). 스키마에 넣지 않는다
-- **설교 본문·주제 칸** — 이번엔 넣지 않는다(사람 결정)
-- 게시 · 목록 · 필터 API(8.2 · 8.3), 신고·숨김(8.5 — 컬럼도 8.5 에서), 프론트, Flutter 앱, 가져오기(M9)
-- `GET /scores` 계약 — 건드리지 않는다
+- 목록 · 절기 · 월 필터 · "글 있는 달" API — 8.3
+- 게시글 수정 · 삭제, 신고 · 숨김(8.5), 좋아요(2단계), 가져오기(M9), 설교 본문 칸
+- 게시글에 `team_id` 를 더하는 스키마 변경 — 8.1 에서 사람이 "뺀다" 로 정했다. **이번 과제는 스키마를 바꾸지 않는다**
+- 프론트 · Flutter 앱 · `GET /scores` 계약
 
 알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:652` — 부하가 높을 때만 실패. 이 과제의 회귀로 판정하지 않는다
 
