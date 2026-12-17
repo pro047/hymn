@@ -15,8 +15,12 @@ from app.schemas.board import (
     ContiPostResponse,
     ContiPostSeason,
     CreateContiPostRequest,
+    ImportContiPostRequest,
+    ImportContiPostResponse,
+    ImportPlanResponse,
     ReportContiPostRequest,
 )
+from app.schemas.conti import WeekOfPath
 from app.services.board import (
     AlreadyReportedError,
     NicknameRequiredError,
@@ -30,11 +34,19 @@ from app.services.board import (
     report_conti_post,
 )
 from app.services.conti import ContiEmpty
+from app.services.conti_import import (
+    ImportOrderMismatch,
+    ImportSlot,
+    build_import_plan,
+    import_conti_post,
+)
+from app.services.song import normalize_week_date
 
 # Rendered straight to the user, like the other routers' messages.
 CONTI_EMPTY_MESSAGE = "그 주차에 등록된 곡이 없습니다."
 NICKNAME_REQUIRED_MESSAGE = "게시판에 글을 올리려면 먼저 닉네임을 정해 주세요."
 POST_NOT_FOUND_MESSAGE = "게시글을 찾을 수 없습니다."
+IMPORT_ORDER_MISMATCH_MESSAGE = "그 사이 주차가 바뀌었습니다. 다시 열어 주세요."
 OWN_POST_REPORT_MESSAGE = "내 글은 신고할 수 없습니다."
 ALREADY_REPORTED_MESSAGE = "이미 신고한 글입니다."
 
@@ -71,6 +83,73 @@ def create_post(
         raise HTTPException(status_code=409, detail=CONTI_EMPTY_MESSAGE) from None
     session.commit()
     return conti_post_response(post, viewer_id=caller.user.id, reported_by_me=False)
+
+
+@team_board_router.get(
+    "/conti-posts/{post_id}/import-plan/{week_of}", response_model=ImportPlanResponse
+)
+def read_import_plan(
+    post_id: str,
+    week_of: WeekOfPath,
+    caller: Caller = Depends(require_leader),
+    session: Session = Depends(get_session),
+):
+    """What importing would do to this week. A past week is readable; only the
+    write refuses it."""
+    post = get_conti_post(session, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail=POST_NOT_FOUND_MESSAGE)
+    week_of = normalize_week_date(week_of)
+    entries, planned = build_import_plan(
+        session, team_id=caller.team_id, post=post, week_of=week_of
+    )
+    return ImportPlanResponse(
+        week_of=week_of,
+        existing=[
+            {"score_id": e.score_id, "title": e.title, "is_blank": e.is_blank} for e in entries
+        ],
+        songs=[{"order_no": p.order_no, "title": p.title, "status": p.status} for p in planned],
+    )
+
+
+@team_board_router.post("/conti-posts/{post_id}/import", response_model=ImportContiPostResponse)
+@limiter.limit(CONTI_POST_CREATE_LIMIT)
+def import_post(
+    request: Request,
+    post_id: str,
+    payload: ImportContiPostRequest,
+    caller: Caller = Depends(require_leader),
+    session: Session = Depends(get_session),
+):
+    """Copies the post's song list into one of this team's weeks."""
+    post = get_conti_post(session, post_id)
+    if post is None:
+        raise HTTPException(status_code=404, detail=POST_NOT_FOUND_MESSAGE)
+    week_of = normalize_week_date(payload.week_of)
+    order = (
+        None
+        if payload.order is None
+        else [ImportSlot(score_id=s.score_id, post_order_no=s.post_order_no) for s in payload.order]
+    )
+    try:
+        result = import_conti_post(
+            session,
+            team_id=caller.team_id,
+            uploader_id=caller.user.id,
+            post=post,
+            week_of=week_of,
+            order=order,
+        )
+    except ImportOrderMismatch:
+        session.rollback()
+        raise HTTPException(status_code=409, detail=IMPORT_ORDER_MISMATCH_MESSAGE) from None
+    session.commit()
+    return ImportContiPostResponse(
+        week_of=week_of,
+        imported=result.imported,
+        skipped=result.skipped,
+        blank=result.blank,
+    )
 
 
 @board_router.get("", response_model=ContiPostListResponse)

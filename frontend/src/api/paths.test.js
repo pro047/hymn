@@ -36,6 +36,13 @@ const TEAM_BUILDERS = [
   ["teamLeaderHandover", ["t1"], "/teams/t1/leader-handover"],
   // AC-610
   ["teamContiPosts", ["t1"], "/teams/t1/conti-posts"],
+  // AC-28
+  [
+    "teamContiPostImportPlan",
+    ["t1", "p1", "2027-01-03"],
+    "/teams/t1/conti-posts/p1/import-plan/2027-01-03",
+  ],
+  ["teamContiPostImport", ["t1", "p1"], "/teams/t1/conti-posts/p1/import"],
 ];
 
 const OLD_KEYS = [
@@ -82,8 +89,8 @@ describe("팀 경로 빌더", () => {
     );
   });
 
-  // AC-407 · AC-15 · AC-610
-  it("team 으로 시작하는 함수 키는 정확히 이 16개여야 한다 (AC-407, AC-15, AC-610)", () => {
+  // AC-407 · AC-15 · AC-610 · AC-28
+  it("team 으로 시작하는 함수 키는 정확히 이 18개여야 한다 (AC-407, AC-15, AC-610, AC-28)", () => {
     const builders = Object.keys(API_PATHS)
       .filter((key) => key.startsWith("team") && typeof API_PATHS[key] === "function")
       .sort();
@@ -195,6 +202,26 @@ describe("게시 경로", () => {
   it("AC-610 teamContiPosts 는 팀 주소 아래 conti-posts 이고 팀 id 를 인코딩해야 한다", () => {
     expect(API_PATHS.teamContiPosts("t1")).toBe(`${BASE}/teams/t1/conti-posts`);
     expect(API_PATHS.teamContiPosts("a/b?c")).toBe(`${BASE}/teams/a%2Fb%3Fc/conti-posts`);
+  });
+});
+
+describe("가져오기 경로", () => {
+  // AC-28
+  it("AC-28 teamContiPostImportPlan 은 팀 · 글 · 주차를 각각 인코딩한 경로 조각이어야 한다", () => {
+    expect(API_PATHS.teamContiPostImportPlan("a/b?c", "p/1?x", "2027/01?03")).toBe(
+      `${BASE}/teams/a%2Fb%3Fc/conti-posts/p%2F1%3Fx/import-plan/2027%2F01%3F03`
+    );
+    expect(API_PATHS.teamContiPostImportPlan("t1", "p1", "2027-01-03")).not.toContain("?");
+  });
+
+  // AC-28
+  it("AC-28 teamContiPostImport 는 팀 · 글 id 를 인코딩하고 주차를 싣지 않아야 한다", () => {
+    expect(API_PATHS.teamContiPostImport("a/b?c", "p/1?x")).toBe(
+      `${BASE}/teams/a%2Fb%3Fc/conti-posts/p%2F1%3Fx/import`
+    );
+    expect(API_PATHS.teamContiPostImport("t1", "p1")).toBe(
+      `${BASE}/teams/t1/conti-posts/p1/import`
+    );
   });
 });
 

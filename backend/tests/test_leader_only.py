@@ -178,6 +178,35 @@ LEADER_ONLY[("POST", "/teams/{team_id}/conti-posts")] = lambda c: (
     {"json": {"title": "분류 확인", "worship_date": WEEK, "week_of": WEEK}},
 )
 
+
+def _own_post(c) -> str:
+    """A post the Church's leader shares from THIS_WEEK. Importing one's own
+    post is allowed (M9 확정 B), so it is all the import routes need."""
+    shared = c.client.post(
+        f"/teams/{c.team_id}/conti-posts",
+        json={"title": "가져오기 분류", "worship_date": WEEK, "week_of": WEEK},
+        headers=c.leader,
+    )
+    assert shared.status_code == 201, shared.text
+    return shared.json()["id"]
+
+
+# AC-14: previewing and importing a board post into a Sunday are the leader's.
+# Both exist only under a team's address. The leader's own request imports the
+# post's song (in the library, not yet on NEXT_WEEK) into NEXT_WEEK — 200.
+LEADER_ONLY[("GET", "/teams/{team_id}/conti-posts/{post_id}/import-plan/{week_of}")] = lambda c: (
+    f"/teams/{c.team_id}/conti-posts/{_own_post(c)}/import-plan/{NEXT_WEEK}",
+    {},
+)
+LEADER_ONLY[("POST", "/teams/{team_id}/conti-posts/{post_id}/import")] = lambda c: (
+    f"/teams/{c.team_id}/conti-posts/{_own_post(c)}/import",
+    {"json": {"week_of": NEXT_WEEK, "order": None}},
+)
+IMPORT_ROUTES = (
+    ("GET", "/teams/{team_id}/conti-posts/{post_id}/import-plan/{week_of}"),
+    ("POST", "/teams/{team_id}/conti-posts/{post_id}/import"),
+)
+
 # AC-851: reading a board post and setting one's own nickname need a signed-in
 # account, not a team — served, but classified as non-data.
 # AC-7: reading one's own nickname is the same kind of route as setting it.
@@ -244,6 +273,17 @@ def test_board_detail_and_nickname_should_be_served_and_classified_as_signed_in_
     assert route not in MEMBER_ALLOWED
 
 
+# AC-14 — the two import routes are served, leader-only team routes.
+@pytest.mark.parametrize("route", IMPORT_ROUTES, ids=lambda route: f"{route[0]} {route[1]}")
+def test_the_import_routes_should_be_served_and_leader_only_AC_14(route):
+    # Assert
+    assert route in isolation._served_routes()
+    assert route in LEADER_ONLY
+    assert route not in TEAM_LEADER_ONLY
+    assert route not in MEMBER_ALLOWED
+    assert route not in isolation.NON_DATA_ROUTES
+
+
 # AC-851 — posting is a served, leader-only team route.
 def test_posting_to_the_board_should_be_served_and_leader_only_AC_851():
     # Arrange
@@ -298,7 +338,8 @@ def test_the_team_routes_should_add_exactly_eighteen_leader_only_and_two_member_
     # AC-13: the leader handover route makes it 20 leader-only, 22 in all.
     assert len(TEAM_LEADER_ONLY) == 20
     # AC-851: posting a conti to the board is one more team route — 23.
-    assert len(team_routes) == 23
+    # AC-14: previewing and importing a board post are two more — 25.
+    assert len(team_routes) == 25
     assert {route for route in MEMBER_ALLOWED if route[1].startswith("/teams/")} == {
         ("GET", "/teams/{team_id}/scores"),
         ("GET", "/teams/{team_id}/scores/{score_id}"),

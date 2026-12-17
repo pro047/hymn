@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "../../../components/ui/button";
+import { isBlankSlot } from "../../../lib/blank-score";
 
 // A look at one library song. It never closes itself: the page owns which song
 // is open, so the rule that no two dialogs stack lives in one place.
@@ -61,7 +62,11 @@ export default function ScoreViewerDialog({ open, song, onClose, onPlaceRequest,
 
         {/* A presigned GET lasts 15 minutes and the list is fetched once on
             mount, so a page left open would otherwise show a broken image. */}
-        {imageFailed ? (
+        {isBlankSlot(song) ? (
+          <div className="flex aspect-[4/3] items-center justify-center rounded-xl border border-line bg-panel-2 text-sm text-muted">
+            악보 없음
+          </div>
+        ) : imageFailed ? (
           <div className="rounded-md border border-dashed border-line-2 p-4 text-sm text-muted">
             악보 이미지를 불러오지 못했습니다.
           </div>

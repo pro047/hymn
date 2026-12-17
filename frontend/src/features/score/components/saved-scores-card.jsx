@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Button } from "../../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/card";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/popover";
+import { isBlankSlot } from "../../../lib/blank-score";
 
 // Every song the church has is here. Deleting one removes it from the library
 // only: Sundays that already placed it keep their own copy.
@@ -64,11 +65,17 @@ export default function SavedScoresCard({
                 >
                   <div className="overflow-hidden rounded-xl border border-line bg-panel-2 shadow-sm transition group-hover:border-line-2 group-hover:shadow-md">
                     <div className="aspect-square overflow-hidden bg-panel-2">
-                      <img
-                        src={score.download_url ?? score.file_url}
-                        alt={score.title}
-                        className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.02]"
-                      />
+                      {isBlankSlot(score) ? (
+                        <div className="flex h-full w-full items-center justify-center text-sm text-muted">
+                          악보 없음
+                        </div>
+                      ) : (
+                        <img
+                          src={score.download_url ?? score.file_url}
+                          alt={score.title}
+                          className="h-full w-full object-cover transition duration-200 group-hover:scale-[1.02]"
+                        />
+                      )}
                     </div>
                     <div className="border-t border-line bg-panel px-3 py-2">
                       <p className="truncate text-sm font-medium text-ink">{score.title}</p>

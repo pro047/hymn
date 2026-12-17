@@ -9,7 +9,7 @@
  * the viewer on top of the edit one.
  */
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import SavedScoresCard from "./saved-scores-card";
@@ -215,4 +215,44 @@ it("onEditRequest·onDeleteRequest 둘 다 없으면 메뉴 버튼도 삭제 항
   // Assert
   expect(screen.queryAllByRole("button", { name: / 메뉴$/ })).toHaveLength(0);
   expect(screen.queryAllByRole("button", { name: / 삭제$/ })).toHaveLength(0);
+});
+
+// M9 9.2: a blank song — imported by name from another church, no sheet yet.
+// All three file fields are null, so there is nothing for an <img> to show.
+const BLANK_SONG = {
+  song_id: "song-3",
+  title: "빈 곡",
+  file_url: null,
+  file_uri: null,
+  download_url: null,
+  created_at: "2026-10-03T00:00:00Z",
+  use_count: 1,
+};
+
+// AC-25
+it("빈 곡이면 타일에 '악보 없음' 을 보이고 img 를 그리지 않아야 한다 AC-25", () => {
+  // Arrange
+  const onViewRequest = vi.fn();
+
+  // Act
+  render(
+    <SavedScoresCard
+      scores={[...SONGS, BLANK_SONG]}
+      onViewRequest={onViewRequest}
+      onQuickUpload={vi.fn()}
+    />
+  );
+
+  // Assert
+  const blankTile = screen.getByText("빈 곡").closest("button");
+  expect(within(blankTile).getByText("악보 없음")).toBeTruthy();
+  expect(within(blankTile).queryByRole("img")).toBeNull();
+  expect(screen.getAllByText("악보 없음")).toHaveLength(1);
+  expect(screen.getAllByRole("img").map((image) => image.getAttribute("alt"))).toEqual([
+    "은혜",
+    "주의 사랑",
+  ]);
+  // Still a tile: opening the blank song is how it gets its sheet.
+  fireEvent.click(blankTile);
+  expect(onViewRequest).toHaveBeenCalledWith(BLANK_SONG);
 });

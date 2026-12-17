@@ -2,9 +2,10 @@ import datetime as dt
 import re
 import unicodedata
 
-from sqlalchemy import desc, func
+from sqlalchemy import and_, desc, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.models import Conti, Score, Song
 from app.services.score_edit import clear_edit
@@ -44,7 +45,7 @@ def get_or_reuse_song(
     team_id: str,
     title: str,
     uploader_id: str | None,
-    file_url: str,
+    file_url: str | None,
     file_uri: str | None,
 ) -> tuple[Song, bool]:
     """(song, created). If a song with this title already exists in the
@@ -146,6 +147,48 @@ def replace_song_file(session: Session, song: Song, *, file_url: str, file_uri: 
     song.file_uri = file_uri
 
 
+def is_blank_song(song: Song) -> bool:
+    """A blank slot is a song with no file at all. Both columns, not just
+    file_uri: rows from before the key scheme carry file_url alone and are
+    still real sheets."""
+    return song.file_url is None and song.file_uri is None
+
+
+def blank_score_clause() -> ColumnElement[bool]:
+    return and_(Score.file_url.is_(None), Score.file_uri.is_(None))
+
+
+def create_blank_song(
+    session: Session, *, team_id: str, title: str, uploader_id: str | None
+) -> Song:
+    """A song with no file, for a title imported from another church's conti.
+
+    Losing the uq_songs_team_title_key race hands back the winner instead of
+    failing the whole import.
+    """
+    existing = find_song(session, team_id=team_id, title=title)
+    if existing is not None:
+        return existing
+    try:
+        # A savepoint, so losing the race costs the INSERT and not the caller's
+        # transaction (same shape as ensure_conti).
+        with session.begin_nested():
+            song = Song(
+                team_id=team_id,
+                uploader_id=uploader_id,
+                title=title.strip(),
+                title_key=normalize_title(title),
+                file_url=None,
+                file_uri=None,
+            )
+            session.add(song)
+    except IntegrityError:
+        song = find_song(session, team_id=team_id, title=title)
+        if song is None:
+            raise
+    return song
+
+
 def rename_usage(score: Score, new_title: str) -> None:
     """Renames one week's copy only. The song and every other week keep their
     titles, so there is no collision to check."""
@@ -176,6 +219,28 @@ def heal_song_file(session: Session, song: Song, *, file_url: str, file_uri: str
     rows = (
         session.query(Score)
         .filter(Score.song_id == song.id, Score.file_uri == old)
+        .all()
+    )
+    for row in rows:
+        row.file_url = file_url
+        row.file_uri = file_uri
+    return len(rows)
+
+
+def fill_blank_song(session: Session, song: Song, *, file_url: str, file_uri: str) -> int:
+    """Gives a song a new file and fills the weeks that were still blank.
+
+    Only rows with neither file nor edit are touched, so a week whose sheet was
+    replaced through PATCH /scores keeps it. Returns how many weeks were filled.
+    """
+    replace_song_file(session, song, file_url=file_url, file_uri=file_uri)
+    rows = (
+        session.query(Score)
+        .filter(
+            Score.song_id == song.id,
+            blank_score_clause(),
+            Score.edited_file_uri.is_(None),
+        )
         .all()
     )
     for row in rows:

@@ -12,7 +12,7 @@
  * Only fetch is replaced; the view, its hook and apiFetch are real.
  */
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
@@ -170,5 +170,55 @@ describe("W10 팀원 읽기 전용", () => {
     expect(await screen.findByText(/이 팀의 화면을 볼 수 없습니다/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "메인으로" }).getAttribute("href")).toBe("/");
     expect(screen.queryAllByRole("img")).toHaveLength(0);
+  });
+});
+
+// M9 9.2: a blank slot is a song placed in the week with no sheet yet —
+// download_url, file_url and file_uri all null. It keeps its place in the order
+// and says so, instead of drawing a broken <img src="null">.
+describe("빈 자리 행", () => {
+  const BLANK_ROWS = [
+    score("s2", "주의 은혜라", WEEK),
+    score("s3", "빈 자리 곡", WEEK, { download_url: null, file_url: null, file_uri: null }),
+    score("s1", "나의 하나님", WEEK),
+  ];
+
+  // AC-24
+  it("빈 자리 행은 순서 자리에 번호·제목과 '악보 없음' 을 보이고 img 가 없어야 한다 AC-24", async () => {
+    // Arrange
+    scoresReply = () => reply(200, BLANK_ROWS);
+
+    // Act
+    renderView();
+    await screen.findByText("1. 주의 은혜라");
+
+    // Assert — three rows in server order, the blank one in the middle
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((row) => row.querySelector("p").textContent)).toEqual([
+      "1. 주의 은혜라",
+      "2. 빈 자리 곡",
+      "3. 나의 하나님",
+    ]);
+    expect(within(rows[1]).getByText("악보 없음")).toBeTruthy();
+    expect(within(rows[1]).queryByRole("img")).toBeNull();
+    expect(screen.getAllByText("악보 없음")).toHaveLength(1);
+    expect(screen.getAllByRole("img").map((image) => image.getAttribute("alt"))).toEqual([
+      "주의 은혜라",
+      "나의 하나님",
+    ]);
+  });
+
+  // AC-24 · AC-25: file_url null with a signed download_url still has a sheet.
+  it("file_url 만 null 이고 download_url 이 있으면 빈 자리가 아니라 이미지를 그려야 한다 AC-24", async () => {
+    // Arrange
+    scoresReply = () => reply(200, [score("s2", "주의 은혜라", WEEK, { file_url: null })]);
+
+    // Act
+    renderView();
+    await screen.findByText("1. 주의 은혜라");
+
+    // Assert
+    expect(screen.getByRole("img").getAttribute("src")).toBe("https://s3.example.com/s2.png?sig=1");
+    expect(screen.queryByText("악보 없음")).toBeNull();
   });
 });

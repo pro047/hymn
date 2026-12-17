@@ -92,6 +92,8 @@ def get_week_conti(
                     # "no file" instead of drawing a broken image and offering
                     # a PDF button that can only 502.
                     "image_url": presign_score_download(entry.file_uri),
+                    "song_id": entry.song_id,
+                    "is_blank": entry.is_blank,
                 }
                 for entry in page
             ]

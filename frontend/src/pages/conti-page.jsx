@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import ContiPreview from "../features/conti/components/conti-preview";
 import ScoreEditorDialog from "../features/conti/components/score-editor-dialog";
+import { useBlankUpload } from "../features/conti/hooks/use-blank-upload";
 import { useConti } from "../features/conti/hooks/use-conti";
 import { useScoreEdit } from "../features/conti/hooks/use-score-edit";
 import { TeamDenied } from "../features/team/components/team-notice";
@@ -31,6 +32,16 @@ export default function ContiPage() {
   // round trip for something this component is holding.
   const [editing, setEditing] = useState(null);
   const edit = useScoreEdit(teamId, editing?.score_id ?? null);
+
+  const blank = useBlankUpload(teamId);
+  const [uploadError, setUploadError] = useState(null);
+
+  const handleUpload = async (item, file) => {
+    setUploadError(null);
+    const result = await blank.upload(item, file);
+    if (result.ok) await refresh();
+    else setUploadError(result.message);
+  };
 
   const handleEdit = (item) => setEditing(item);
   const handleCloseEditor = () => setEditing(null);
@@ -60,7 +71,8 @@ export default function ContiPage() {
   // only fail is worse than saying why it is not there.
   const songsWithoutFile = (pages ?? [])
     .flat()
-    .filter((item) => !item.image_url)
+    // A blank slot prints as an empty bordered box, so it does not block the PDF.
+    .filter((item) => !item.image_url && !item.is_blank)
     .map((item) => item.title);
   const canMakePdf = hasSongs && songsWithoutFile.length === 0;
 
@@ -99,6 +111,13 @@ export default function ContiPage() {
           </Alert>
         ) : null}
 
+        {uploadError ? (
+          <Alert variant="destructive">
+            <AlertTitle>올리지 못했습니다</AlertTitle>
+            <AlertDescription>{uploadError}</AlertDescription>
+          </Alert>
+        ) : null}
+
         {isLoading ? (
           <p className="text-sm text-muted">콘티를 불러오는 중…</p>
         ) : pages && pages.length === 0 ? (
@@ -113,6 +132,8 @@ export default function ContiPage() {
             onMove={moveSlot}
             onSplit={splitPage}
             onEdit={handleEdit}
+            onUpload={handleUpload}
+            uploadingId={blank.uploadingId}
           />
         )}
       </div>

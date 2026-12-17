@@ -1,5 +1,7 @@
+import { Download } from "lucide-react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 
+import { Button } from "../components/ui/button";
 import PostContiButton from "../features/board/components/post-conti-button";
 import MemberContiView from "../features/conti/components/member-conti-view";
 import FirstUseGuide from "../features/team/components/first-use-guide";
@@ -28,15 +30,28 @@ export function TeamContiRoute() {
   // The URL may name any day; the screen shows the week the server reads it as.
   const weekOf = sundayOnOrBefore(week);
   const handlePosted = (post) => navigate("/board", { state: { posted: post } });
+  const handleImportFromBoard = () =>
+    navigate(`/board?team=${encodeURIComponent(teamId)}&week=${weekOf}`);
   const renderActions = ({ team, role }) => (
-    <PostContiButton
-      label="게시판에 올리기"
-      disabled={role !== "leader" || weekOf === null}
-      teams={team ? [team] : []}
-      initialWeekOf={weekOf}
-      fixed={{ teamId, weekOf }}
-      onPosted={handlePosted}
-    />
+    <>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={role !== "leader" || weekOf === null}
+        onClick={handleImportFromBoard}
+      >
+        <Download strokeWidth={1.5} />
+        다른 교회 콘티 가져오기
+      </Button>
+      <PostContiButton
+        label="게시판에 올리기"
+        disabled={role !== "leader" || weekOf === null}
+        teams={team ? [team] : []}
+        initialWeekOf={weekOf}
+        fixed={{ teamId, weekOf }}
+        onPosted={handlePosted}
+      />
+    </>
   );
   return (
     <SignedIn>

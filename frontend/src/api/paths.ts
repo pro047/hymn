@@ -64,6 +64,11 @@ export const API_PATHS = {
     `${teamBase(teamId)}/weeks/${encodeURIComponent(weekOf)}/pdf`,
   // POST target for sharing a week. Under the team: the server copies that team's week.
   teamContiPosts: (teamId: string) => `${teamBase(teamId)}/conti-posts`,
+  // The week is a path segment, not a query: every team URL is query-free.
+  teamContiPostImportPlan: (teamId: string, postId: string, weekOf: string) =>
+    `${teamBase(teamId)}/conti-posts/${encodeURIComponent(postId)}/import-plan/${encodeURIComponent(weekOf)}`,
+  teamContiPostImport: (teamId: string, postId: string) =>
+    `${teamBase(teamId)}/conti-posts/${encodeURIComponent(postId)}/import`,
   teamJoinCode: (teamId: string) => `${teamBase(teamId)}/join-code`,
   teamMembers: (teamId: string) => `${teamBase(teamId)}/members`,
   teamLeaderHandover: (teamId: string) => `${teamBase(teamId)}/leader-handover`,

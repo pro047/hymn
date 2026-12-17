@@ -322,3 +322,33 @@ it("보는 창·카드·보관함 화면 소스에 토큰 밖 색·글자 클래
   // Assert
   expect(offenders).toEqual([]);
 });
+
+// M9 9.2: a blank song has no sheet — all three file fields null. The viewer
+// says so up front rather than trying an <img> and falling to the load error.
+const BLANK_SONG = {
+  song_id: "song-3",
+  title: "빈 곡",
+  file_url: null,
+  file_uri: null,
+  download_url: null,
+  created_at: "2026-10-03T00:00:00Z",
+  use_count: 1,
+};
+
+// AC-25
+it("빈 곡을 열면 '악보 없음' 을 보이고 img 가 없으며 수정·콘티에 넣기는 남아야 한다 AC-25", () => {
+  // Arrange & Act
+  const { onEditRequest } = renderViewer({ song: BLANK_SONG });
+
+  // Assert
+  const viewer = within(viewerOf(BLANK_SONG.title));
+  expect(viewer.getByText("악보 없음")).toBeTruthy();
+  expect(viewer.queryByRole("img")).toBeNull();
+  expect(viewer.queryByText(LOAD_FAILED)).toBeNull();
+  for (const name of ["콘티에 넣기", "수정", "닫기"]) {
+    expect(viewer.getAllByRole("button", { name })).toHaveLength(1);
+  }
+  // 수정 is the way a blank song gets its sheet.
+  fireEvent.click(viewer.getByRole("button", { name: "수정" }));
+  expect(onEditRequest).toHaveBeenCalledWith(BLANK_SONG);
+});

@@ -17,6 +17,8 @@ PAGE_MARGIN_MM: float = 8.0
 SLOT_GUTTER_MM: float = 6.0
 SLOTS_PER_PAGE: int = 2
 JPEG_QUALITY: int = 90
+BLANK_SLOT_BORDER_PX: int = 2
+BLANK_SLOT_BORDER_COLOR: tuple[int, int, int] = (150, 150, 150)
 
 
 def mm_to_px(mm: float, dpi: int = PAGE_DPI) -> int:
@@ -44,6 +46,23 @@ def slot_boxes(dpi: int = PAGE_DPI) -> list[tuple[int, int, int, int]]:
     left_x = margin
     right_x = page_w - margin - slot_w
     return [(left_x, margin, slot_w, slot_h), (right_x, margin, slot_w, slot_h)]
+
+
+def blank_slot_image(dpi: int = PAGE_DPI) -> Image.Image:
+    """An empty bordered sheet for a song whose file has not arrived yet.
+
+    No title is drawn: Pillow's default font has no Hangul glyphs (every
+    syllable comes out as the same box), and the slim image ships no font.
+    """
+    _, _, slot_w, slot_h = slot_boxes(dpi)[0]
+    canvas = Image.new("RGB", (slot_w, slot_h), (255, 255, 255))
+    pixels = canvas.load()
+    border = BLANK_SLOT_BORDER_PX
+    for x in range(slot_w):
+        for y in range(slot_h):
+            if x < border or y < border or x >= slot_w - border or y >= slot_h - border:
+                pixels[x, y] = BLANK_SLOT_BORDER_COLOR
+    return canvas
 
 
 def slot_ratio(dpi: int = PAGE_DPI) -> float:

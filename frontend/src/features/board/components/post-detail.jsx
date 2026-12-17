@@ -1,4 +1,4 @@
-import { Download, Ellipsis, Flag } from "lucide-react";
+import { Ellipsis, Flag } from "lucide-react";
 import { useState } from "react";
 
 import { TeamAvatar } from "../../../components/app-shell";
@@ -14,9 +14,10 @@ import {
   worshipDateLabel,
 } from "../../../lib/board";
 import { cn } from "../../../lib/utils";
+import ImportContiButton from "./import-conti-button";
 import ReportPostDialog from "./report-post-dialog";
 
-function PostBody({ post, backButton }) {
+function PostBody({ post, backButton, importTeams, importWeekOf, importFixed, onImported }) {
   const [reported, setReported] = useState(post.reportedByMe);
   const [reporting, setReporting] = useState(false);
   const reportButton = reportButtonOf({ isMine: post.isMine, reportedByMe: reported });
@@ -69,10 +70,14 @@ function PostBody({ post, backButton }) {
         </ol>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3">
-        <Button disabled>
-          <Download strokeWidth={1.5} />
-          우리 팀 콘티로 가져오기
-        </Button>
+        <ImportContiButton
+          disabled={importTeams.length === 0}
+          postId={post.id}
+          teams={importTeams}
+          initialWeekOf={importWeekOf}
+          fixed={importFixed}
+          onImported={onImported}
+        />
         <Button variant="ghost" disabled={reportButton.disabled} onClick={() => setReporting(true)}>
           <Flag strokeWidth={1.5} />
           {reportButton.label}
@@ -89,7 +94,18 @@ function PostBody({ post, backButton }) {
   );
 }
 
-export default function PostDetail({ status, post, error, onBack }) {
+// The import props default so a panel mounted without them (no team to import
+// into) still draws its button, disabled.
+export default function PostDetail({
+  status,
+  post,
+  error,
+  onBack,
+  importTeams = [],
+  importWeekOf = null,
+  importFixed = null,
+  onImported = () => {},
+}) {
   if (status === "idle") return null;
   const backButton = (
     <Button variant="ghost" size="sm" className="mb-2 md:hidden" onClick={onBack}>
@@ -101,7 +117,15 @@ export default function PostDetail({ status, post, error, onBack }) {
   if (status === "ready") {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <PostBody key={post.id} post={post} backButton={backButton} />
+        <PostBody
+          key={post.id}
+          post={post}
+          backButton={backButton}
+          importTeams={importTeams}
+          importWeekOf={importWeekOf}
+          importFixed={importFixed}
+          onImported={onImported}
+        />
       </div>
     );
   }

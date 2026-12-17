@@ -263,7 +263,7 @@ class Song(Base):
     # its own column so the migration and the app compute it the same way
     # without either one re-deriving it from the other at read time.
     title_key: Mapped[str] = mapped_column(String(255), nullable=False)
-    file_url: Mapped[str] = mapped_column(String(1024), nullable=False)
+    file_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     file_uri: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=dt.datetime.utcnow, nullable=False)
     updated_at: Mapped[dt.datetime] = mapped_column(
@@ -306,7 +306,7 @@ class Score(Base):
     # canonical values GET /scores now serves; these stay so a reupload can be
     # traced and so downgrading the split migration loses nothing.
     title: Mapped[str] = mapped_column(String(255), nullable=False)
-    file_url: Mapped[str] = mapped_column(String(1024), nullable=False)
+    file_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     file_uri: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     # Not part of that snapshot: what this one week *displays*, once a leader
     # has edited the sheet for it. Kept apart from file_uri above so the
