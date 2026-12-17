@@ -1,3 +1,5 @@
+import type { Season } from "./board";
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL;
 
 // Every data route lives under a team. The team id is a path segment, so it is
@@ -43,6 +45,8 @@ export const API_PATHS = {
   authMe: `${API_BASE}/auth/me`,
   authPassword: `${API_BASE}/auth/password`,
   authWithdraw: `${API_BASE}/auth/withdraw`,
+  // GET reads, PUT sets. The person's, so no team in the path.
+  authNickname: `${API_BASE}/auth/nickname`,
   // Both live behind PASSWORD_RESET_ENABLED on the server, so a deployment
   // without that flag answers 404 here rather than 202/204.
   authPasswordResetRequest: `${API_BASE}/auth/password-reset/request`,
@@ -58,7 +62,18 @@ export const API_PATHS = {
     `${teamBase(teamId)}/weeks/${encodeURIComponent(weekOf)}/conti/order`,
   teamWeekPdf: (teamId: string, weekOf: string) =>
     `${teamBase(teamId)}/weeks/${encodeURIComponent(weekOf)}/pdf`,
+  // POST target for sharing a week. Under the team: the server copies that team's week.
+  teamContiPosts: (teamId: string) => `${teamBase(teamId)}/conti-posts`,
   teamJoinCode: (teamId: string) => `${teamBase(teamId)}/join-code`,
   teamMembers: (teamId: string) => `${teamBase(teamId)}/members`,
   teamLeaderHandover: (teamId: string) => `${teamBase(teamId)}/leader-handover`,
+  // Reading the board belongs to no team, so there is no team in the path.
+  contiPosts: (year: number, month: number, season?: Season | null) => {
+    const query = new URLSearchParams({ year: String(year), month: String(month) });
+    if (season) query.set("season", season);
+    return `${API_BASE}/conti-posts?${query}`;
+  },
+  contiPost: (postId: string) => `${API_BASE}/conti-posts/${encodeURIComponent(postId)}`,
+  contiPostReports: (postId: string) =>
+    `${API_BASE}/conti-posts/${encodeURIComponent(postId)}/reports`,
 };

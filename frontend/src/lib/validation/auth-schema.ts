@@ -100,6 +100,9 @@ const nicknameField = z
   .transform((value) => value.normalize("NFC"))
   .pipe(z.string().min(1, REQUIRED_MESSAGE).regex(NICKNAME_PATTERN, NICKNAME_RULE_MESSAGE));
 
+/** The exact body PUT /auth/nickname accepts. Keep 1:1 with NicknameUpdateRequest. */
+export const nicknameSchema = z.object({ nickname: nicknameField });
+
 /** The exact body POST /auth/signup accepts. Keep 1:1 with SignupRequest. */
 export const signupSchema = z.object({
   name: requiredText(NAME_MAX_LENGTH),
@@ -228,6 +231,7 @@ export const passwordResetFormSchema = passwordResetSchema
     path: ["new_password_confirm"],
   });
 
+export type NicknameBody = z.infer<typeof nicknameSchema>;
 export type SignupBody = z.infer<typeof signupSchema>;
 export type LoginBody = z.infer<typeof loginSchema>;
 export type PasswordChangeBody = z.infer<typeof passwordChangeSchema>;

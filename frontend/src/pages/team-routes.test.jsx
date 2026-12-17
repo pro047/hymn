@@ -11,6 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import App from "../App";
 import { upcomingSundayOf } from "../lib/dates";
+import BoardPage from "./board-page";
 import { TeamContiRoute, TeamLibraryRoute, TeamManageRoute } from "./team-routes";
 
 const W = upcomingSundayOf();
@@ -413,5 +414,227 @@ describe("인도자 넘기기 뒤의 화면", () => {
     // Not signed out, not refreshed: the same token, and no /auth/ request.
     expect(localStorage.getItem("hymn_access_token")).toBe("token");
     expect(calls.filter((c) => c.path.includes("/auth/"))).toHaveLength(0);
+  });
+});
+
+// M8 8.4b — W10's [게시판에 올리기]: the same dialog, fixed to this team and week.
+describe("W10 게시판에 올리기", () => {
+  const POST_LABEL = "게시판에 올리기";
+
+  /**
+   * A server for W10 and /board together: the team list, the week's conti
+   * (any week, two songs), the nickname, the POST, and the board's reads.
+   */
+  function w10Server({ teams = [team("t1", "leader")], created } = {}) {
+    const fetchMock = vi.fn((input, init) => {
+      const url = new URL(String(input), "http://test");
+      const path = url.pathname;
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (/\/teams$/.test(path)) return reply(200, teams);
+      if (path.endsWith("/auth/nickname")) return reply(200, { nickname: "찬양" });
+      if (/\/teams\/[^/]+\/scores$/.test(path)) return reply(200, [scoreOf("s1", "은혜", W)]);
+      const conti = path.match(/\/teams\/[^/]+\/weeks\/([^/]+)\/conti$/);
+      if (conti) {
+        const weekOf = decodeURIComponent(conti[1]);
+        return reply(200, {
+          week_of: weekOf,
+          slot_ratio: 0.75,
+          pages: [
+            [
+              { score_id: "s1", title: "은혜", starts_new_page: false, image_url: "https://x/1" },
+              { score_id: "s2", title: "평안", starts_new_page: false, image_url: "https://x/2" },
+            ],
+          ],
+        });
+      }
+      if (method === "POST" && /\/teams\/[^/]+\/conti-posts$/.test(path)) {
+        return created
+          ? created(JSON.parse(String(init.body)))
+          : reply(201, {
+              id: "new-1",
+              title: "새 글",
+              worship_date: "2027-01-03",
+              season: null,
+              author_nickname: "찬양",
+              songs: [{ order_no: 1, title: "은혜" }],
+              created_at: "2026-12-16T09:00:00Z",
+            });
+      }
+      if (/\/conti-posts$/.test(path)) {
+        return reply(200, {
+          posts: [
+            {
+              id: "other",
+              title: "다른 글",
+              worship_date: "2027-01-10",
+              season: null,
+              author_nickname: "다윗",
+              song_count: 1,
+              first_song_titles: ["가"],
+              is_mine: false,
+              created_at: "2026-12-01T09:00:00Z",
+            },
+            {
+              id: "new-1",
+              title: "새 글",
+              worship_date: "2027-01-03",
+              season: null,
+              author_nickname: "찬양",
+              song_count: 1,
+              first_song_titles: ["은혜"],
+              is_mine: true,
+              created_at: "2026-12-16T09:00:00Z",
+            },
+          ],
+          season_counts: { all: 2, easter: 0, wheat_harvest: 0, thanksgiving: 0, christmas: 0 },
+          months_with_posts: [1],
+          total: 2,
+          years_with_posts: [2026, 2027],
+        });
+      }
+      const detail = path.match(/\/conti-posts\/([^/]+)$/);
+      if (detail) {
+        const id = decodeURIComponent(detail[1]);
+        return reply(200, {
+          id,
+          title: id === "new-1" ? "새 글" : "다른 글",
+          worship_date: "2027-01-03",
+          season: null,
+          author_nickname: "찬양",
+          songs: [{ order_no: 1, title: "은혜" }],
+          created_at: "2026-12-16T09:00:00Z",
+          is_mine: id === "new-1",
+          reported_by_me: false,
+        });
+      }
+      return reply(404, { detail: "Not Found" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  const renderW10 = (path) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/teams/:teamId/conti/:week" element={<TeamContiRoute />} />
+          <Route path="/board" element={<BoardPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+  const postDialog = () => screen.queryByRole("dialog", { name: "콘티 올리기" });
+  const paths = (fetchMock) =>
+    fetchMock.mock.calls.map(([input, init]) => ({
+      method: (init?.method ?? "GET").toUpperCase(),
+      path: decodeURIComponent(new URL(String(input), "http://test").pathname),
+      search: new URL(String(input), "http://test").search,
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+    }));
+
+  async function openFromW10() {
+    const button = await screen.findByRole("button", { name: POST_LABEL });
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+    const dialog = await screen.findByRole("dialog", { name: "콘티 올리기" });
+    await within(dialog).findByRole("textbox", { name: "제목" });
+    await vi.waitFor(() =>
+      expect(
+        within(within(dialog).getByRole("list", { name: "곡" }))
+          .getAllByRole("listitem")
+          .map((item) => item.textContent.trim())
+      ).toEqual(["은혜", "평안"])
+    );
+    return dialog;
+  }
+
+  // AC-628
+  it("AC-628 인도자가 W10 을 열면 [게시판에 올리기] 가 활성이고 팀·주차 고르는 칸 없이 대화상자가 열려야 한다", async () => {
+    const fetchMock = w10Server();
+    renderW10(`/teams/t1/conti/${W}`);
+    expect(await screen.findByRole("heading", { name: `${W} 콘티` })).toBeTruthy();
+
+    const dialog = await openFromW10();
+
+    expect(within(dialog).queryByRole("combobox", { name: "팀" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "이전 주" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "다음 주" })).toBeNull();
+    expect(within(dialog).getByLabelText("예배일").value).toBe(W);
+    expect(
+      paths(fetchMock).filter((r) => r.path.endsWith(`/teams/t1/weeks/${W}/conti`)).length
+    ).toBeGreaterThanOrEqual(1);
+  });
+
+  // AC-628 — a week in the address that is not a Sunday is posted as its Sunday.
+  it("AC-628 W10 주소의 주차가 월요일이면 그 앞 일요일 주차로 읽고 보내야 한다", async () => {
+    const fetchMock = w10Server();
+    renderW10("/teams/t1/conti/2026-12-21");
+
+    const dialog = await openFromW10();
+    expect(within(dialog).getByLabelText("예배일").value).toBe("2026-12-20");
+    fireEvent.click(within(dialog).getByRole("button", { name: "올리기" }));
+
+    await vi.waitFor(() =>
+      expect(paths(fetchMock).filter((r) => r.method === "POST")).toHaveLength(1)
+    );
+    const [sent] = paths(fetchMock).filter((r) => r.method === "POST");
+    expect(sent.path).toMatch(/\/teams\/t1\/conti-posts$/);
+    expect(sent.body.week_of).toBe("2026-12-20");
+    expect(paths(fetchMock).some((r) => r.path.endsWith("/teams/t1/weeks/2026-12-20/conti"))).toBe(
+      true
+    );
+  });
+
+  // AC-628
+  it("AC-628 팀원이 W10 을 열면 [게시판에 올리기] 가 비활성이고 눌러도 대화상자·추가 요청이 없어야 한다", async () => {
+    const fetchMock = w10Server({ teams: [team("t1", "member")] });
+    renderW10(`/teams/t1/conti/${W}`);
+    const button = await screen.findByRole("button", { name: POST_LABEL });
+    await settle();
+    const before = fetchMock.mock.calls.length;
+
+    fireEvent.click(button);
+    await settle();
+
+    expect(button.disabled).toBe(true);
+    expect(postDialog()).toBeNull();
+    expect(fetchMock.mock.calls.length).toBe(before);
+    expect(paths(fetchMock).filter((r) => r.path.endsWith("/auth/nickname"))).toEqual([]);
+    expect(paths(fetchMock).filter((r) => r.path.includes("/weeks/"))).toEqual([]);
+  });
+
+  // AC-628 — an address week that is not a date cannot be posted.
+  it("AC-628 W10 주소의 주차가 날짜가 아니면 [게시판에 올리기] 가 비활성이어야 한다", async () => {
+    w10Server();
+    renderW10("/teams/t1/conti/abc");
+
+    const button = await screen.findByRole("button", { name: POST_LABEL });
+    await settle();
+
+    expect(button.disabled).toBe(true);
+  });
+
+  // AC-629
+  it("AC-629 W10 에서 올리기에 성공하면 /board 로 가서 예배일의 달을 열고 새 글 상세를 보여야 한다", async () => {
+    const fetchMock = w10Server();
+    renderW10(`/teams/t1/conti/${W}`);
+    const dialog = await openFromW10();
+    fireEvent.change(within(dialog).getByLabelText("예배일"), {
+      target: { value: "2027-01-03" },
+    });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "올리기" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "새 글" })).toBeTruthy();
+    expect(postDialog()).toBeNull();
+    const lists = paths(fetchMock).filter(
+      (r) => r.method === "GET" && /\/conti-posts$/.test(r.path)
+    );
+    expect(lists[0].search).toBe("?year=2027&month=1");
+    const details = paths(fetchMock)
+      .map((r) => r.path.match(/\/conti-posts\/([^/]+)$/))
+      .filter(Boolean)
+      .map((match) => match[1]);
+    expect(details).toEqual(["new-1"]);
   });
 });

@@ -7,7 +7,7 @@ import { TeamDenied } from "./team-notice";
 // The frame of every screen inside a team. Children are not rendered until
 // GET /teams has answered: a child that mounts early sends its own data
 // request for a team id nobody has checked yet.
-export default function TeamLayout({ teamId, children }) {
+export default function TeamLayout({ teamId, actions, children }) {
   const { status, teams } = useMyTeams();
   const weekOf = useUpcomingSunday();
 
@@ -50,6 +50,7 @@ export default function TeamLayout({ teamId, children }) {
       role={role}
       weekOf={weekOf}
       crumb={crumb}
+      actions={actions?.({ team, role })}
     >
       {children({ team, role })}
     </AppShell>

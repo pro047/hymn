@@ -1,4 +1,14 @@
-import { Archive, House, ListOrdered, LogOut, Menu, User, Users, X } from "lucide-react";
+import {
+  Archive,
+  House,
+  ListOrdered,
+  LogOut,
+  Menu,
+  MessageSquare,
+  User,
+  Users,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 
@@ -185,6 +195,9 @@ export default function AppShell({
         >
           <SideLink to="/" icon={<House {...ICON} />} end>
             메인
+          </SideLink>
+          <SideLink to="/board" icon={<MessageSquare {...ICON} />}>
+            게시판
           </SideLink>
           {teams.length > 0 ? (
             <>

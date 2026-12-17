@@ -300,6 +300,30 @@ def insert_new_user(session: Session, user: User) -> None:
         raise
 
 
+def change_nickname(session: Session, *, user: User, nickname: str) -> str:
+    """Sets or replaces the account's nickname. The caller commits.
+
+    The pre-check skips the account itself, so changing only the case of one's
+    own nickname is allowed. The index still decides a lost race, inside a
+    savepoint like insert_new_user's.
+    """
+    taken = (
+        session.query(User.id)
+        .filter(func.lower(User.nickname) == nickname.lower(), User.id != user.id)
+        .first()
+    )
+    if taken is not None:
+        raise NicknameTakenError
+    try:
+        with session.begin_nested():
+            user.nickname = nickname
+    except IntegrityError as exc:
+        if _violated_constraint(exc) == NICKNAME_UNIQUE_INDEX:
+            raise NicknameTakenError from exc
+        raise
+    return nickname
+
+
 def register_user(session: Session, payload: SignupRequest) -> AuthResult:
     """Creates the account and its first token pair in one transaction.
 

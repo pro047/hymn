@@ -7,6 +7,7 @@ import {
   PASSWORD_RULE_HINT,
   joinTeamSchema,
   loginSchema,
+  nicknameSchema,
   signupFormSchema,
   signupSchema,
   toValidationError,
@@ -369,4 +370,70 @@ describe("signupSchema 닉네임 (AC-27)", () => {
       ["agreed_terms", "email", "name", "nickname", "password"].sort()
     );
   });
+});
+
+describe("nicknameSchema (AC-12)", () => {
+  it.each(NICKNAMES_ACCEPTED.map((nickname) => [JSON.stringify(nickname), nickname]))(
+    "AC-12 닉네임 %s 는 가입과 같이 받아야 한다",
+    (_label, nickname) => {
+      expect(nicknameSchema.safeParse({ nickname }).success).toBe(true);
+    }
+  );
+
+  it.each(NICKNAMES_REJECTED.map((nickname) => [JSON.stringify(nickname), nickname]))(
+    "AC-12 닉네임 %s 는 가입과 같이 nickname 경로 오류로 거부해야 한다",
+    (_label, nickname) => {
+      const result = nicknameSchema.safeParse({ nickname });
+
+      expect(result.success).toBe(false);
+      expect(result.error?.issues.map((issue) => issue.path[0])).toEqual(["nickname"]);
+    }
+  );
+
+  it("AC-12 NFD 로 들어온 한글 닉네임은 NFC 로 나와야 한다", () => {
+    const decomposed = "한글".normalize("NFD");
+    expect(decomposed).not.toBe("한글"); // the fixture must actually differ
+
+    const result = nicknameSchema.safeParse({ nickname: decomposed });
+
+    expect(result.success && result.data.nickname).toBe("한글");
+  });
+
+  it("AC-12 규칙 위반 문구는 가입과 같은 규칙 문구여야 한다", () => {
+    const result = nicknameSchema.safeParse({ nickname: "a" });
+
+    expect(result.error?.issues.map((issue) => issue.message)).toEqual([
+      "닉네임은 2~12자의 한글·영문·숫자·밑줄(_)만 쓸 수 있습니다.",
+    ]);
+  });
+
+  it("AC-12 빈 닉네임과 닉네임 없는 본문은 nickname 경로 오류로 거부해야 한다", () => {
+    const empty = nicknameSchema.safeParse({ nickname: "" });
+    const missing = nicknameSchema.safeParse({});
+
+    expect(empty.success).toBe(false);
+    // "" trips both min(1) and the pattern in the shared nicknameField, so
+    // pin the path of every issue rather than how many there are.
+    expect(new Set(empty.error?.issues.map((issue) => issue.path[0]))).toEqual(
+      new Set(["nickname"])
+    );
+    expect(missing.success).toBe(false);
+    expect(missing.error?.issues.map((issue) => issue.path[0])).toContain("nickname");
+  });
+
+  it("AC-12 파싱 결과에는 nickname 키 하나만 남아야 한다", () => {
+    const result = nicknameSchema.safeParse({ nickname: "찬양", name: "smuggled" });
+
+    expect(result.success).toBe(true);
+    expect(result.success ? result.data : null).toEqual({ nickname: "찬양" });
+  });
+
+  it.each([...NICKNAMES_ACCEPTED, ...NICKNAMES_REJECTED].map((n) => [JSON.stringify(n), n]))(
+    "AC-12 닉네임 %s 의 판정은 signupSchema 와 같아야 한다",
+    (_label, nickname) => {
+      expect(nicknameSchema.safeParse({ nickname }).success).toBe(
+        signupSchema.safeParse(signupWith({ nickname })).success
+      );
+    }
+  );
 });

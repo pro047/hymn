@@ -64,6 +64,21 @@ NON_DATA_ROUTES = {
     # and needs a signed-in account, not a team — so it is classified here,
     # not as leader-only or member-allowed team data.
     ("POST", "/auth/withdraw"),
+    # AC-852: the board is a space open beyond the church — any signed-in
+    # account, team or not, reads a post — and a post carries no team data
+    # (test_board_post AC-831 holds it to that).
+    ("GET", "/conti-posts/{post_id}"),
+    # AC-852: setting one's own nickname is about the caller's account.
+    ("PUT", "/auth/nickname"),
+    # AC-7: reading one's own nickname is about the caller's account, too.
+    ("GET", "/auth/nickname"),
+    # AC-12: the board's month list is the detail's sibling — open to any
+    # signed-in account, and each row carries no team data
+    # (test_board_list AC-10 holds it to that).
+    ("GET", "/conti-posts"),
+    # AC-28: reporting a post is open to any signed-in account, team or not,
+    # and answers 204 with no body — no team data either way.
+    ("POST", "/conti-posts/{post_id}/reports"),
 }
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 
@@ -401,6 +416,11 @@ CASES[("GET", "/teams/{team_id}/members")] = _on_the_owners_team("GET", lambda w
 # AC-14: handing a team over exists only under a team's address as well.
 CASES[("POST", "/teams/{team_id}/leader-handover")] = _on_the_owners_team(
     "POST", lambda w: ("/leader-handover", {"json": {"user_id": str(uuid4())}})
+)
+# AC-852: posting the week's conti to the board exists only under a team's
+# address too — kept out of TEAM_ROUTE_REQUESTS so AC-16's twenty stays twenty.
+CASES[("POST", "/teams/{team_id}/conti-posts")] = _on_the_owners_team(
+    "POST", lambda w: ("/conti-posts", {"json": {"title": "hijacked", "worship_date": WEEK, "week_of": WEEK}})
 )
 
 

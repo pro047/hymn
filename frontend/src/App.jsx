@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 
 import AppShell from "./components/app-shell";
 import SiteFooter from "./components/site-footer";
+import NicknameSection from "./features/account/nickname-section";
 import { useUpcomingSunday } from "./features/home/hooks/use-upcoming-sunday";
 import MyTeamsSection from "./features/team/components/my-teams-section";
 import { useMyTeams } from "./features/team/hooks/use-my-teams";
@@ -9,6 +10,7 @@ import { isAuthenticated } from "./lib/auth-storage";
 import { afterAuthPath, inviteCodeFromSearch } from "./lib/invite";
 import { LEGAL_PATHS } from "./lib/legal";
 import AccountPage from "./pages/account-page";
+import BoardPage from "./pages/board-page";
 import CreateTeamPage from "./pages/create-team-page";
 import ForgotPasswordPage from "./pages/forgot-password-page";
 import JoinPage from "./pages/join-page";
@@ -31,6 +33,13 @@ function ProtectedMainPage() {
   return <MainPage />;
 }
 
+function ProtectedBoardPage() {
+  if (!isAuthenticated()) {
+    return <Navigate to="/login" replace />;
+  }
+  return <BoardPage />;
+}
+
 // The sidebar asks GET /teams on its own here, apart from the teams section
 // below: a team joined on this page shows in the sidebar after the next load.
 function AccountShell() {
@@ -42,7 +51,7 @@ function AccountShell() {
       weekOf={weekOf}
       crumb={<span className="font-medium text-ink">마이페이지</span>}
     >
-      <AccountPage teamsSection={<MyTeamsSection />} />
+      <AccountPage nicknameSection={<NicknameSection />} teamsSection={<MyTeamsSection />} />
     </AppShell>
   );
 }
@@ -115,6 +124,7 @@ function App() {
           <Route path="/teams/:teamId/conti/:week" element={<TeamContiRoute />} />
           <Route path="/teams/:teamId/library" element={<TeamLibraryRoute />} />
           <Route path="/teams/:teamId/manage" element={<TeamManageRoute />} />
+          <Route path="/board" element={<ProtectedBoardPage />} />
           <Route path="/" element={<ProtectedMainPage />} />
           {/* No redirect: the old /conti/:week and /church are gone, and saying so
             beats landing a bookmark somewhere it did not ask to go. */}

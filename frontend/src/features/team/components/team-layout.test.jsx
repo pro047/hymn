@@ -186,3 +186,96 @@ describe("팀 화면 틀", () => {
     expect(within(screen.getByRole("main")).getByText("자식 화면 leader")).toBe(text);
   });
 });
+
+describe("머리줄 actions", () => {
+  function renderWithActions({ teamId = "t1" } = {}) {
+    const actions = vi.fn(({ role }) => (
+      <button type="button">머리줄 버튼 {role ?? "없음"}</button>
+    ));
+    render(
+      <MemoryRouter initialEntries={[`/teams/${teamId}/conti/${W}`]}>
+        <TeamLayout teamId={teamId} actions={actions}>
+          {() => <p>자식 화면</p>}
+        </TeamLayout>
+      </MemoryRouter>
+    );
+    return actions;
+  }
+
+  // AC-630
+  it("AC-630 actions 를 주면 팀 화면 머리줄(main 바로 위)에 그리고 팀과 역할을 넘겨야 한다", async () => {
+    stubTeams([LEADER_TEAM]);
+
+    const actions = renderWithActions();
+
+    const button = await screen.findByRole("button", { name: "머리줄 버튼 leader" });
+    const main = screen.getByRole("main");
+    expect(main.contains(button)).toBe(false);
+    expect(main.previousElementSibling.contains(button)).toBe(true);
+    expect(actions).toHaveBeenLastCalledWith({
+      team: {
+        id: "t1",
+        name: "청년부 찬양팀",
+        churchId: "c1",
+        churchName: "작은샘골사랑의교회",
+        role: "leader",
+      },
+      role: "leader",
+    });
+  });
+
+  // AC-630
+  it("AC-630 팀원 팀이면 actions 가 role member 를 받아야 한다", async () => {
+    stubTeams([MEMBER_TEAM]);
+
+    const actions = renderWithActions();
+
+    expect(await screen.findByRole("button", { name: "머리줄 버튼 member" })).toBeTruthy();
+    expect(actions).toHaveBeenLastCalledWith(expect.objectContaining({ role: "member" }));
+  });
+
+  // AC-630 — a failed GET /teams still draws the frame, so actions get nulls.
+  it("AC-630 GET /teams 가 실패하면 actions 는 팀과 역할을 null 로 받아야 한다", async () => {
+    stubTeams({ detail: "서버 오류" }, 500);
+
+    const actions = renderWithActions();
+
+    expect(await screen.findByRole("button", { name: "머리줄 버튼 없음" })).toBeTruthy();
+    expect(actions).toHaveBeenLastCalledWith({ team: null, role: null });
+  });
+
+  // AC-630
+  it("AC-630 속하지 않은 팀(거부 안내) 화면에는 actions 를 그리지 않아야 한다", async () => {
+    stubTeams([LEADER_TEAM]);
+
+    const actions = renderWithActions({ teamId: "zzz" });
+
+    expect(await screen.findByText(/이 팀의 화면을 볼 수 없습니다/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /머리줄 버튼/ })).toBeNull();
+    expect(actions).not.toHaveBeenCalled();
+  });
+
+  // AC-630
+  it("AC-630 GET /teams 응답 전에는 actions 를 그리지 않아야 한다", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {}))
+    );
+
+    const actions = renderWithActions();
+
+    expect(await screen.findByText("불러오는 중…")).toBeTruthy();
+    expect(actions).not.toHaveBeenCalled();
+  });
+
+  // AC-630 — actions is optional: without it the frame is as before.
+  it("AC-630 actions 가 없으면 머리줄에 버튼 없이 자식만 그려야 한다", async () => {
+    stubTeams([LEADER_TEAM]);
+
+    renderLayout();
+
+    await screen.findByText("자식 화면 leader");
+    const bar = screen.getByRole("main").previousElementSibling;
+    expect(within(bar).queryAllByRole("button")).toEqual([]);
+  });
+});
