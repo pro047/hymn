@@ -398,6 +398,25 @@ def test_importing_a_mixed_post_into_an_empty_week_should_file_library_songs_and
     assert [item["is_blank"] for item in leader.conti_items(_week(2))] == [False, True, False]
 
 
+# Regression (2026-12-17 dev check): production sessions do not autoflush
+# (app/db.py), so the last song's conti_id was still pending when the week
+# was re-read for ordering, and every import answered 500. The suite's
+# session autoflushes, which hid it; this one turns that off like production.
+def test_importing_should_succeed_on_a_session_that_does_not_autoflush(leader, author):
+    # Arrange
+    leader.song("평안")
+    post_id = leader.world.post(author, ["평안", "새 노래", "또 새 노래"])
+    leader.db.autoflush = False
+
+    # Act
+    response = leader.import_(post_id, _week(2))
+
+    # Assert
+    assert response.status_code == 200, response.text
+    assert response.json() == {"week_of": _week(2).isoformat(), "imported": 3, "skipped": 0, "blank": 2}
+    assert [item["title"] for item in leader.conti_items(_week(2))] == ["평안", "새 노래", "또 새 노래"]
+
+
 # AC-9
 def test_importing_a_post_whose_song_is_already_on_the_week_should_skip_it(leader, author):
     # Arrange

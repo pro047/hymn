@@ -138,6 +138,9 @@ def import_conti_post(
         score_by_order_no[item.order_no] = score.id
 
     if importable:
+        # The session does not autoflush (app/db.py): the last song's conti_id
+        # is still pending here, and set_week_order re-reads the week from the DB.
+        session.flush()
         set_week_order(
             session,
             team_id=team_id,
