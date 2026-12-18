@@ -114,7 +114,7 @@ describe("moveImportRow", () => {
 describe("toImportBody", () => {
   // AC-26
   it("AC-26 기존 곡이 있으면 화면 순서대로 score_id · post_order_no 를 실어야 한다", () => {
-    expect(toImportBody("2027-01-03", [X, A, Y, B], true)).toStrictEqual({
+    expect(toImportBody("2027-01-03", [X, A, Y, B])).toStrictEqual({
       week_of: "2027-01-03",
       order: [{ score_id: "x" }, { post_order_no: 1 }, { score_id: "y" }, { post_order_no: 3 }],
     });
@@ -122,17 +122,17 @@ describe("toImportBody", () => {
 
   // AC-26
   it("AC-26 기존 곡 순서 그대로면 그 순서를 그대로 실어야 한다", () => {
-    expect(toImportBody("2027-01-03", [X, Y, A, B], true)).toStrictEqual({
+    expect(toImportBody("2027-01-03", [X, Y, A, B])).toStrictEqual({
       week_of: "2027-01-03",
       order: [{ score_id: "x" }, { score_id: "y" }, { post_order_no: 1 }, { post_order_no: 3 }],
     });
   });
 
   // AC-26
-  it("AC-26 빈 주차면 order 가 null 이어야 한다", () => {
-    expect(toImportBody("2027-01-10", [B, A], false)).toStrictEqual({
+  it("AC-26 빈 주차면 가져올 곡만 화면 순서대로 실어야 한다", () => {
+    expect(toImportBody("2027-01-10", [B, A])).toStrictEqual({
       week_of: "2027-01-10",
-      order: null,
+      order: [{ post_order_no: 3 }, { post_order_no: 1 }],
     });
   });
 });

@@ -108,11 +108,7 @@ export default function ImportContiDialog({
     submittingRef.current = true;
     setErrorMessage("");
     setSubmitting(true);
-    const outcome = await importContiPost(
-      teamId,
-      postId,
-      toImportBody(weekOf, rows, plan.existing.length > 0)
-    );
+    const outcome = await importContiPost(teamId, postId, toImportBody(weekOf, rows));
     // Success leaves the button busy: the parent leaves the page, and until it
     // does a second press must not import twice.
     if (outcome.ok) {
