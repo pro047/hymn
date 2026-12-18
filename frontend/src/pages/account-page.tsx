@@ -1,5 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { changePassword } from "../api/password";
 import { alertMessageOf, clearFieldErrors, toFormError, type ApiError } from "../lib/api-error";
@@ -15,9 +15,21 @@ import { Card, CardContent } from "../components/ui/card";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import WithdrawSection from "../features/account/withdraw-section";
+import { tabFromSearch, type AccountTab } from "../lib/my-posts";
+import { cn } from "../lib/utils";
+
+const TABS: { key: AccountTab; label: string }[] = [
+  { key: "account", label: "계정" },
+  { key: "posts", label: "내 글" },
+];
 
 /**
- * The account screen: change the password, or delete the account.
+ * The account screen, in two tabs: the account itself (change the password, or
+ * delete the account) and the caller's own board posts.
+ *
+ * The tab is read from the address so a reload or a link keeps it. Both panels
+ * stay mounted: unmounting one would ask the server again and drop what was
+ * typed into it.
  *
  * Not folded into the church management page, which is leader-only — a member
  * has a password too. The server is the gate on everything here; this page only
@@ -30,8 +42,18 @@ import WithdrawSection from "../features/account/withdraw-section";
 export default function AccountPage({
   nicknameSection = null,
   teamsSection = null,
-}: { nicknameSection?: ReactNode; teamsSection?: ReactNode } = {}) {
+  postsCount = null,
+  postsPanel = null,
+}: {
+  nicknameSection?: ReactNode;
+  teamsSection?: ReactNode;
+  /** null shows no number: not loaded yet, or the load failed. */
+  postsCount?: number | null;
+  postsPanel?: ReactNode;
+} = {}) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const selectedTab = tabFromSearch(searchParams);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newPasswordConfirm, setNewPasswordConfirm] = useState("");
@@ -40,6 +62,15 @@ export default function AccountPage({
 
   const fieldErrors = apiError?.fieldErrors ?? {};
   const alertMessage = alertMessageOf(apiError);
+
+  // `replace`: a tab is a view of this screen, so Back leaves the screen instead
+  // of walking through the tabs.
+  const selectTab = (key: AccountTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (key === "posts") next.set("tab", key);
+    else next.delete("tab");
+    setSearchParams(next, { replace: true });
+  };
 
   const handleFieldChange =
     (field: string, setValue: (value: string) => void) =>
@@ -95,113 +126,162 @@ export default function AccountPage({
   };
 
   return (
-    <div className="flex min-h-full items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
-      <div className="mx-auto w-full max-w-md space-y-4 py-6">
-        {/* Slots, not imports: the nickname card and the teams list ask the
-            server on mount, and this page's own tests answer nothing but
-            /auth/password. */}
-        {nicknameSection}
-        {teamsSection}
-        <Card className="border-line">
-          <CardContent className="pt-6">
-            <h1 className="mb-4 text-title font-medium text-ink-2">비밀번호 변경</h1>
-            <form className="space-y-4" onSubmit={handleSubmit}>
-              <div className="space-y-2">
-                <Label htmlFor="current-password" className="text-muted">
-                  현재 비밀번호
-                </Label>
-                <Input
-                  id="current-password"
-                  type="password"
-                  value={currentPassword}
-                  onChange={handleFieldChange("current_password", setCurrentPassword)}
-                  autoComplete="current-password"
-                  aria-invalid={Boolean(fieldErrors.current_password)}
-                  aria-describedby={
-                    fieldErrors.current_password ? "current-password-error" : undefined
-                  }
-                />
-                {fieldErrors.current_password ? (
-                  <p id="current-password-error" className="text-meta text-danger">
-                    {fieldErrors.current_password}
-                  </p>
+    <div className="flex min-h-full flex-col bg-panel text-ink">
+      <div
+        role="tablist"
+        aria-label="마이페이지"
+        className="flex h-10 shrink-0 items-end gap-4 border-b border-line px-4"
+      >
+        {TABS.map(({ key, label }) => (
+          <button
+            key={key}
+            id={`account-tab-${key}`}
+            type="button"
+            role="tab"
+            aria-selected={selectedTab === key}
+            aria-controls={`account-panel-${key}`}
+            onClick={() => selectTab(key)}
+            className={cn(
+              "-mb-px inline-flex h-10 items-center gap-1.5 border-b-2 text-body",
+              selectedTab === key
+                ? "border-accent font-medium text-ink"
+                : "border-transparent text-muted hover:text-ink"
+            )}
+          >
+            {label}
+            {key === "posts" && typeof postsCount === "number" ? (
+              <>
+                {" "}
+                <span className="text-meta font-normal text-faint">{postsCount}</span>
+              </>
+            ) : null}
+          </button>
+        ))}
+      </div>
+
+      {/* No display class on the panels themselves: it would compete with `hidden`. */}
+      <div
+        id="account-panel-account"
+        role="tabpanel"
+        aria-labelledby="account-tab-account"
+        hidden={selectedTab !== "account"}
+      >
+        <div className="mx-auto w-full max-w-md space-y-4 px-4 py-6">
+          {/* Slots, not imports: the nickname card and the teams list ask the
+              server on mount, and this page's own tests answer nothing but
+              /auth/password. */}
+          {nicknameSection}
+          {teamsSection}
+          <Card className="border-line">
+            <CardContent className="pt-6">
+              <h1 className="mb-4 text-title font-medium text-ink-2">비밀번호 변경</h1>
+              <form className="space-y-4" onSubmit={handleSubmit}>
+                <div className="space-y-2">
+                  <Label htmlFor="current-password" className="text-muted">
+                    현재 비밀번호
+                  </Label>
+                  <Input
+                    id="current-password"
+                    type="password"
+                    value={currentPassword}
+                    onChange={handleFieldChange("current_password", setCurrentPassword)}
+                    autoComplete="current-password"
+                    aria-invalid={Boolean(fieldErrors.current_password)}
+                    aria-describedby={
+                      fieldErrors.current_password ? "current-password-error" : undefined
+                    }
+                  />
+                  {fieldErrors.current_password ? (
+                    <p id="current-password-error" className="text-meta text-danger">
+                      {fieldErrors.current_password}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="new-password" className="text-muted">
+                    새 비밀번호
+                  </Label>
+                  <Input
+                    id="new-password"
+                    type="password"
+                    value={newPassword}
+                    onChange={handleFieldChange("new_password", setNewPassword)}
+                    autoComplete="new-password"
+                    aria-invalid={Boolean(fieldErrors.new_password)}
+                    aria-describedby={
+                      fieldErrors.new_password ? "new-password-error" : "new-password-hint"
+                    }
+                  />
+                  {fieldErrors.new_password ? (
+                    <p id="new-password-error" className="text-meta text-danger">
+                      {fieldErrors.new_password}
+                    </p>
+                  ) : (
+                    // Shown at all times rather than after a rejection, so the
+                    // rules do not have to be discovered one submit at a time.
+                    <p id="new-password-hint" className="text-meta text-muted">
+                      {PASSWORD_RULE_HINT}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="new-password-confirm" className="text-muted">
+                    새 비밀번호 확인
+                  </Label>
+                  <Input
+                    id="new-password-confirm"
+                    type="password"
+                    value={newPasswordConfirm}
+                    onChange={handleFieldChange("new_password_confirm", setNewPasswordConfirm)}
+                    autoComplete="new-password"
+                    aria-invalid={Boolean(fieldErrors.new_password_confirm)}
+                    aria-describedby={
+                      fieldErrors.new_password_confirm ? "new-password-confirm-error" : undefined
+                    }
+                  />
+                  {fieldErrors.new_password_confirm ? (
+                    <p id="new-password-confirm-error" className="text-meta text-danger">
+                      {fieldErrors.new_password_confirm}
+                    </p>
+                  ) : null}
+                </div>
+
+                {alertMessage ? (
+                  <Alert variant="destructive">
+                    <AlertTitle>변경 실패</AlertTitle>
+                    <AlertDescription>{alertMessage}</AlertDescription>
+                  </Alert>
                 ) : null}
-              </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="new-password" className="text-muted">
-                  새 비밀번호
-                </Label>
-                <Input
-                  id="new-password"
-                  type="password"
-                  value={newPassword}
-                  onChange={handleFieldChange("new_password", setNewPassword)}
-                  autoComplete="new-password"
-                  aria-invalid={Boolean(fieldErrors.new_password)}
-                  aria-describedby={
-                    fieldErrors.new_password ? "new-password-error" : "new-password-hint"
-                  }
-                />
-                {fieldErrors.new_password ? (
-                  <p id="new-password-error" className="text-meta text-danger">
-                    {fieldErrors.new_password}
-                  </p>
-                ) : (
-                  // Shown at all times rather than after a rejection, so the
-                  // rules do not have to be discovered one submit at a time.
-                  <p id="new-password-hint" className="text-meta text-muted">
-                    {PASSWORD_RULE_HINT}
-                  </p>
-                )}
-              </div>
+                <p className="text-meta text-muted">
+                  변경하면 모든 기기에서 로그아웃되고, 새 비밀번호로 다시 로그인해야 합니다.
+                </p>
 
-              <div className="space-y-2">
-                <Label htmlFor="new-password-confirm" className="text-muted">
-                  새 비밀번호 확인
-                </Label>
-                <Input
-                  id="new-password-confirm"
-                  type="password"
-                  value={newPasswordConfirm}
-                  onChange={handleFieldChange("new_password_confirm", setNewPasswordConfirm)}
-                  autoComplete="new-password"
-                  aria-invalid={Boolean(fieldErrors.new_password_confirm)}
-                  aria-describedby={
-                    fieldErrors.new_password_confirm ? "new-password-confirm-error" : undefined
-                  }
-                />
-                {fieldErrors.new_password_confirm ? (
-                  <p id="new-password-confirm-error" className="text-meta text-danger">
-                    {fieldErrors.new_password_confirm}
-                  </p>
-                ) : null}
-              </div>
+                <Button type="submit" className="w-full" disabled={isSubmitting}>
+                  {isSubmitting ? "변경 중..." : "비밀번호 변경"}
+                </Button>
+              </form>
 
-              {alertMessage ? (
-                <Alert variant="destructive">
-                  <AlertTitle>변경 실패</AlertTitle>
-                  <AlertDescription>{alertMessage}</AlertDescription>
-                </Alert>
-              ) : null}
-
-              <p className="text-meta text-muted">
-                변경하면 모든 기기에서 로그아웃되고, 새 비밀번호로 다시 로그인해야 합니다.
+              <p className="mt-4 text-center text-meta text-muted">
+                <Link to="/" className="font-medium text-ink-2 underline underline-offset-2">
+                  메인으로
+                </Link>
               </p>
+            </CardContent>
+          </Card>
+          <WithdrawSection />
+        </div>
+      </div>
 
-              <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? "변경 중..." : "비밀번호 변경"}
-              </Button>
-            </form>
-
-            <p className="mt-4 text-center text-meta text-muted">
-              <Link to="/" className="font-medium text-ink-2 underline underline-offset-2">
-                메인으로
-              </Link>
-            </p>
-          </CardContent>
-        </Card>
-        <WithdrawSection />
+      <div
+        id="account-panel-posts"
+        role="tabpanel"
+        aria-labelledby="account-tab-posts"
+        hidden={selectedTab !== "posts"}
+      >
+        {postsPanel}
       </div>
     </div>
   );

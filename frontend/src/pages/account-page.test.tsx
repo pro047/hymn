@@ -16,8 +16,8 @@
  * timers (see signup-page.test.tsx).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import AccountPage from "./account-page";
 import LoginPage from "./login-page";
@@ -284,5 +284,232 @@ describe("마이페이지의 슬롯 순서", () => {
     renderAccount();
 
     expect(screen.queryByRole("heading", { name: "닉네임" })).toBeNull();
+  });
+});
+
+/** Where the router is now: pathname plus search. */
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="location">{`${location.pathname}${location.search}`}</output>;
+}
+
+function BackButton() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate(-1)}>
+      뒤로
+    </button>
+  );
+}
+
+const POSTS_SLOT = <h2>내 글 슬롯</h2>;
+
+function renderTabs({
+  entries = ["/account"],
+  postsCount,
+}: { entries?: string[]; postsCount?: number | null } = {}) {
+  return render(
+    <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+      <Routes>
+        <Route
+          path="/account"
+          element={<AccountPage postsCount={postsCount} postsPanel={POSTS_SLOT} />}
+        />
+        <Route path="/board" element={<p>게시판 화면</p>} />
+      </Routes>
+      <LocationProbe />
+      <BackButton />
+    </MemoryRouter>
+  );
+}
+
+const tab = (name: string | RegExp) => screen.getByRole("tab", { name });
+const accountTab = () => tab("계정");
+const postsTab = () => tab(/^내 글/);
+const location = () => screen.getByTestId("location").textContent;
+const postsSlotVisible = () => screen.queryByRole("heading", { name: "내 글 슬롯" }) !== null;
+const passwordVisible = () => screen.queryByRole("heading", { name: "비밀번호 변경" }) !== null;
+
+describe("마이페이지 탭", () => {
+  // AC-108
+  it("AC-108 /account 로 오면 계정 탭이 선택되고 내 글 슬롯은 접근 트리에 없어야 한다", () => {
+    mockChangePassword();
+    renderTabs();
+
+    const tablist = screen.getByRole("tablist", { name: "마이페이지" });
+    expect(within(tablist).getAllByRole("tab")).toHaveLength(2);
+    expect(within(tablist).getByRole("tab", { name: "계정" })).toBeTruthy();
+    expect(accountTab().getAttribute("aria-selected")).toBe("true");
+    expect(postsTab().getAttribute("aria-selected")).toBe("false");
+    expect(passwordVisible()).toBe(true);
+    expect(postsSlotVisible()).toBe(false);
+    // The visible panel is named by its tab.
+    expect(screen.getByRole("tabpanel", { name: "계정" })).toBeTruthy();
+  });
+
+  // AC-108 — tab buttons are buttons: a click must not submit the password form.
+  it("AC-108 탭은 type=button 이어야 한다", () => {
+    mockChangePassword();
+    renderTabs();
+
+    expect(accountTab().getAttribute("type")).toBe("button");
+    expect(postsTab().getAttribute("type")).toBe("button");
+  });
+
+  // AC-109
+  it("AC-109 내 글 탭을 누르면 그 탭이 선택되고 슬롯이 보이며 주소가 ?tab=posts 여야 한다", () => {
+    mockChangePassword();
+    renderTabs();
+
+    fireEvent.click(postsTab());
+
+    expect(postsTab().getAttribute("aria-selected")).toBe("true");
+    expect(accountTab().getAttribute("aria-selected")).toBe("false");
+    expect(postsSlotVisible()).toBe(true);
+    expect(passwordVisible()).toBe(false);
+    expect(location()).toBe("/account?tab=posts");
+    // Switching tabs sends nothing.
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
+  });
+
+  // AC-109 — both panels stay mounted; the unselected one is hidden.
+  it("AC-109 비선택 패널은 언마운트되지 않고 숨겨져 있어야 한다", () => {
+    mockChangePassword();
+    renderTabs();
+
+    fireEvent.click(postsTab());
+
+    const password = screen.getByRole("heading", { name: "비밀번호 변경", hidden: true });
+    expect(password.closest("[hidden]")).not.toBeNull();
+    const slot = screen.getByRole("heading", { name: "내 글 슬롯" });
+    expect(slot.closest("[hidden]")).toBeNull();
+  });
+
+  // AC-109
+  it("AC-109 다시 계정 탭을 누르면 주소에서 tab 이 빠지고 입력한 비밀번호가 그대로여야 한다", () => {
+    mockChangePassword();
+    renderTabs();
+    type("현재 비밀번호", CURRENT);
+
+    fireEvent.click(postsTab());
+    fireEvent.click(accountTab());
+
+    expect(accountTab().getAttribute("aria-selected")).toBe("true");
+    expect(location()).toBe("/account");
+    expect(passwordVisible()).toBe(true);
+    expect(postsSlotVisible()).toBe(false);
+    expect((screen.getByLabelText("현재 비밀번호") as HTMLInputElement).value).toBe(CURRENT);
+  });
+
+  // AC-109 — only the tab key changes; anything else on the address stays.
+  it("AC-109 탭을 바꿔도 다른 쿼리 키는 남아야 한다", () => {
+    mockChangePassword();
+    renderTabs({ entries: ["/account?from=board"] });
+
+    fireEvent.click(postsTab());
+    const afterPosts = new URLSearchParams(location()?.split("?")[1] ?? "");
+    fireEvent.click(accountTab());
+    const afterAccount = new URLSearchParams(location()?.split("?")[1] ?? "");
+
+    expect(afterPosts.get("from")).toBe("board");
+    expect(afterPosts.get("tab")).toBe("posts");
+    expect(afterAccount.get("from")).toBe("board");
+    expect(afterAccount.has("tab")).toBe(false);
+  });
+
+  // AC-110
+  it("AC-110 /account?tab=posts 로 오면 처음부터 내 글 탭이 선택되어야 한다", () => {
+    mockChangePassword();
+    renderTabs({ entries: ["/account?tab=posts"] });
+
+    expect(postsTab().getAttribute("aria-selected")).toBe("true");
+    expect(accountTab().getAttribute("aria-selected")).toBe("false");
+    expect(postsSlotVisible()).toBe(true);
+    expect(passwordVisible()).toBe(false);
+  });
+
+  // AC-110
+  it.each(["/account?tab=xyz", "/account?tab=POSTS", "/account?tab="])(
+    "AC-110 %s 로 오면 계정 탭이어야 한다",
+    (entry) => {
+      mockChangePassword();
+      renderTabs({ entries: [entry] });
+
+      expect(accountTab().getAttribute("aria-selected")).toBe("true");
+      expect(passwordVisible()).toBe(true);
+      expect(postsSlotVisible()).toBe(false);
+    }
+  );
+
+  // AC-111 — tab switches replace the entry, so Back leaves the account page.
+  it("AC-111 탭을 여러 번 바꾼 뒤 뒤로 가면 마이페이지 전 화면이어야 한다", () => {
+    mockChangePassword();
+    renderTabs({ entries: ["/board", "/account"] });
+
+    fireEvent.click(postsTab());
+    fireEvent.click(accountTab());
+    fireEvent.click(postsTab());
+    expect(location()).toBe("/account?tab=posts");
+    fireEvent.click(screen.getByRole("button", { name: "뒤로" }));
+
+    expect(location()).toBe("/board");
+    expect(screen.getByText("게시판 화면")).toBeTruthy();
+  });
+
+  // AC-112
+  it("AC-112 postsCount 가 8 이면 내 글 탭 이름에 8 이 있어야 한다", () => {
+    mockChangePassword();
+    renderTabs({ postsCount: 8 });
+
+    expect(screen.getByRole("tab", { name: /^내 글\s*8$/ })).toBeTruthy();
+  });
+
+  // AC-112 — 0 is a number and is shown.
+  it("AC-112 postsCount 가 0 이면 내 글 탭 이름에 0 이 있어야 한다", () => {
+    mockChangePassword();
+    renderTabs({ postsCount: 0 });
+
+    expect(screen.getByRole("tab", { name: /^내 글\s*0$/ })).toBeTruthy();
+  });
+
+  // AC-112
+  it.each([
+    ["null", null],
+    ["생략", undefined],
+  ])("AC-112 postsCount 가 %s 면 내 글 탭 이름에 숫자가 없어야 한다", (_label, postsCount) => {
+    mockChangePassword();
+    renderTabs({ postsCount });
+
+    expect(screen.getByRole("tab", { name: /^내 글$/ })).toBeTruthy();
+  });
+
+  // AC-113 — nickname → teams → password → withdraw, and no email card.
+  it("AC-113 계정 패널은 닉네임 → 팀 → 비밀번호 변경 → 탈퇴 순서이고 이메일 카드가 없어야 한다", () => {
+    mockChangePassword();
+    render(
+      <MemoryRouter initialEntries={["/account"]}>
+        <AccountPage
+          nicknameSection={<div data-testid="nickname-slot" />}
+          teamsSection={<div data-testid="teams-slot" />}
+          postsCount={3}
+          postsPanel={POSTS_SLOT}
+        />
+      </MemoryRouter>
+    );
+
+    const nodes = [
+      screen.getByTestId("nickname-slot"),
+      screen.getByTestId("teams-slot"),
+      screen.getByRole("heading", { name: "비밀번호 변경" }),
+      screen.getByRole("button", { name: "탈퇴" }),
+    ];
+    for (let index = 1; index < nodes.length; index += 1) {
+      const relation = nodes[index - 1].compareDocumentPosition(nodes[index]);
+      expect(relation & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.queryByText(/내 정보/)).toBeNull();
+    expect(screen.queryByText(/이메일/)).toBeNull();
+    // All four slots filled in, still nothing fetched.
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled();
   });
 });
