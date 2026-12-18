@@ -205,6 +205,34 @@ html[data-brand=linear][data-theme=dark]{--accent:#5e6ad2;--accent-ink:#828fff;-
 .card .row2{display:flex;gap:8px;align-items:center}
 .card .row2 .inp{flex:1}
 .card .row2 .btn{height:32px}
+
+/* W17·W18 마이페이지 tabs (M10 10.0) */
+.tabs{height:40px;flex:none;display:flex;align-items:flex-end;gap:16px;padding:0 16px;border-bottom:1px solid var(--line)}
+.tab{display:inline-flex;align-items:center;gap:6px;height:40px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab em{font-style:normal;color:var(--faint);font-size:12px}
+.tab.on{color:var(--ink);font-weight:500;border-bottom-color:var(--accent)}
+.screen.tall{height:1180px}
+.kv{display:grid;grid-template-columns:64px 1fr;row-gap:8px;font-size:13px}
+.kv dt{color:var(--muted);font-size:12px;align-self:center}
+.mteams{list-style:none;display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.mteams li{display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid var(--line);border-radius:6px}
+.mteams .tt b{font-size:13px}
+.mteams .role{margin-left:auto}
+.lnk{font-size:12px;color:var(--ink-2);text-decoration:underline;text-underline-offset:2px}
+.btn.dng{color:#d9534a}
+.btn.dngf{background:#d9534a;border-color:transparent;color:#fff}
+.btn.sm{height:24px;padding:0 8px;gap:4px;font-size:12px}
+.plist{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.mrow{padding:0 12px 0 16px}
+.mrow .pt{max-width:220px}
+.pd2{width:112px;text-align:right;color:var(--muted);font-size:12px;flex:none}
+.pempty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;font-size:13px}
+.screen{position:relative}
+.scrim{position:absolute;inset:0;background:rgb(0 0 0/.32)}
+.modal{position:absolute;left:50%;top:200px;transform:translateX(-50%);width:360px;background:var(--panel);border:1px solid var(--line-2);border-radius:8px;box-shadow:0 12px 32px rgb(0 0 0/.18);padding:20px}
+.modal h3{font-size:14px;font-weight:500;margin-bottom:8px}
+.modal p{color:var(--ink-2);font-size:13px;line-height:1.5}
+.mact{display:flex;gap:8px;margin-top:20px}
 </style></head><body>
 <div class="top"><span>hymn 시안 · Linear 레퍼런스</span><span class="sp"></span>
 <div class="tg" role="group" aria-label="테마"><button data-t="light" class="on"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></svg>라이트</button><button data-t="dark"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M13 9.6A5.5 5.5 0 0 1 6.4 3a5.5 5.5 0 1 0 6.6 6.6z"/></svg>다크</button></div></div>
@@ -408,6 +436,119 @@ document.querySelectorAll('.tg button').forEach(b=>b.onclick=()=>set(b.dataset.t
    </div>
    <div class="card"><h2>비밀번호 변경</h2><div class="fld"><label>현재 비밀번호</label><div class="inp"></div></div><div class="fld"><label>새 비밀번호</label><div class="inp"></div></div><div class="fld"><label>새 비밀번호 확인</label><div class="inp"></div></div><button class="btn pri full">비밀번호 변경</button></div>
   </div></div>
+ </main>
+</section>
+
+<section class="screen tall" aria-label="W17·W18 마이페이지 — 계정 탭">
+<aside class="side">
+  <div class="ws"><span class="mark"><svg viewBox="0 0 16 16"><path d="M5 4v8M11 4v8M5 8h6"/></svg></span><b>hymn</b><span class="sp"></span><button class="ib"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="m10.2 10.2 3.3 3.3"/></svg></button></div>
+  <nav>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7 8 2.5 13.5 7v6.5h-4v-4h-3v4h-4z"/></svg><span>메인</span></a>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v7.5h-6L4.5 13v-2.5h-2z"/><path d="M5.5 6h5M5.5 8h3"/></svg><span>게시판</span></a>
+    <div class="sec">내 팀 <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></div>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">작</span><span>작은샘골 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11v9h-11zM2 2.5h12v2H2zM6.5 7.5h3"/></svg><span>보관함</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.3"/><path d="M1.8 13.5c.4-2.4 2.1-3.7 4.2-3.7s3.8 1.3 4.2 3.7M10.5 3.4a2.2 2.2 0 0 1 0 4.3M12 9.9c1.2.5 2 1.6 2.2 3.6"/></svg><span>팀 관리</span></a>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">청</span><span>청년부 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+  </nav>
+  <div class="sp"></div>
+  <a class="nv me on"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span>마이페이지</span><span class="sp"></span><span class="who">이진성</span></a>
+</aside>
+ <main class="pane">
+  <header class="bar"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span class="crumb">마이페이지</span></header>
+  <div class="tabs" role="tablist" aria-label="마이페이지"><a class="tab on" aria-current="page">계정</a><a class="tab">내 글</a></div>
+  <div class="acc"><div class="acol">
+   <div class="card"><h2>내 정보</h2><dl class="kv"><dt>이메일</dt><dd>jinseong@example.com</dd></dl></div>
+   <div class="card"><h2>닉네임</h2>
+    <div class="fld"><div class="row2"><div class="inp" role="textbox">이진성</div><button class="btn pri">저장</button></div><span class="hint">2~12자, 한글·영문·숫자·밑줄(_)</span></div>
+   </div>
+   <div class="card"><h2>내 팀</h2>
+    <ul class="mteams">
+     <li><span class="av lg">작</span><span class="tt"><b>작은샘골 찬양팀</b><span>작은샘골교회</span></span><span class="role lead">인도자</span></li>
+     <li><span class="av lg">청</span><span class="tt"><b>청년부 찬양팀</b><span>작은샘골교회</span></span><span class="role">팀원</span></li>
+    </ul>
+    <a class="lnk">팀 만들기</a>
+    <div class="fld" style="margin-top:16px"><label>초대 코드로 합류</label><div class="row2"><div class="inp"></div><button class="btn pri">합류</button></div></div>
+   </div>
+   <div class="card"><h2>비밀번호 변경</h2><div class="fld"><label>현재 비밀번호</label><div class="inp"></div></div><div class="fld"><label>새 비밀번호</label><div class="inp"></div></div><div class="fld"><label>새 비밀번호 확인</label><div class="inp"></div></div><button class="btn pri full">비밀번호 변경</button></div>
+   <div class="card"><h2>탈퇴</h2><button class="btn dng">탈퇴</button></div>
+  </div></div>
+ </main>
+</section>
+
+<section class="screen" aria-label="W17·W18 마이페이지 — 내 글 8개">
+<aside class="side">
+  <div class="ws"><span class="mark"><svg viewBox="0 0 16 16"><path d="M5 4v8M11 4v8M5 8h6"/></svg></span><b>hymn</b><span class="sp"></span><button class="ib"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="m10.2 10.2 3.3 3.3"/></svg></button></div>
+  <nav>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7 8 2.5 13.5 7v6.5h-4v-4h-3v4h-4z"/></svg><span>메인</span></a>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v7.5h-6L4.5 13v-2.5h-2z"/><path d="M5.5 6h5M5.5 8h3"/></svg><span>게시판</span></a>
+    <div class="sec">내 팀 <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></div>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">작</span><span>작은샘골 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11v9h-11zM2 2.5h12v2H2zM6.5 7.5h3"/></svg><span>보관함</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.3"/><path d="M1.8 13.5c.4-2.4 2.1-3.7 4.2-3.7s3.8 1.3 4.2 3.7M10.5 3.4a2.2 2.2 0 0 1 0 4.3M12 9.9c1.2.5 2 1.6 2.2 3.6"/></svg><span>팀 관리</span></a>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">청</span><span>청년부 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+  </nav>
+  <div class="sp"></div>
+  <a class="nv me on"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span>마이페이지</span><span class="sp"></span><span class="who">이진성</span></a>
+</aside>
+ <main class="pane">
+  <header class="bar"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span class="crumb">마이페이지</span></header>
+  <div class="tabs" role="tablist" aria-label="마이페이지"><a class="tab">계정</a><a class="tab on" aria-current="page">내 글<em>8</em></a></div>
+  <div class="plist"><div class="grp"><span class="d">게시한 콘티</span><span class="n">8</span><span class="sp"></span><span class="mut">예배일 최신순</span></div><div class="row prow mrow"><i class="sdot" style="--s:transparent" aria-hidden="true"></i><span class="ti pt">대림절 넷째 주일</span><span class="psongs">오 베들레헴 작은 골 · 내 영혼이 은총 입어 · 십자가를 질 수 있나 …</span><span class="sp"></span><span class="pn">5곡</span><span class="pd2">2026년 12월 20일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:transparent" aria-hidden="true"></i><span class="ti pt">대림절 셋째 주일</span><span class="psongs">참 반가운 신도여 · 예수 나의 첫사랑 되시네 · 주의 진리 위에 …</span><span class="sp"></span><span class="pn">5곡</span><span class="pd2">2026년 12월 13일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:transparent" aria-hidden="true"></i><span class="ti pt">대림절 첫째 주일</span><span class="psongs">곧 오소서 임마누엘 · 주님의 마음을 가진 자 · 은혜 아니면 …</span><span class="sp"></span><span class="pn">4곡</span><span class="pd2">2026년 11월 29일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:#c46a2b" role="img" aria-label="추수감사절" title="추수감사절"></i><span class="ti pt">추수감사 주일</span><span class="psongs">감사함으로 그 문에 들어가며 · 내 평생에 가는 길 · 온 맘 다해 …</span><span class="sp"></span><span class="pn">6곡</span><span class="pd2">2026년 11월 15일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:transparent" aria-hidden="true"></i><span class="ti pt">11월 첫 주일</span><span class="psongs">살아계신 주 · 나 무엇과도 주님을 · 주의 진리 위에 …</span><span class="sp"></span><span class="pn">5곡</span><span class="pd2">2026년 11월 1일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:transparent" aria-hidden="true"></i><span class="ti pt">10월 셋째 주일</span><span class="psongs">내가 매일 기쁘게 · 예수 나의 첫사랑 되시네 · 은혜 …</span><span class="sp"></span><span class="pn">4곡</span><span class="pd2">2026년 10월 18일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:#5f9c5a" role="img" aria-label="맥추감사절" title="맥추감사절"></i><span class="ti pt">맥추감사 주일</span><span class="psongs">감사해 · 주께 감사하세 · 내 영혼이 은총 입어 …</span><span class="sp"></span><span class="pn">5곡</span><span class="pd2">2026년 7월 5일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:#d0a93c" role="img" aria-label="부활절" title="부활절"></i><span class="ti pt">부활 주일</span><span class="psongs">살아계신 주 · 무덤에 머물러 · 할렐루야 살아계신 주 …</span><span class="sp"></span><span class="pn">6곡</span><span class="pd2">2026년 4월 5일</span><button class="btn sm">내리기</button></div></div>
+ </main>
+</section>
+
+<section class="screen" aria-label="W17·W18 마이페이지 — 내 글 0개">
+<aside class="side">
+  <div class="ws"><span class="mark"><svg viewBox="0 0 16 16"><path d="M5 4v8M11 4v8M5 8h6"/></svg></span><b>hymn</b><span class="sp"></span><button class="ib"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="m10.2 10.2 3.3 3.3"/></svg></button></div>
+  <nav>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7 8 2.5 13.5 7v6.5h-4v-4h-3v4h-4z"/></svg><span>메인</span></a>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v7.5h-6L4.5 13v-2.5h-2z"/><path d="M5.5 6h5M5.5 8h3"/></svg><span>게시판</span></a>
+    <div class="sec">내 팀 <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></div>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">작</span><span>작은샘골 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11v9h-11zM2 2.5h12v2H2zM6.5 7.5h3"/></svg><span>보관함</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.3"/><path d="M1.8 13.5c.4-2.4 2.1-3.7 4.2-3.7s3.8 1.3 4.2 3.7M10.5 3.4a2.2 2.2 0 0 1 0 4.3M12 9.9c1.2.5 2 1.6 2.2 3.6"/></svg><span>팀 관리</span></a>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">청</span><span>청년부 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+  </nav>
+  <div class="sp"></div>
+  <a class="nv me on"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span>마이페이지</span><span class="sp"></span><span class="who">이진성</span></a>
+</aside>
+ <main class="pane">
+  <header class="bar"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span class="crumb">마이페이지</span></header>
+  <div class="tabs" role="tablist" aria-label="마이페이지"><a class="tab">계정</a><a class="tab on" aria-current="page">내 글<em>0</em></a></div>
+  <div class="plist"><div class="grp"><span class="d">게시한 콘티</span><span class="n">0</span><span class="sp"></span><span class="mut">예배일 최신순</span></div><div class="pempty"><span class="mut">올린 콘티 없음</span><button class="btn"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M4.5 7 8 3.5 11.5 7"/></svg>게시판에 콘티 올리기</button></div></div>
+ </main>
+</section>
+
+<section class="screen" aria-label="W17·W18 마이페이지 — 내리기 확인">
+<aside class="side">
+  <div class="ws"><span class="mark"><svg viewBox="0 0 16 16"><path d="M5 4v8M11 4v8M5 8h6"/></svg></span><b>hymn</b><span class="sp"></span><button class="ib"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.3"/><path d="m10.2 10.2 3.3 3.3"/></svg></button></div>
+  <nav>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 7 8 2.5 13.5 7v6.5h-4v-4h-3v4h-4z"/></svg><span>메인</span></a>
+    <a class="nv "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3h11v7.5h-6L4.5 13v-2.5h-2z"/><path d="M5.5 6h5M5.5 8h3"/></svg><span>게시판</span></a>
+    <div class="sec">내 팀 <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></div>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">작</span><span>작은샘골 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11v9h-11zM2 2.5h12v2H2zM6.5 7.5h3"/></svg><span>보관함</span></a>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.3"/><path d="M1.8 13.5c.4-2.4 2.1-3.7 4.2-3.7s3.8 1.3 4.2 3.7M10.5 3.4a2.2 2.2 0 0 1 0 4.3M12 9.9c1.2.5 2 1.6 2.2 3.6"/></svg><span>팀 관리</span></a>
+    <div class="team"><svg class="i tw" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg><span class="av">청</span><span>청년부 찬양팀</span></div>
+    <a class="nv sub "><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 4h8M5.5 8h8M5.5 12h8"/><circle cx="2.6" cy="4" r=".6"/><circle cx="2.6" cy="8" r=".6"/><circle cx="2.6" cy="12" r=".6"/></svg><span>콘티</span></a>
+  </nav>
+  <div class="sp"></div>
+  <a class="nv me on"><svg class="i " viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span>마이페이지</span><span class="sp"></span><span class="who">이진성</span></a>
+</aside>
+ <main class="pane">
+  <header class="bar"><svg class="i mut" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.8c.5-2.6 2.5-4 5-4s4.5 1.4 5 4"/></svg><span class="crumb">마이페이지</span></header>
+  <div class="tabs" role="tablist" aria-label="마이페이지"><a class="tab">계정</a><a class="tab on" aria-current="page">내 글<em>8</em></a></div>
+  <div class="plist"><div class="grp"><span class="d">게시한 콘티</span><span class="n">8</span><span class="sp"></span><span class="mut">예배일 최신순</span></div><div class="row prow mrow"><i class="sdot" style="--s:transparent" aria-hidden="true"></i><span class="ti pt">대림절 넷째 주일</span><span class="psongs">오 베들레헴 작은 골 · 내 영혼이 은총 입어 · 십자가를 질 수 있나 …</span><span class="sp"></span><span class="pn">5곡</span><span class="pd2">2026년 12월 20일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:transparent" aria-hidden="true"></i><span class="ti pt">대림절 셋째 주일</span><span class="psongs">참 반가운 신도여 · 예수 나의 첫사랑 되시네 · 주의 진리 위에 …</span><span class="sp"></span><span class="pn">5곡</span><span class="pd2">2026년 12월 13일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:transparent" aria-hidden="true"></i><span class="ti pt">대림절 첫째 주일</span><span class="psongs">곧 오소서 임마누엘 · 주님의 마음을 가진 자 · 은혜 아니면 …</span><span class="sp"></span><span class="pn">4곡</span><span class="pd2">2026년 11월 29일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:#c46a2b" role="img" aria-label="추수감사절" title="추수감사절"></i><span class="ti pt">추수감사 주일</span><span class="psongs">감사함으로 그 문에 들어가며 · 내 평생에 가는 길 · 온 맘 다해 …</span><span class="sp"></span><span class="pn">6곡</span><span class="pd2">2026년 11월 15일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:transparent" aria-hidden="true"></i><span class="ti pt">11월 첫 주일</span><span class="psongs">살아계신 주 · 나 무엇과도 주님을 · 주의 진리 위에 …</span><span class="sp"></span><span class="pn">5곡</span><span class="pd2">2026년 11월 1일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:transparent" aria-hidden="true"></i><span class="ti pt">10월 셋째 주일</span><span class="psongs">내가 매일 기쁘게 · 예수 나의 첫사랑 되시네 · 은혜 …</span><span class="sp"></span><span class="pn">4곡</span><span class="pd2">2026년 10월 18일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:#5f9c5a" role="img" aria-label="맥추감사절" title="맥추감사절"></i><span class="ti pt">맥추감사 주일</span><span class="psongs">감사해 · 주께 감사하세 · 내 영혼이 은총 입어 …</span><span class="sp"></span><span class="pn">5곡</span><span class="pd2">2026년 7월 5일</span><button class="btn sm">내리기</button></div><div class="row prow mrow"><i class="sdot" style="--s:#d0a93c" role="img" aria-label="부활절" title="부활절"></i><span class="ti pt">부활 주일</span><span class="psongs">살아계신 주 · 무덤에 머물러 · 할렐루야 살아계신 주 …</span><span class="sp"></span><span class="pn">6곡</span><span class="pd2">2026년 4월 5일</span><button class="btn sm">내리기</button></div></div>
+  <div class="scrim"></div>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="글 내리기"><h3>글 내리기</h3><p>‘대림절 셋째 주일’을 게시판에서 내립니다.</p><div class="mact"><span class="sp"></span><button class="btn">취소</button><button class="btn dngf">내리기</button></div></div>
  </main>
 </section>
 <script>const q=new URLSearchParams(location.search).get('brand'); if(q) document.documentElement.dataset.brand=q;</script></body></html>
