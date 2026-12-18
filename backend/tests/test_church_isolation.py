@@ -83,6 +83,10 @@ NON_DATA_ROUTES = {
     # team or not, and each row carries no team data
     # (test_board_mine AC-9 holds it to that).
     ("GET", "/conti-posts/mine"),
+    # AC-11 (m10-post-remove): taking down one's own post is about the caller's
+    # own row — any signed-in account, team or not — and answers 204 with no
+    # body, so no team data either way.
+    ("DELETE", "/conti-posts/{post_id}"),
 }
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 

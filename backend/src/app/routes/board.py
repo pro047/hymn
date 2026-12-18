@@ -33,6 +33,7 @@ from app.services.board import (
     has_reported,
     list_conti_posts,
     list_my_conti_posts,
+    remove_conti_post,
     report_conti_post,
 )
 from app.services.conti import ContiEmpty
@@ -212,5 +213,20 @@ def report_post(
         raise HTTPException(status_code=409, detail=OWN_POST_REPORT_MESSAGE) from None
     except AlreadyReportedError:
         raise HTTPException(status_code=409, detail=ALREADY_REPORTED_MESSAGE) from None
+    session.commit()
+    return Response(status_code=204)
+
+
+@board_router.delete("/{post_id}", status_code=204)
+def remove_post(
+    post_id: str,
+    user: User = Depends(get_signed_in_user),
+    session: Session = Depends(get_session),
+):
+    """The author takes down their own post. Anything else is 404."""
+    try:
+        remove_conti_post(session, author=user, post_id=post_id)
+    except PostNotFoundError:
+        raise HTTPException(status_code=404, detail=POST_NOT_FOUND_MESSAGE) from None
     session.commit()
     return Response(status_code=204)
