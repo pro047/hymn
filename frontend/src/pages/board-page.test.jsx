@@ -11,7 +11,7 @@
 
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import BoardPage from "./board-page";
 
@@ -1276,6 +1276,208 @@ describe("신고", () => {
     expect(listQueries(fetchMock)).toEqual(listsBefore);
     expect(detailIds(fetchMock)).toEqual(detailsBefore);
     expect(rowButtons()).toHaveLength(2);
+    expect(screen.getByRole("heading", { level: 2, name: "상세 p1" })).toBeTruthy();
+  });
+});
+
+// ---- M9 9.4: importing the open post into one of my teams' weeks ----
+
+const IMPORT_LABEL = "우리 팀 콘티로 가져오기";
+
+/**
+ * boardServer plus what importing needs: GET /teams answers `teams`, the
+ * preview answers a week with one song of its own and a post of two songs,
+ * and the import POST answers `imported`.
+ */
+function importingServer({
+  teams = [leaderTeam("t1")],
+  imported = (body) => reply(200, { week_of: body.week_of, imported: 2, skipped: 0, blank: 1 }),
+} = {}) {
+  const fetchMock = vi.fn((input, init) => {
+    const url = new URL(String(input), "http://test");
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (/\/teams$/.test(url.pathname)) return reply(200, teams);
+    const preview = url.pathname.match(/\/conti-posts\/[^/]+\/import-plan\/([^/]+)$/);
+    if (preview) {
+      return reply(200, {
+        week_of: decodeURIComponent(preview[1]),
+        existing: [{ score_id: "x", title: "기존 곡", is_blank: false }],
+        songs: [
+          { order_no: 1, title: "곡 하나", status: "library" },
+          { order_no: 2, title: "곡 둘", status: "blank" },
+        ],
+      });
+    }
+    if (method === "POST" && /\/conti-posts\/[^/]+\/import$/.test(url.pathname)) {
+      return imported(JSON.parse(String(init.body)));
+    }
+    if (/\/conti-posts$/.test(url.pathname)) return reply(200, monthBody());
+    const detail = url.pathname.match(/\/conti-posts\/([^/]+)$/);
+    if (detail) return reply(200, detailBody(decodeURIComponent(detail[1])));
+    return reply(404, { detail: "Not Found" });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+// "t1|p1|2026-12-20" for every preview GET, in order.
+const planRequests = (fetchMock) =>
+  urlsOf(fetchMock)
+    .map((url) =>
+      decodeURIComponent(url.pathname).match(
+        /\/teams\/([^/]+)\/conti-posts\/([^/]+)\/import-plan\/([^/]+)$/
+      )
+    )
+    .filter(Boolean)
+    .map(([, teamId, postId, weekOf]) => `${teamId}|${postId}|${weekOf}`);
+
+const importPosts = (fetchMock) =>
+  fetchMock.mock.calls
+    .filter(([, init]) => (init?.method ?? "GET").toUpperCase() === "POST")
+    .map(([input, init]) => ({
+      path: decodeURIComponent(new URL(String(input), "http://test").pathname),
+      body: JSON.parse(String(init.body)),
+    }))
+    .filter((request) => /\/import$/.test(request.path));
+
+function LocationProbe() {
+  const location = useLocation();
+  return <p>{`위치 ${location.pathname}${location.search}`}</p>;
+}
+
+// /board and the week screen the import lands on, drawn as its address.
+const renderBoardRoutes = (entry) =>
+  render(
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/board" element={<BoardPage />} />
+        <Route path="/teams/:teamId/conti/:week" element={<LocationProbe />} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+const importButton = () => screen.getByRole("button", { name: IMPORT_LABEL });
+
+async function openImport() {
+  await screen.findByRole("heading", { level: 2, name: "상세 p1" });
+  await vi.waitFor(() => expect(importButton().disabled).toBe(false));
+  fireEvent.click(importButton());
+  const dialog = await screen.findByRole("dialog");
+  const order = await within(dialog).findByRole("list", { name: "가져올 순서" });
+  await vi.waitFor(() => expect(within(order).getAllByRole("listitem")).toHaveLength(3));
+  return dialog;
+}
+
+describe("우리 팀 콘티로 가져오기 입구", () => {
+  // AC-29 · AC-30 — the first week is the coming Sunday (2026-12-16 → 2026-12-20).
+  it("AC-29 인도자 팀이 있으면 활성이고 누르면 대화상자가 그 인도자 팀 · 다가오는 주일로 미리보기를 요청해야 한다", async () => {
+    const fetchMock = importingServer({ teams: [leaderTeam("m1", "member"), leaderTeam("t1")] });
+    renderBoardRoutes("/board");
+
+    const dialog = await openImport();
+
+    expect(within(dialog).queryByRole("combobox", { name: "팀" })).toBeNull();
+    expect(planRequests(fetchMock)).toEqual(["t1|p1|2026-12-20"]);
+  });
+
+  // AC-29
+  it("AC-29 팀원 팀만 있으면 비활성이고 눌러도 대화상자·미리보기 요청이 없어야 한다", async () => {
+    const fetchMock = importingServer({
+      teams: [leaderTeam("m1", "member"), leaderTeam("m2", "member")],
+    });
+    renderBoardRoutes("/board");
+    await screen.findByRole("heading", { level: 2, name: "상세 p1" });
+    await settle();
+
+    fireEvent.click(importButton());
+    await settle();
+
+    expect(importButton().disabled).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(planRequests(fetchMock)).toEqual([]);
+  });
+
+  // AC-31 — a weekday in the address is read as that week's Sunday (2027-01-06 → 2027-01-03).
+  it("AC-31 /board?team=t2&week=<평일> 로 열면 팀 선택칸·주차 이동 없이 t2 · 그 주 일요일로 고정돼야 한다", async () => {
+    const fetchMock = importingServer({ teams: [leaderTeam("t1"), leaderTeam("t2")] });
+    renderBoardRoutes("/board?team=t2&week=2027-01-06");
+
+    const dialog = await openImport();
+
+    expect(within(dialog).queryByRole("combobox", { name: "팀" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "이전 주" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "다음 주" })).toBeNull();
+    expect(planRequests(fetchMock)).toEqual(["t2|p1|2027-01-03"]);
+  });
+
+  // AC-31 — a team the account does not lead fixes nothing: entrance ①.
+  it("AC-31 인도자가 아닌 팀 id 로 열면 고정 없이 팀 선택칸이 있고 다가오는 주일로 요청해야 한다", async () => {
+    const fetchMock = importingServer({
+      teams: [leaderTeam("m1", "member"), leaderTeam("t1"), leaderTeam("t2")],
+    });
+    renderBoardRoutes("/board?team=m1&week=2027-01-06");
+
+    const dialog = await openImport();
+
+    const select = within(dialog).getByRole("combobox", { name: "팀" });
+    expect(
+      within(select)
+        .getAllByRole("option")
+        .map((option) => option.textContent)
+    ).toEqual(["t1 찬양팀 · 작은샘골사랑의교회", "t2 찬양팀 · 작은샘골사랑의교회"]);
+    expect(within(dialog).getByRole("button", { name: "다음 주" })).toBeTruthy();
+    expect(planRequests(fetchMock)).toEqual(["t1|p1|2026-12-20"]);
+  });
+});
+
+describe("가져온 뒤", () => {
+  // AC-33 — 확정 C.
+  it("AC-33 가져오기에 성공하면 /teams/<팀>/conti/<주차> 로 이동해야 한다", async () => {
+    const fetchMock = importingServer();
+    renderBoardRoutes("/board");
+    const dialog = await openImport();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "가져오기" }));
+
+    expect(await screen.findByText("위치 /teams/t1/conti/2026-12-20")).toBeTruthy();
+    expect(importPosts(fetchMock)).toEqual([
+      {
+        path: expect.stringMatching(/\/teams\/t1\/conti-posts\/p1\/import$/),
+        body: {
+          week_of: "2026-12-20",
+          order: [{ score_id: "x" }, { post_order_no: 1 }, { post_order_no: 2 }],
+        },
+      },
+    ]);
+  });
+
+  // AC-33 — the fixed entrance lands on the fixed team and week.
+  it("AC-33 고정 입구에서 성공하면 고정 팀 · 주차의 콘티 화면으로 이동해야 한다", async () => {
+    importingServer({ teams: [leaderTeam("t1"), leaderTeam("t2")] });
+    renderBoardRoutes("/board?team=t2&week=2027-01-06");
+    const dialog = await openImport();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "가져오기" }));
+
+    expect(await screen.findByText("위치 /teams/t2/conti/2027-01-03")).toBeTruthy();
+  });
+
+  // AC-33
+  it("AC-33 가져오기가 거절되면 게시판에 남고 대화상자 안에 서버 문구가 보여야 한다", async () => {
+    importingServer({
+      imported: () => reply(409, { detail: "그 사이 주차가 바뀌었습니다. 다시 열어 주세요." }),
+    });
+    renderBoardRoutes("/board");
+    const dialog = await openImport();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "가져오기" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toContain(
+      "그 사이 주차가 바뀌었습니다. 다시 열어 주세요."
+    );
+    await settle();
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(screen.queryByText(/^위치 /)).toBeNull();
     expect(screen.getByRole("heading", { level: 2, name: "상세 p1" })).toBeTruthy();
   });
 });

@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import App from "../App";
 import { upcomingSundayOf } from "../lib/dates";
@@ -636,5 +636,75 @@ describe("W10 게시판에 올리기", () => {
       .filter(Boolean)
       .map((match) => match[1]);
     expect(details).toEqual(["new-1"]);
+  });
+});
+
+// M9 9.4 — W10's [다른 교회 콘티 가져오기]: entrance ② to the board, carrying
+// this team and week in the address.
+describe("W10 다른 교회 콘티 가져오기", () => {
+  const IMPORT_LABEL = "다른 교회 콘티 가져오기";
+
+  function BoardProbe() {
+    const location = useLocation();
+    return <p>{`게시판 ${location.pathname}${location.search}`}</p>;
+  }
+
+  const renderW10 = (path) =>
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/teams/:teamId/conti/:week" element={<TeamContiRoute />} />
+          <Route path="/board" element={<BoardProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+  // AC-34
+  it("AC-34 인도자가 누르면 /board?team=<팀>&week=<주차> 로 이동해야 한다", async () => {
+    fakeServer({ teams: [team("t1", "leader")], scores: { t1: [scoreOf("s1", "은혜", W)] } });
+    renderW10(`/teams/t1/conti/${W}`);
+
+    const button = await screen.findByRole("button", { name: IMPORT_LABEL });
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+
+    expect(await screen.findByText(`게시판 /board?team=t1&week=${W}`)).toBeTruthy();
+  });
+
+  // AC-34 — the week carried is the Sunday the screen shows (2026-12-23 → 2026-12-20).
+  it("AC-34 주소의 주차가 평일이면 그 주 일요일을 실어 이동해야 한다", async () => {
+    fakeServer({ teams: [team("t1", "leader")] });
+    renderW10("/teams/t1/conti/2026-12-23");
+
+    const button = await screen.findByRole("button", { name: IMPORT_LABEL });
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    fireEvent.click(button);
+
+    expect(await screen.findByText("게시판 /board?team=t1&week=2026-12-20")).toBeTruthy();
+  });
+
+  // AC-34
+  it("AC-34 팀원 콘티 보기에서는 비활성이고 눌러도 이동하지 않아야 한다", async () => {
+    fakeServer({ teams: [team("t1", "member")], scores: { t1: [scoreOf("s1", "은혜", W)] } });
+    renderW10(`/teams/t1/conti/${W}`);
+    const button = await screen.findByRole("button", { name: IMPORT_LABEL });
+    await settle();
+
+    fireEvent.click(button);
+    await settle();
+
+    expect(button.disabled).toBe(true);
+    expect(screen.queryByText(/^게시판 /)).toBeNull();
+  });
+
+  // AC-34 — weekOf === null: no week to carry.
+  it("AC-34 주소의 주차가 날짜가 아니면 비활성이어야 한다", async () => {
+    fakeServer({ teams: [team("t1", "leader")] });
+    renderW10("/teams/t1/conti/abc");
+
+    const button = await screen.findByRole("button", { name: IMPORT_LABEL });
+    await settle();
+
+    expect(button.disabled).toBe(true);
   });
 });

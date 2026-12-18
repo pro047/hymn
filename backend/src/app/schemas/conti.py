@@ -33,6 +33,9 @@ class ContiItemResponse(BaseModel):
     title: str
     starts_new_page: bool
     image_url: str | None
+    # The song this row came from, so the screen can fill a blank through it.
+    song_id: str | None = None
+    is_blank: bool = False
 
 
 class ContiResponse(BaseModel):

@@ -3,6 +3,7 @@ import { Check } from "lucide-react";
 
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
+import { isBlankSlot } from "../../../lib/blank-score";
 import { matchesTitle } from "../../../lib/korean-search";
 
 // Picking songs for a Sunday favors the ones sung most, so the most used lead
@@ -66,12 +67,18 @@ export default function SavedScorePicker({ scores, selectedId, onSelect, onUploa
                 {/* Sheets are portrait and are recognized by their top -- the
                     title and first line -- so the crop keeps the top. */}
                 <div className="aspect-[3/4] overflow-hidden bg-panel-2">
-                  <img
-                    src={score.download_url ?? score.file_url}
-                    alt={score.title}
-                    loading="lazy"
-                    className="h-full w-full object-cover object-top"
-                  />
+                  {isBlankSlot(score) ? (
+                    <div className="flex h-full w-full items-center justify-center text-sm text-muted">
+                      악보 없음
+                    </div>
+                  ) : (
+                    <img
+                      src={score.download_url ?? score.file_url}
+                      alt={score.title}
+                      loading="lazy"
+                      className="h-full w-full object-cover object-top"
+                    />
+                  )}
                 </div>
                 <div className="border-t border-line px-2 py-1.5">
                   <p

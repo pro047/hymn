@@ -50,10 +50,27 @@ export type CreatedContiPost = { id: string; worshipDate: string };
 export type CreateContiPostOutcome =
   { ok: true; post: CreatedContiPost } | { ok: false; error: ApiError };
 
+export type ImportStatus = "library" | "blank" | "skip";
+export type ImportPlan = {
+  weekOf: string;
+  existing: { scoreId: string; title: string; isBlank: boolean }[];
+  songs: { orderNo: number; title: string; status: ImportStatus }[];
+};
+export type ImportResult = { weekOf: string; imported: number; skipped: number; blank: number };
+export type ImportContiPostBody = {
+  week_of: string;
+  order: ({ score_id: string } | { post_order_no: number })[] | null;
+};
+export type ImportPlanOutcome = { ok: true; plan: ImportPlan } | { ok: false; error: ApiError };
+export type ImportContiPostOutcome =
+  { ok: true; result: ImportResult } | { ok: false; error: ApiError };
+
 export const BOARD_LIST_FAILED = "게시글을 불러오지 못했습니다.";
 export const BOARD_POST_FAILED = "글을 불러오지 못했습니다.";
 export const BOARD_CREATE_FAILED = "글을 올리지 못했습니다.";
 export const BOARD_REPORT_FAILED = "신고하지 못했습니다.";
+export const BOARD_IMPORT_PLAN_FAILED = "가져올 곡을 확인하지 못했습니다.";
+export const BOARD_IMPORT_FAILED = "가져오지 못했습니다.";
 const NETWORK_FAILED = "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
 
 type Json = Record<string, unknown>;
@@ -214,4 +231,75 @@ export async function reportContiPost(
     return { ok: false, error: await readApiError(response, BOARD_REPORT_FAILED, []) };
   }
   return { ok: true };
+}
+
+const IMPORT_STATUSES: readonly string[] = ["library", "blank", "skip"];
+
+function toImportPlan(body: unknown): ImportPlan | null {
+  if (!isObject(body) || !isString(body.week_of)) return null;
+  if (!Array.isArray(body.existing) || !Array.isArray(body.songs)) return null;
+  const existing = [];
+  for (const row of body.existing) {
+    if (!isObject(row) || !isString(row.score_id) || !isString(row.title)) return null;
+    if (typeof row.is_blank !== "boolean") return null;
+    existing.push({ scoreId: row.score_id, title: row.title, isBlank: row.is_blank });
+  }
+  const songs = [];
+  for (const row of body.songs) {
+    if (!isObject(row) || !isNumber(row.order_no) || !isString(row.title)) return null;
+    if (!isString(row.status) || !IMPORT_STATUSES.includes(row.status)) return null;
+    songs.push({ orderNo: row.order_no, title: row.title, status: row.status as ImportStatus });
+  }
+  return { weekOf: body.week_of, existing, songs };
+}
+
+export async function fetchImportPlan(
+  teamId: string,
+  postId: string,
+  weekOf: string
+): Promise<ImportPlanOutcome> {
+  const url = API_PATHS.teamContiPostImportPlan(teamId, postId, weekOf);
+  const result = await getParsed(url, toImportPlan, BOARD_IMPORT_PLAN_FAILED);
+  return result.ok ? { ok: true, plan: result.value } : result;
+}
+
+export async function importContiPost(
+  teamId: string,
+  postId: string,
+  body: ImportContiPostBody
+): Promise<ImportContiPostOutcome> {
+  let response: Response;
+  try {
+    response = await apiFetch(API_PATHS.teamContiPostImport(teamId, postId), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return { ok: false, error: toFormError(NETWORK_FAILED) };
+  }
+
+  if (!response.ok) {
+    return { ok: false, error: await readApiError(response, BOARD_IMPORT_FAILED, []) };
+  }
+
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (
+    !isObject(payload) ||
+    !isString(payload.week_of) ||
+    !isNumber(payload.imported) ||
+    !isNumber(payload.skipped) ||
+    !isNumber(payload.blank)
+  ) {
+    return { ok: false, error: toFormError(BOARD_IMPORT_FAILED) };
+  }
+  return {
+    ok: true,
+    result: {
+      weekOf: payload.week_of,
+      imported: payload.imported,
+      skipped: payload.skipped,
+      blank: payload.blank,
+    },
+  };
 }

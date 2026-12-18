@@ -223,3 +223,103 @@ describe("보내기", () => {
     expect(screen.queryByRole("button", { name: "신고함" })).toBeNull();
   });
 });
+
+// ---- M9 9.4: [우리 팀 콘티로 가져오기] ----
+
+const IMPORT_LABEL = "우리 팀 콘티로 가져오기";
+
+const leader = (id) => ({
+  id,
+  name: `${id} 찬양팀`,
+  churchId: "c1",
+  churchName: "작은샘골사랑의교회",
+  role: "leader",
+});
+
+// Answers the import preview; anything else is a 404.
+function importPlanServer() {
+  const fetchMock = vi.fn((input) => {
+    const url = new URL(String(input), "http://test");
+    const preview = url.pathname.match(
+      /\/teams\/([^/]+)\/conti-posts\/([^/]+)\/import-plan\/([^/]+)$/
+    );
+    if (preview) {
+      return reply(200, {
+        week_of: decodeURIComponent(preview[3]),
+        existing: [],
+        songs: [
+          { order_no: 1, title: "첫째 곡", status: "library" },
+          { order_no: 2, title: "둘째 곡", status: "blank" },
+        ],
+      });
+    }
+    return reply(404, { detail: "Not Found" });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+}
+
+const planPaths = (fetchMock) =>
+  fetchMock.mock.calls
+    .map(([input]) => decodeURIComponent(new URL(String(input), "http://test").pathname))
+    .filter((path) => path.includes("/import-plan/"));
+
+const importPanel = (post, importTeams) => (
+  <MemoryRouter>
+    <PostDetail
+      status="ready"
+      post={post}
+      error={null}
+      onBack={() => {}}
+      importTeams={importTeams}
+      importWeekOf="2026-12-20"
+      importFixed={null}
+      onImported={() => {}}
+    />
+  </MemoryRouter>
+);
+
+describe("[우리 팀 콘티로 가져오기] 버튼", () => {
+  // AC-29 — 확정 B: my own post too.
+  it.each([
+    ["남의 글", false],
+    ["내 글", true],
+  ])(
+    "AC-29 인도자 팀이 있으면 %s 이어도 활성이고 누르면 가져오기 대화상자가 열려야 한다",
+    async (_label, isMine) => {
+      const fetchMock = importPlanServer();
+      render(importPanel(boardPost({ isMine }), [leader("t1")]));
+
+      const button = screen.getByRole("button", { name: IMPORT_LABEL });
+      expect(button.disabled).toBe(false);
+      fireEvent.click(button);
+
+      const dialog = await screen.findByRole("dialog");
+      const order = await within(dialog).findByRole("list", { name: "가져올 순서" });
+      await vi.waitFor(() =>
+        expect(
+          within(order)
+            .getAllByRole("listitem")
+            .map((item) => (item.textContent.includes("첫째 곡") ? "첫째 곡" : "둘째 곡"))
+        ).toEqual(["첫째 곡", "둘째 곡"])
+      );
+      expect(planPaths(fetchMock)).toEqual([
+        expect.stringMatching(/\/teams\/t1\/conti-posts\/p1\/import-plan\/2026-12-20$/),
+      ]);
+    }
+  );
+
+  // AC-29
+  it("AC-29 인도자 팀이 없으면 비활성이고 눌러도 대화상자·요청이 없어야 한다", async () => {
+    const fetchMock = importPlanServer();
+    render(importPanel(boardPost(), []));
+
+    const button = screen.getByRole("button", { name: IMPORT_LABEL });
+    fireEvent.click(button);
+    await settle();
+
+    expect(button.disabled).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

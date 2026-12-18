@@ -422,6 +422,29 @@ CASES[("POST", "/teams/{team_id}/leader-handover")] = _on_the_owners_team(
 CASES[("POST", "/teams/{team_id}/conti-posts")] = _on_the_owners_team(
     "POST", lambda w: ("/conti-posts", {"json": {"title": "hijacked", "worship_date": WEEK, "week_of": WEEK}})
 )
+# AC-14: previewing and importing a board post into the team's Sunday exist only
+# under a team's address as well. The team dependency answers 404 before the post
+# is looked up, so any post id will do.
+CASES[("GET", "/teams/{team_id}/conti-posts/{post_id}/import-plan/{week_of}")] = _on_the_owners_team(
+    "GET", lambda w: (f"/conti-posts/{uuid4()}/import-plan/{WEEK}", {})
+)
+CASES[("POST", "/teams/{team_id}/conti-posts/{post_id}/import")] = _on_the_owners_team(
+    "POST", lambda w: (f"/conti-posts/{uuid4()}/import", {"json": {"week_of": WEEK, "order": None}})
+)
+IMPORT_ROUTES = (
+    ("GET", "/teams/{team_id}/conti-posts/{post_id}/import-plan/{week_of}"),
+    ("POST", "/teams/{team_id}/conti-posts/{post_id}/import"),
+)
+
+
+# AC-14
+@pytest.mark.parametrize("route", IMPORT_ROUTES, ids=lambda route: f"{route[0]} {route[1]}")
+def test_the_import_routes_should_be_served_and_have_an_isolation_case_AC_14(route):
+    # Assert
+    assert route in _served_routes()
+    assert route in CASES
+    assert route not in TEAM_CASES
+    assert route not in NON_DATA_ROUTES
 
 
 # AC-16

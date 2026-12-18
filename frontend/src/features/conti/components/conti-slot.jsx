@@ -1,3 +1,5 @@
+import { useRef } from "react";
+
 import { Button } from "../../../components/ui/button";
 
 // The button names carry the song title (not just "위로"/"아래로") so that a
@@ -13,11 +15,22 @@ export default function ContiSlot({
   onMoveUp,
   onMoveDown,
   onEdit,
+  onUpload,
+  isUploading,
   onDragStart,
   onDragOver,
   onDrop,
   onDragEnd,
 }) {
+  const fileInputRef = useRef(null);
+
+  const handleFileChange = (event) => {
+    const selected = event.target.files?.[0] || null;
+    if (selected) onUpload?.(selected);
+    // Cleared so choosing the same file again still fires a change.
+    event.target.value = "";
+  };
+
   // A blank slot starts no drag — there is nothing to pick up — but it does
   // take a drop, and that is the only way to make a page hold one song: with
   // page breaks gone, "put this song on the next page" is spelled as "drop it
@@ -77,6 +90,27 @@ export default function ContiSlot({
               a song with no file and for one whose key predates the current
               scheme (presign_score_download answers None for those), and the
               editor would open onto nothing in either case. */}
+          {item.is_blank && onUpload ? (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={handleFileChange}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={disabled || isUploading}
+                aria-label={`${item.title} 악보 올리기`}
+                onClick={() => fileInputRef.current?.click()}
+              >
+                악보 올리기
+              </Button>
+            </>
+          ) : null}
           {item.image_url ? (
             <Button
               type="button"
@@ -98,6 +132,8 @@ export default function ContiSlot({
             alt={item.title}
             className="max-h-full max-w-full object-contain"
           />
+        ) : item.is_blank ? (
+          <p className="text-sm text-muted">악보 없음</p>
         ) : (
           <p className="text-sm text-muted">악보 파일이 없습니다.</p>
         )}

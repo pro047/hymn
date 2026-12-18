@@ -8,7 +8,7 @@ from app.schemas.score import UploadSize, reject_past_week
 class SongLibraryItem(BaseModel):
     song_id: str
     title: str
-    file_url: str
+    file_url: str | None = None
     file_uri: str | None = None
     download_url: str | None = None
     created_at: datetime

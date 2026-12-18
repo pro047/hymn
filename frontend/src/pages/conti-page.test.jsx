@@ -15,6 +15,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 
 import ContiPage from "./conti-page";
+import { API_PATHS } from "../api/paths";
 import { saveBlobAsFile } from "../lib/download";
 
 // Mocked so the page test never touches jsdom's unimplemented navigation; what
@@ -984,5 +985,292 @@ describe("팀 주소", () => {
     expect(await screen.findByText(/이 팀의 화면을 볼 수 없습니다/)).toBeTruthy();
     expect(screen.getByRole("link", { name: "메인으로" }).getAttribute("href")).toBe("/");
     expect(screen.queryAllByRole("group")).toHaveLength(0);
+  });
+});
+
+// M9 9.2: a blank slot is a song placed in the week with no sheet yet
+// (is_blank true, image_url null). It is not a missing file — the PDF prints it
+// as an empty bordered box — so it must not block the PDF button the way a
+// broken file does, and it gets its own [악보 올리기] (DESIGN.md 2-9 · 2-10).
+const A_LINKED = { ...A, song_id: "ga", is_blank: false };
+const B_LINKED = { ...B, song_id: "gb", is_blank: false };
+const BLANK_G = {
+  score_id: "g-row",
+  title: "주의 은혜라",
+  starts_new_page: false,
+  image_url: null,
+  song_id: "g1",
+  is_blank: true,
+};
+// The song behind this row was deleted from the library, so song_id is null
+// and only the week's own score routes can fill it ([결정] 1 = 예).
+const ORPHAN_BLANK = {
+  score_id: "o1",
+  title: "나의 하나님",
+  starts_new_page: false,
+  image_url: null,
+  song_id: null,
+  is_blank: true,
+};
+
+const WEEK = "2026-09-13";
+const SIGNED = { upload_url: "https://s3.example.com/put?sig=1", s3_key: "scores/t1/new.png" };
+
+const pngFile = () => new File(["png-bytes"], "sheet.png", { type: "image/png" });
+
+/**
+ * The upload path speaks to three more endpoints than mockApi knows, and one
+ * of them (the S3 PUT) carries a File, which mockApi's JSON.parse cannot read.
+ * `conti` is a list of GET replies, one per read, the last one repeating — so a
+ * test can tell the first load from the re-read after the PATCH.
+ */
+function mockUploadApi({ conti, sign = { body: SIGNED }, put = {}, patch = { body: {} } }) {
+  const calls = [];
+  const contiReplies = [...conti];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input, init = {}) => {
+      const url = String(input);
+      const method = init.method ?? "GET";
+      const body = typeof init.body === "string" ? JSON.parse(init.body) : (init.body ?? null);
+      calls.push({ url, method, body });
+
+      let reply;
+      if (method === "POST") reply = sign;
+      else if (method === "PUT") reply = put;
+      else if (method === "PATCH") reply = patch;
+      else reply = contiReplies.length > 1 ? contiReplies.shift() : contiReplies[0];
+
+      if (reply.pending) return new Promise(() => {});
+      return replyOf(reply);
+    })
+  );
+  return calls;
+}
+
+const requestLine = (calls) => calls.map((call) => [call.method, call.url]);
+const uploadButton = (title) => screen.queryByRole("button", { name: `${title} 악보 올리기` });
+const fileInputOf = (title) => slot(title).querySelector('input[type="file"]');
+
+describe("빈 자리 PDF·순서", () => {
+  // AC-23
+  it("빈 자리와 악보 곡만 있는 주차면 PDF 내려받기 버튼이 보여야 한다 AC-23", async () => {
+    // Arrange & Act
+    mockApi({ conti: { body: contiOf([[A_LINKED, BLANK_G]]) } });
+    renderConti();
+    await waitForLoaded();
+
+    // Assert
+    expect(screen.getByRole("button", { name: "PDF 내려받기" }).disabled).toBe(false);
+    expect(screen.queryByText(/악보 파일이 없는 곡이 있어/)).toBeNull();
+  });
+
+  // AC-23: the old "no file" case keeps its sentence, and a blank slot next to
+  // it is not listed as one of the songs without a file.
+  it("빈 자리가 아닌 image_url null 곡이 있으면 그 곡만 안내문에 들어가야 한다 AC-23", async () => {
+    // Arrange & Act
+    mockApi({ conti: { body: contiOf([[A_LINKED, BLANK_G], [C]]) } });
+    renderConti();
+    await waitForLoaded();
+
+    // Assert
+    expect(screen.queryByRole("button", { name: "PDF 내려받기" })).toBeNull();
+    expect(
+      screen.getByText("악보 파일이 없는 곡이 있어 PDF를 만들 수 없습니다: 소망")
+    ).toBeTruthy();
+  });
+
+  // AC-23 · AC-22
+  it("빈 자리 칸은 화면에서 '악보 없음' 으로 보이고 이미지가 없어야 한다 AC-23", async () => {
+    // Arrange & Act
+    mockApi({ conti: { body: contiOf([[A_LINKED, BLANK_G]]) } });
+    renderConti();
+    await waitForLoaded();
+
+    // Assert
+    expect(within(slot("주의 은혜라")).getByText("악보 없음")).toBeTruthy();
+    expect(within(slot("주의 은혜라")).queryByRole("img")).toBeNull();
+    expect(screen.queryByRole("button", { name: "주의 은혜라 편집" })).toBeNull();
+  });
+
+  // AC-23: the new keys on the item (song_id, is_blank) must not leak into the
+  // order body — the server's schema takes score_id and starts_new_page only.
+  it("빈 자리가 섞인 주차에서 옮기면 순서 PATCH 본문이 지금과 같은 모양이어야 한다 AC-23", async () => {
+    // Arrange
+    const calls = mockApi({ conti: { body: contiOf([[A_LINKED, BLANK_G], [B_LINKED]]) } });
+    renderConti();
+    await waitForLoaded();
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: "은혜 아래로" }));
+
+    // Assert
+    await waitFor(() => expect(patchCalls(calls)).toHaveLength(1));
+    const [patch] = patchCalls(calls);
+    expect(patch.url).toBe(API_PATHS.teamWeekContiOrder("t1", WEEK));
+    expect(patch.body).toEqual({
+      items: [
+        { score_id: "g-row", starts_new_page: false },
+        { score_id: "a", starts_new_page: false },
+        { score_id: "b", starts_new_page: true },
+      ],
+    });
+  });
+});
+
+describe("빈 자리 악보 올리기", () => {
+  // AC-36
+  it("빈 자리 칸에만 '<제목> 악보 올리기' 가 있고 다른 칸에는 없어야 한다 AC-36", async () => {
+    // Arrange & Act
+    mockUploadApi({ conti: [{ body: contiOf([[A_LINKED, BLANK_G], [C]]) }] });
+    renderConti();
+    await waitForLoaded();
+
+    // Assert
+    expect(uploadButton("주의 은혜라").disabled).toBe(false);
+    expect(uploadButton("은혜")).toBeNull();
+    expect(uploadButton("소망")).toBeNull();
+    expect(screen.getAllByRole("button", { name: / 악보 올리기$/ })).toHaveLength(1);
+  });
+
+  // AC-36
+  it("곡이 있는 빈 자리에 파일을 고르면 곡 서명 → PUT → 곡 PATCH → 콘티 다시 읽기 순서여야 한다 AC-36", async () => {
+    // Arrange — the re-read answers with the slot filled, which is what the
+    // backend's fill_blank_song leaves behind.
+    const filled = { ...BLANK_G, image_url: "https://cdn.test/g1.png", is_blank: false };
+    const calls = mockUploadApi({
+      conti: [{ body: contiOf([[A_LINKED, BLANK_G]]) }, { body: contiOf([[A_LINKED, filled]]) }],
+    });
+    renderConti();
+    await waitForLoaded();
+    const file = pngFile();
+
+    // Act
+    fireEvent.change(fileInputOf("주의 은혜라"), { target: { files: [file] } });
+
+    // Assert
+    await waitFor(() =>
+      expect(within(slot("주의 은혜라")).getByRole("img").getAttribute("src")).toBe(
+        "https://cdn.test/g1.png"
+      )
+    );
+    expect(requestLine(calls)).toEqual([
+      ["GET", API_PATHS.teamWeekConti("t1", WEEK)],
+      ["POST", API_PATHS.teamSongFile("t1", "g1")],
+      ["PUT", SIGNED.upload_url],
+      ["PATCH", API_PATHS.teamSong("t1", "g1")],
+      ["GET", API_PATHS.teamWeekConti("t1", WEEK)],
+    ]);
+    expect(calls[1].body).toEqual({ filename: "sheet.png", content_type: "image/png", size: 9 });
+    expect(calls[2].body).toBe(file);
+    expect(calls[3].body).toEqual({ file_uri: "scores/t1/new.png" });
+    expect(uploadButton("주의 은혜라")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  // AC-37
+  it("곡이 지워진 빈 자리에 파일을 고르면 score 서명 → PUT → score PATCH → 다시 읽기 순서여야 한다 AC-37", async () => {
+    // Arrange
+    const calls = mockUploadApi({ conti: [{ body: contiOf([[A_LINKED, ORPHAN_BLANK]]) }] });
+    renderConti();
+    await waitForLoaded();
+
+    // Act
+    fireEvent.change(fileInputOf("나의 하나님"), { target: { files: [pngFile()] } });
+
+    // Assert
+    await waitFor(() => expect(calls).toHaveLength(5));
+    expect(requestLine(calls)).toEqual([
+      ["GET", API_PATHS.teamWeekConti("t1", WEEK)],
+      ["POST", API_PATHS.teamScoreFile("t1", "o1")],
+      ["PUT", SIGNED.upload_url],
+      ["PATCH", API_PATHS.teamScore("t1", "o1")],
+      ["GET", API_PATHS.teamWeekConti("t1", WEEK)],
+    ]);
+    expect(calls[1].body).toEqual({ filename: "sheet.png", content_type: "image/png", size: 9 });
+    expect(calls[3].body).toEqual({ file_uri: "scores/t1/new.png" });
+  });
+
+  // AC-38
+  it("서명 응답이 4xx 면 서버 detail 을 페이지 Alert 에 보이고 PUT·PATCH 를 보내지 않아야 한다 AC-38", async () => {
+    // Arrange
+    const calls = mockUploadApi({
+      conti: [{ body: contiOf([[A_LINKED, BLANK_G]]) }],
+      sign: { status: 400, body: { detail: "이미지 파일만 올릴 수 있습니다." } },
+    });
+    renderConti();
+    await waitForLoaded();
+
+    // Act
+    fireEvent.change(fileInputOf("주의 은혜라"), { target: { files: [pngFile()] } });
+
+    // Assert
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("이미지 파일만 올릴 수 있습니다.");
+    expect(requestLine(calls)).toEqual([
+      ["GET", API_PATHS.teamWeekConti("t1", WEEK)],
+      ["POST", API_PATHS.teamSongFile("t1", "g1")],
+    ]);
+    // Usable again: a stuck uploadingId would leave the button locked.
+    expect(uploadButton("주의 은혜라").disabled).toBe(false);
+  });
+
+  // AC-38
+  it("크기 제한을 넘는 파일이면 요청 없이 크기 문구를 보여야 한다 AC-38", async () => {
+    // Arrange
+    const calls = mockUploadApi({ conti: [{ body: contiOf([[A_LINKED, BLANK_G]]) }] });
+    renderConti();
+    await waitForLoaded();
+    const file = pngFile();
+    Object.defineProperty(file, "size", { value: 20 * 1024 * 1024 + 1 });
+
+    // Act
+    fireEvent.change(fileInputOf("주의 은혜라"), { target: { files: [file] } });
+
+    // Assert
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("파일은 20MB 이하만 올릴 수 있습니다.");
+    expect(requestLine(calls)).toEqual([["GET", API_PATHS.teamWeekConti("t1", WEEK)]]);
+  });
+
+  // AC-38
+  it("PUT 이 실패하면 업로드 실패 문구를 보이고 PATCH 를 보내지 않아야 한다 AC-38", async () => {
+    // Arrange
+    const calls = mockUploadApi({
+      conti: [{ body: contiOf([[A_LINKED, BLANK_G]]) }],
+      put: { status: 403 },
+    });
+    renderConti();
+    await waitForLoaded();
+
+    // Act
+    fireEvent.change(fileInputOf("주의 은혜라"), { target: { files: [pngFile()] } });
+
+    // Assert
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("S3 업로드에 실패했습니다.");
+    expect(requestLine(calls)).toEqual([
+      ["GET", API_PATHS.teamWeekConti("t1", WEEK)],
+      ["POST", API_PATHS.teamSongFile("t1", "g1")],
+      ["PUT", SIGNED.upload_url],
+    ]);
+  });
+
+  // AC-38
+  it("올리는 동안 그 칸의 올리기 버튼이 잠겨야 한다 AC-38", async () => {
+    // Arrange
+    mockUploadApi({
+      conti: [{ body: contiOf([[A_LINKED, BLANK_G]]) }],
+      sign: { pending: true },
+    });
+    renderConti();
+    await waitForLoaded();
+    expect(uploadButton("주의 은혜라").disabled).toBe(false);
+
+    // Act
+    fireEvent.change(fileInputOf("주의 은혜라"), { target: { files: [pngFile()] } });
+
+    // Assert
+    await waitFor(() => expect(uploadButton("주의 은혜라").disabled).toBe(true));
   });
 });

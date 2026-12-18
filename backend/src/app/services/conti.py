@@ -14,12 +14,13 @@ from datetime import date
 from io import BytesIO
 
 from PIL import Image, ImageOps, UnidentifiedImageError  # type: ignore[import-not-found]
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.deps import ObjectReader
 from app.models import Conti, Score
-from app.services.conti_pdf import chunk_pages, render_conti_pdf
+from app.services.conti_pdf import blank_slot_image, chunk_pages, render_conti_pdf
+from app.services.song import blank_score_clause
 from app.utils.s3 import ObjectNotReadable
 
 logger = logging.getLogger(__name__)
@@ -40,6 +41,10 @@ class ContiEntry:
     title: str
     file_uri: str | None
     starts_new_page: bool = False
+    song_id: str | None = None
+    # No file and no edit: a slot waiting for a sheet. Decided per row rather
+    # than from song_id, since a deleted song leaves the row blank but unlinked.
+    is_blank: bool = False
 
 
 class ContiEmpty(Exception):
@@ -91,14 +96,17 @@ def _flatten_onto_white(image: Image.Image) -> Image.Image:
     return image.convert("RGB")
 
 
-def list_filed_scores(session: Session, *, team_id: str) -> list[Score]:
+def list_filed_scores(
+    session: Session, *, team_id: str, include_blank: bool = True
+) -> list[Score]:
     """This team's scores filed on a conti, in conti order within each week.
 
     Weeks ascending first so the list stays grouped by Sunday; a Score with no
     order_no goes last in its week, then created_at and id as the final
-    tie-break so the answer never depends on the planner.
+    tie-break so the answer never depends on the planner. include_blank=False
+    leaves out slots with no file: the tablets draw every row as an image.
     """
-    return (
+    query = (
         session.query(Score)
         .join(Conti, Score.conti_id == Conti.id)
         .options(
@@ -107,14 +115,15 @@ def list_filed_scores(session: Session, *, team_id: str) -> list[Score]:
             joinedload(Score.song),
         )
         .filter(Score.team_id == team_id)
-        .order_by(
-            Conti.week_of.asc(),
-            Score.order_no.asc().nulls_last(),
-            Score.created_at.asc(),
-            Score.id.asc(),
-        )
-        .all()
     )
+    if not include_blank:
+        query = query.filter(~blank_score_clause())
+    return query.order_by(
+        Conti.week_of.asc(),
+        Score.order_no.asc().nulls_last(),
+        Score.created_at.asc(),
+        Score.id.asc(),
+    ).all()
 
 
 def list_week_entries(session: Session, *, team_id: str, week_of: date) -> list[ContiEntry]:
@@ -129,6 +138,12 @@ def list_week_entries(session: Session, *, team_id: str, week_of: date) -> list[
             Score.title,
             file_uri.label("file_uri"),
             Score.starts_new_page.label("starts_new_page"),
+            Score.song_id.label("song_id"),
+            and_(
+                Score.file_url.is_(None),
+                Score.file_uri.is_(None),
+                Score.edited_file_uri.is_(None),
+            ).label("is_blank"),
         )
         .join(Conti, Score.conti_id == Conti.id)
         .where(Conti.team_id == team_id, Conti.week_of == week_of)
@@ -143,6 +158,8 @@ def list_week_entries(session: Session, *, team_id: str, week_of: date) -> list[
             title=row.title,
             file_uri=row.file_uri,
             starts_new_page=bool(row.starts_new_page),
+            song_id=row.song_id,
+            is_blank=bool(row.is_blank),
         )
         for row in rows
     ]
@@ -155,6 +172,9 @@ def build_week_conti_pdf(
 
     images: list[Image.Image] = []
     for entry in entries:
+        if entry.is_blank:
+            images.append(blank_slot_image())
+            continue
         key = entry.file_uri
         # Same prefix presign_score_download signs on read (utils/s3.py).
         # Not the tighter scores/{team_id}/ that writes use: 60 of the 85

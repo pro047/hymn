@@ -150,7 +150,9 @@ def list_scores(
         if team is None:
             return []
         team_id = team.id
-    scores = list_filed_scores(session, team_id=team_id)
+    # The tablets draw every row as an image, so a slot with no file stays off
+    # their list; signed-in callers see it.
+    scores = list_filed_scores(session, team_id=team_id, include_blank=caller is not None)
     return [score_response(s) for s in scores]
 
 
@@ -298,6 +300,8 @@ def save_score_edit(
     under scores/, for reasons documented in build_week_conti_pdf.
     """
     score = _own_score_or_404(session, score_id, caller)
+    if score.file_url is None and score.file_uri is None:
+        raise HTTPException(status_code=409, detail="악보가 없는 곡은 편집할 수 없습니다.")
     _reject_foreign_object_key(payload.edited_file_uri, score.team_id)
     save_edit(
         score,

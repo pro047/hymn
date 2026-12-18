@@ -5,12 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   BOARD_CREATE_FAILED,
+  BOARD_IMPORT_FAILED,
+  BOARD_IMPORT_PLAN_FAILED,
   BOARD_LIST_FAILED,
   BOARD_POST_FAILED,
   BOARD_REPORT_FAILED,
   createContiPost,
   fetchBoardMonth,
   fetchBoardPost,
+  fetchImportPlan,
+  importContiPost,
   reportContiPost,
 } from "./board";
 import { API_PATHS } from "./paths";
@@ -567,5 +571,236 @@ describe("reportContiPost", () => {
     const outcome = await reportContiPost("p1", "ad");
 
     expect(outcome).toMatchObject({ ok: false, error: { formError: NETWORK_MESSAGE } });
+  });
+});
+
+// The body GET /teams/{t}/conti-posts/{p}/import-plan/{w} sends
+// (backend schemas/board.py ImportPlanResponse).
+const PLAN_BODY = {
+  week_of: "2027-01-03",
+  existing: [
+    { score_id: "x", title: "X 곡", is_blank: false },
+    { score_id: "y", title: "Y 곡", is_blank: true },
+  ],
+  songs: [
+    { order_no: 1, title: "A 곡", status: "library" },
+    { order_no: 2, title: "S 곡", status: "skip" },
+    { order_no: 3, title: "B 곡", status: "blank" },
+  ],
+};
+
+describe("fetchImportPlan", () => {
+  // AC-27
+  it("AC-27 teamContiPostImportPlan 주소로 본문 없는 GET 을 한 번만 보내야 한다", async () => {
+    const fetchMock = respond(200, PLAN_BODY);
+
+    await fetchImportPlan("t1", "p1", "2027-01-03");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(API_PATHS.teamContiPostImportPlan("t1", "p1", "2027-01-03"));
+    expect(String(url)).toMatch(/\/teams\/t1\/conti-posts\/p1\/import-plan\/2027-01-03$/);
+    expect((init?.method ?? "GET").toUpperCase()).toBe("GET");
+    expect(init?.body ?? null).toBeNull();
+  });
+
+  // AC-27
+  it("AC-27 200 이면 ok:true 와 camelCase ImportPlan 을 응답 순서 그대로 돌려줘야 한다", async () => {
+    respond(200, PLAN_BODY);
+
+    const outcome = await fetchImportPlan("t1", "p1", "2027-01-03");
+
+    expect(outcome).toStrictEqual({
+      ok: true,
+      plan: {
+        weekOf: "2027-01-03",
+        existing: [
+          { scoreId: "x", title: "X 곡", isBlank: false },
+          { scoreId: "y", title: "Y 곡", isBlank: true },
+        ],
+        songs: [
+          { orderNo: 1, title: "A 곡", status: "library" },
+          { orderNo: 2, title: "S 곡", status: "skip" },
+          { orderNo: 3, title: "B 곡", status: "blank" },
+        ],
+      },
+    });
+  });
+
+  // AC-27 — an empty week is a plan, not a failure.
+  it("AC-27 existing 이 빈 배열이어도 ok:true 여야 한다", async () => {
+    respond(200, { ...PLAN_BODY, existing: [] });
+
+    const outcome = await fetchImportPlan("t1", "p1", "2027-01-03");
+
+    expect(outcome).toMatchObject({ ok: true, plan: { existing: [] } });
+  });
+
+  // AC-27
+  it.each([
+    ["본문 없음", undefined],
+    ["본문이 배열", []],
+    ["week_of 가 null", { ...PLAN_BODY, week_of: null }],
+    ["existing 없음", { ...PLAN_BODY, existing: undefined }],
+    ["songs 없음", { ...PLAN_BODY, songs: undefined }],
+    ["기존 곡의 is_blank 없음", { ...PLAN_BODY, existing: [{ score_id: "x", title: "X 곡" }] }],
+    [
+      "기존 곡의 score_id 가 숫자",
+      { ...PLAN_BODY, existing: [{ score_id: 7, title: "X 곡", is_blank: false }] },
+    ],
+    [
+      "곡의 order_no 가 문자열",
+      { ...PLAN_BODY, songs: [{ order_no: "1", title: "A 곡", status: "library" }] },
+    ],
+    [
+      "곡의 status 가 모르는 값",
+      { ...PLAN_BODY, songs: [{ order_no: 1, title: "A 곡", status: "copy" }] },
+    ],
+    [
+      "곡의 title 이 null",
+      { ...PLAN_BODY, songs: [{ order_no: 1, title: null, status: "blank" }] },
+    ],
+  ])("AC-27 200 이어도 %s 이면 미리보기 실패 문구여야 한다", async (_label, body) => {
+    respond(200, body);
+
+    const outcome = await fetchImportPlan("t1", "p1", "2027-01-03");
+
+    expect(outcome).toMatchObject({ ok: false, error: { formError: BOARD_IMPORT_PLAN_FAILED } });
+  });
+
+  // AC-27
+  it("AC-27 404 면 status 404 와 서버 detail 문구여야 한다", async () => {
+    respond(404, { detail: NOT_FOUND_MESSAGE });
+
+    const outcome = await fetchImportPlan("t1", "missing", "2027-01-03");
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { status: 404, formError: NOT_FOUND_MESSAGE },
+    });
+  });
+
+  // AC-27
+  it("AC-27 본문 없는 500 이면 미리보기 실패 문구여야 한다", async () => {
+    respond(500);
+
+    const outcome = await fetchImportPlan("t1", "p1", "2027-01-03");
+
+    expect(BOARD_IMPORT_PLAN_FAILED).toBe("가져올 곡을 확인하지 못했습니다.");
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { status: 500, formError: BOARD_IMPORT_PLAN_FAILED },
+    });
+  });
+
+  // AC-27
+  it("AC-27 네트워크 예외면 throw 하지 않고 네트워크 문구여야 한다", async () => {
+    failNetwork();
+
+    const outcome = await fetchImportPlan("t1", "p1", "2027-01-03");
+
+    expect(outcome).toMatchObject({ ok: false, error: { formError: NETWORK_MESSAGE } });
+  });
+});
+
+// The body POST /teams/{t}/conti-posts/{p}/import answers with
+// (backend schemas/board.py ImportContiPostResponse).
+const IMPORTED_BODY = { week_of: "2027-01-03", imported: 2, skipped: 1, blank: 1 };
+
+const IMPORT_BODY = {
+  week_of: "2027-01-03",
+  order: [{ score_id: "x" }, { post_order_no: 1 }, { score_id: "y" }, { post_order_no: 3 }],
+};
+
+describe("importContiPost", () => {
+  // AC-27
+  it("AC-27 teamContiPostImport 주소로 JSON 본문을 준 값 그대로 POST 한 번 보내야 한다", async () => {
+    const fetchMock = respond(200, IMPORTED_BODY);
+
+    await importContiPost("t1", "p1", IMPORT_BODY);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(API_PATHS.teamContiPostImport("t1", "p1"));
+    expect(String(url)).toMatch(/\/teams\/t1\/conti-posts\/p1\/import$/);
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(String(init?.body))).toStrictEqual(IMPORT_BODY);
+  });
+
+  // AC-27 — an empty week sends order: null, not a missing key.
+  it("AC-27 order 가 null 이면 null 그대로 보내야 한다", async () => {
+    const fetchMock = respond(200, IMPORTED_BODY);
+
+    await importContiPost("t1", "p1", { week_of: "2027-01-10", order: null });
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toStrictEqual({
+      week_of: "2027-01-10",
+      order: null,
+    });
+  });
+
+  // AC-27
+  it("AC-27 200 이면 ok:true 와 camelCase ImportResult 를 돌려줘야 한다", async () => {
+    respond(200, IMPORTED_BODY);
+
+    const outcome = await importContiPost("t1", "p1", IMPORT_BODY);
+
+    expect(outcome).toStrictEqual({
+      ok: true,
+      result: { weekOf: "2027-01-03", imported: 2, skipped: 1, blank: 1 },
+    });
+  });
+
+  // AC-27
+  it.each([
+    [404, "게시글을 찾을 수 없습니다."],
+    [409, "그 사이 주차가 바뀌었습니다. 다시 열어 주세요."],
+    [403, "인도자만 할 수 있는 작업입니다."],
+    [429, "요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요."],
+  ])("AC-27 %s 면 status 와 서버 detail '%s' 가 formError 여야 한다", async (status, detail) => {
+    respond(status, { detail });
+
+    const outcome = await importContiPost("t1", "p1", IMPORT_BODY);
+
+    expect(outcome).toMatchObject({ ok: false, error: { status, formError: detail } });
+  });
+
+  // AC-27
+  it("AC-27 본문 없는 500 이면 가져오기 실패 문구여야 한다", async () => {
+    respond(500);
+
+    const outcome = await importContiPost("t1", "p1", IMPORT_BODY);
+
+    expect(BOARD_IMPORT_FAILED).toBe("가져오지 못했습니다.");
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { status: 500, formError: BOARD_IMPORT_FAILED },
+    });
+  });
+
+  // AC-27
+  it("AC-27 네트워크 예외면 throw 하지 않고 네트워크 문구여야 한다", async () => {
+    failNetwork();
+
+    const outcome = await importContiPost("t1", "p1", IMPORT_BODY);
+
+    expect(outcome).toMatchObject({ ok: false, error: { formError: NETWORK_MESSAGE } });
+  });
+
+  // AC-27
+  it.each([
+    ["본문 없음", undefined],
+    ["본문이 배열", []],
+    ["imported 없음", { ...IMPORTED_BODY, imported: undefined }],
+    ["skipped 가 문자열", { ...IMPORTED_BODY, skipped: "1" }],
+    ["blank 가 null", { ...IMPORTED_BODY, blank: null }],
+    ["week_of 가 숫자", { ...IMPORTED_BODY, week_of: 20270103 }],
+  ])("AC-27 200 이어도 %s 이면 가져오기 실패 문구여야 한다", async (_label, body) => {
+    respond(200, body);
+
+    const outcome = await importContiPost("t1", "p1", IMPORT_BODY);
+
+    expect(outcome).toMatchObject({ ok: false, error: { formError: BOARD_IMPORT_FAILED } });
   });
 });

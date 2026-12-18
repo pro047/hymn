@@ -1,4 +1,5 @@
 import { Alert, AlertDescription, AlertTitle } from "../../../components/ui/alert";
+import { isBlankSlot } from "../../../lib/blank-score";
 import { TeamDenied } from "../../team/components/team-notice";
 import { useWeekScores } from "../../team/hooks/use-week-scores";
 
@@ -35,11 +36,17 @@ export default function MemberContiView({ teamId, weekOf }) {
               <p className="text-sm font-medium text-ink-2">
                 {index + 1}. {score.title}
               </p>
-              <img
-                src={score.download_url ?? score.file_url}
-                alt={score.title}
-                className="w-full rounded-md border border-line"
-              />
+              {isBlankSlot(score) ? (
+                <div className="flex aspect-[4/3] w-full items-center justify-center rounded-md border border-line bg-panel-2 text-sm text-muted">
+                  악보 없음
+                </div>
+              ) : (
+                <img
+                  src={score.download_url ?? score.file_url}
+                  alt={score.title}
+                  className="w-full rounded-md border border-line"
+                />
+              )}
             </li>
           ))}
         </ol>

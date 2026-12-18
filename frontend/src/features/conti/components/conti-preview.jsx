@@ -1,5 +1,6 @@
 import { Fragment, useRef } from "react";
 
+import { blankUploadTarget } from "../../../lib/blank-score";
 import { padSlots, SLOTS_PER_PAGE, songPositions } from "../../../lib/conti-order";
 import ContiSlot from "./conti-slot";
 
@@ -46,7 +47,16 @@ function PageBreakControl({ title, disabled, onSplit }) {
 // box, and the breaks are then read back out of the layout
 // (lib/conti-order.withPageBreaks) — nobody sets them by hand. The scissors
 // does the one thing that leaves every song where it is: it moves a boundary.
-export default function ContiPreview({ pages, slotRatio, isSaving, onMove, onSplit, onEdit }) {
+export default function ContiPreview({
+  pages,
+  slotRatio,
+  isSaving,
+  onMove,
+  onSplit,
+  onEdit,
+  onUpload,
+  uploadingId,
+}) {
   const dragFromRef = useRef(null);
 
   // Songs only, blanks skipped: this is what the up/down buttons step through,
@@ -133,6 +143,12 @@ export default function ContiPreview({ pages, slotRatio, isSaving, onMove, onSpl
                       onMoveUp={() => onMove(position, positions[songIndex - 1])}
                       onMoveDown={() => onMove(position, positions[songIndex + 1])}
                       onEdit={() => onEdit(item)}
+                      onUpload={
+                        onUpload && item && blankUploadTarget(item)
+                          ? (file) => onUpload(item, file)
+                          : undefined
+                      }
+                      isUploading={Boolean(item) && uploadingId === item.score_id}
                       onDragStart={handleDragStart(position)}
                       onDragOver={handleDragOver}
                       onDragEnd={handleDragEnd}

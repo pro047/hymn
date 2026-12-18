@@ -35,7 +35,7 @@ class ScoreResponse(BaseModel):
     church_id: str
     week_of: date | None = None
     title: str
-    file_url: str
+    file_url: str | None = None
     file_uri: str | None = None
     download_url: str | None = None
     created_at: datetime

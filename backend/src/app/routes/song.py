@@ -38,13 +38,14 @@ from app.schemas.song import (
 from app.services.song import (
     SongTitleTaken,
     add_usage,
+    fill_blank_song,
     get_or_reuse_song,
     has_usage_in_week,
     heal_song_file,
+    is_blank_song,
     library_rows,
     normalize_week_date,
     rename_song,
-    replace_song_file,
 )
 from app.utils.files import extension_from_input
 from app.utils.s3 import object_url, presign_get, presign_put, presign_score_download
@@ -104,12 +105,13 @@ def update_song(
         except SongTitleTaken:
             raise HTTPException(status_code=409, detail="같은 제목의 곡이 이미 있습니다.") from None
     if payload.file_uri is not None:
-        replace_song_file(
+        # Only weeks that are still blank follow the song; see fill_blank_song.
+        fill_blank_song(
             session, song, file_url=object_url(payload.file_uri), file_uri=payload.file_uri
         )
-    # Usages are deliberately left alone, edited sheets included: a sheet drawn
-    # on a Sunday stays what that Sunday shows, unlike PATCH /scores, which
-    # clears the edit of the one usage it replaces the file of.
+    # Other usages are deliberately left alone, edited sheets included: a sheet
+    # drawn on a Sunday stays what that Sunday shows, unlike PATCH /scores,
+    # which clears the edit of the one usage it replaces the file of.
     session.commit()
 
     [row] = library_rows(session, team_id=caller.team_id, song_id=song.id)
@@ -167,7 +169,11 @@ def upload_song(
         file_url=object_url(key),
         file_uri=key,
     )
-    if not created:
+    if not created and is_blank_song(song):
+        # A blank slot has no file to protect: taking its title again is how it
+        # gets one, and its blank weeks follow.
+        fill_blank_song(session, song, file_url=object_url(key), file_uri=key)
+    elif not created:
         # The row is written before the browser PUTs the file, so an upload
         # that died on the way leaves a song whose file never arrived. Taking
         # the same title again is how that song gets its file; only keys this

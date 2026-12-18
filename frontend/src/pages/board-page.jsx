@@ -1,6 +1,6 @@
 import { ArrowUpDown, MessageSquare } from "lucide-react";
 import { useState } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import AppShell from "../components/app-shell";
 import { Alert, AlertDescription } from "../components/ui/alert";
@@ -16,6 +16,7 @@ import { useUpcomingSunday } from "../features/home/hooks/use-upcoming-sunday";
 import { useMyTeams } from "../features/team/hooks/use-my-teams";
 import { alertMessageOf } from "../lib/api-error";
 import { boardMonthLimit, yearMonthOf } from "../lib/board";
+import { importTargetFrom } from "../lib/board-import";
 import { leaderTeams, sundayOnOrBefore, yearMonthOfDate } from "../lib/board-post";
 import { cn } from "../lib/utils";
 
@@ -31,6 +32,8 @@ export default function BoardPage() {
   const weekOf = useUpcomingSunday();
   const [today] = useState(() => yearMonthOf(new Date()));
   const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   // The post just shared, here or from a week's screen: its month opens and it
   // is the row selected.
   const [posted, setPosted] = useState(() => postedFrom(location.state));
@@ -77,6 +80,18 @@ export default function BoardPage() {
     setReload((count) => count + 1);
   };
   const postableTeams = leaderTeams(teams);
+  // Entrance ② arrives with a team and week in the address; anything that does
+  // not name a team this account leads is ignored, leaving entrance ①.
+  const importFixed = importTargetFrom(
+    searchParams,
+    postableTeams.map((candidate) => candidate.id)
+  );
+  const fixedTeam = importFixed
+    ? postableTeams.find((candidate) => candidate.id === importFixed.teamId)
+    : null;
+  const importTeams = fixedTeam ? [fixedTeam] : postableTeams;
+  const handleImported = ({ teamId, weekOf: importedWeekOf }) =>
+    navigate(`/teams/${encodeURIComponent(teamId)}/conti/${importedWeekOf}`);
 
   return (
     <AppShell
@@ -161,7 +176,14 @@ export default function BoardPage() {
               narrowView !== "detail" && "max-md:hidden"
             )}
           >
-            <PostDetail {...detail} onBack={handleBackToList} />
+            <PostDetail
+              {...detail}
+              onBack={handleBackToList}
+              importTeams={importTeams}
+              importWeekOf={importFixed?.weekOf ?? weekOf}
+              importFixed={importFixed}
+              onImported={handleImported}
+            />
           </div>
         </div>
       </div>
