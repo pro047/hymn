@@ -18,6 +18,7 @@ from app.schemas.board import (
     ImportContiPostRequest,
     ImportContiPostResponse,
     ImportPlanResponse,
+    MyContiPostListResponse,
     ReportContiPostRequest,
 )
 from app.schemas.conti import WeekOfPath
@@ -31,6 +32,7 @@ from app.services.board import (
     get_conti_post,
     has_reported,
     list_conti_posts,
+    list_my_conti_posts,
     report_conti_post,
 )
 from app.services.conti import ContiEmpty
@@ -163,6 +165,16 @@ def list_posts(
 ):
     """Open to every signed-in account, with or without a team."""
     return list_conti_posts(session, viewer_id=user.id, year=year, month=month, season=season)
+
+
+# Must stay above /{post_id}, which would otherwise take "mine" for an id.
+@board_router.get("/mine", response_model=MyContiPostListResponse)
+def list_my_posts(
+    user: User = Depends(get_signed_in_user),
+    session: Session = Depends(get_session),
+):
+    """The caller's own posts. Any signed-in account, with or without a team."""
+    return list_my_conti_posts(session, author_id=user.id)
 
 
 @board_router.get("/{post_id}", response_model=ContiPostResponse)

@@ -21,6 +21,7 @@ from app.schemas.board import (
     ContiPostResponse,
     ContiPostSeasonCounts,
     ContiPostSongItem,
+    MyContiPostListResponse,
 )
 from app.services.conti import list_week_entries
 from app.services.song import normalize_week_date
@@ -28,6 +29,9 @@ from app.services.song import normalize_week_date
 # A post is hidden once this many accounts, from this many places, reported it.
 HIDE_MIN_REPORTERS = 2
 HIDE_MIN_TEAMS = 2
+
+# The board's order, shared by the month list and the caller's own list.
+NEWEST_FIRST = (ContiPost.worship_date.desc(), ContiPost.created_at.desc(), ContiPost.id.desc())
 
 
 class NicknameRequiredError(Exception):
@@ -245,9 +249,7 @@ def list_conti_posts(
         select(ContiPost)
         .where(visible, *in_month)
         .options(selectinload(ContiPost.songs), selectinload(ContiPost.author))
-        .order_by(
-            ContiPost.worship_date.desc(), ContiPost.created_at.desc(), ContiPost.id.desc()
-        )
+        .order_by(*NEWEST_FIRST)
     )
     if season is not None:
         query = query.where(ContiPost.season == season)
@@ -270,4 +272,18 @@ def list_conti_posts(
         years_with_posts=list(
             session.scalars(select(year_of).where(visible).distinct().order_by(year_of))
         ),
+    )
+
+
+def list_my_conti_posts(session: Session, *, author_id: str) -> MyContiPostListResponse:
+    """Every post whose author is this account, in the board's order. No period
+    filter. A hidden post is left out here too, as it is everywhere else."""
+    query = (
+        select(ContiPost)
+        .where(ContiPost.author_id == author_id, ContiPost.hidden_at.is_(None))
+        .options(selectinload(ContiPost.songs), selectinload(ContiPost.author))
+        .order_by(*NEWEST_FIRST)
+    )
+    return MyContiPostListResponse(
+        posts=[conti_post_list_item(post, author_id) for post in session.scalars(query)]
     )
