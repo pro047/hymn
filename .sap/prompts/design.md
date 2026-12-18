@@ -1,34 +1,41 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### M10 10.1 — 내 글 목록 API (2026-12-18, 사람 결정)
+#### M10 10.2 — 게시글 내리기 API (2026-12-18, 사람 결정)
 
-배경: M8 게시판(목록 · 상세 · 게시 · 신고 숨김)과 M9 가져오기가 릴리스됐다(`bde4fe1` · `3c04af7`). M10 은 마이페이지를 탭 [계정 | 내 글] 로 바꾼다 — 화면은 사람이 승인한 시안대로(사람 y 2026-12-18, `c13ec7c`): `docs/screens/style-linear.html` 의 `W17·W18 마이페이지 — 내 글 8개` · `… — 내 글 0개` 섹션. 탭 이름 옆에 글 수, 제목 줄 "게시한 콘티 N · 예배일 최신순", 행 = 게시판 목록 행(제목 · 앞 곡 제목 · 곡 수 · 예배일) + [내리기] 버튼. 여러 달 · 여러 해의 글이 한 목록에 섞인다(달 필터 없음). 이번 과제는 이 탭이 쓸 **목록 API** 하나다.
+배경: M10 10.1 내 글 목록 `GET /conti-posts/mine` 이 develop 에 있다(`bde2d0c`, 미릴리스). 시안(사람 y 2026-12-18, `c13ec7c`) `docs/screens/style-linear.html` 의 `W17·W18 마이페이지 — 내 글 8개` 섹션에서 내 글 행마다 [내리기] 버튼과 내리기 확인창이 있다. 이번 과제는 그 버튼이 부를 **내리기 API** 하나다. 10.1 설계 게이트 결정(사람 2026-12-18): 신고로 숨겨진 내 글(`hidden_at` NOT NULL)은 내 글 목록에서 빠진다 — 그래서 내리기 대상은 보이는 내 글뿐이다.
 
 요구 (번호가 검증 기준이 된다):
-1. **내 글 목록**: 로그인한 계정이면(팀 없음 · 여러 팀 포함) 그 계정이 작성자(`conti_posts.author_id` = 요청한 계정)인 게시글만 돌려준다. 남의 글 · 작성자가 탈퇴한 글(`author_id` NULL)은 0개. 인증 의존성 · 401 은 `GET /conti-posts` 와 같다(`get_signed_in_user`). 경로 · 응답 형태는 설계가 정한다(공개 API — 설계 게이트에서 사람이 본다)
-2. **기간 필터 없음**: 연 · 월 · 절기 쿼리를 받지 않는다 — 내 글 전부(시안)
-3. **정렬 (시안 "예배일 최신순")**: 예배일 내림차순, 같은 예배일이면 최근 올린 순(`created_at` 내림차순), 마지막으로 id — `GET /conti-posts` 와 같은 규칙
-4. **행 필드**: 게시판 목록 행 `ContiPostListItem`(`schemas/board.py:60`)과 같은 필드 · 같은 값 규칙(곡 수 · 앞 3곡 제목 · `is_mine` 은 항상 true). 새 스키마를 만들지 말고 재사용하는 것을 기본으로 한다 — 다르게 가면 설계가 근거를 적는다
-5. **글 수**: 탭 옆 숫자를 그릴 수 있게 전체 개수를 준다(목록 길이로 충분하면 그것으로 — 설계가 정한다)
-6. **응답에 교회 · 팀 · 파일 · 작성자 id · 이메일이 없다** — `ContiPostListItem` docstring 과 같은 규칙
+1. **본인 글만**: 로그인한 계정(팀 없음 · 여러 팀 포함)이 작성자(`conti_posts.author_id` = 요청한 계정)인 글만 내릴 수 있다. 인증 의존성 · 401 은 `GET /conti-posts/mine` 과 같다(`get_signed_in_user`). 경로 · 메서드 · 응답 코드는 설계가 정한다(공개 API — 설계 게이트에서 사람이 본다)
+2. **남의 글 · 없는 글 · 형식이 틀린 id**: 거절한다. 상태 코드(403 vs 404)는 결정 필요 12
+3. **내린 뒤**: 그 글이 `GET /conti-posts`(게시판 목록) · `GET /conti-posts/{post_id}`(상세, 404) · `GET /conti-posts/mine` · 게시판의 절기별 개수 · 글 있는 달 · 신고(`POST /conti-posts/{post_id}/reports`, 404) · 가져오기(`/teams/{team_id}/conti-posts/{post_id}/import-plan/…` · `/import`) 어디에서도 보이지 않고 쓸 수 없다
+4. **이미 가져간 콘티는 그대로**: 다른 팀이 이 글을 가져가 만든 곡 · 악보 · 주차는 내리기 영향이 없다(가져오기는 복사 — 아래 사실)
+5. **같은 글을 두 번 내리면**: 두 번째 응답을 설계가 정한다(멱등 성공 vs 404) — 근거와 함께
+6. **신고로 숨겨진 내 글**: 내리기 대상이 아니다(10.1 결정 — 작성자도 보지 못한다). 응답은 요구 2 의 "없는 글" 과 같게 한다 — 숨김 여부가 응답으로 새지 않는다
 7. 라우트 분류: `backend/tests/test_leader_only.py` 의 `SIGNED_IN_ONLY_BOARD_ROUTES`(`:213`)와 `backend/tests/test_church_isolation.py` 의 `NON_DATA_ROUTES`(`:39`)에 기존 게시판 라우트와 같은 방식으로 넣는다
-8. 로직은 `services/board.py` 에, 라우터는 파싱 · 응답만(`routes/board.py` 관례)
-9. 커밋된 테스트: 내 글만(남의 글 · 탈퇴 작성자 글 제외) · 0개(빈 목록 200) · 정렬(서로 다른 예배일 · 같은 예배일 두 글) · 행 필드(곡 수 · 앞 3곡, 0곡 · 5곡) · `is_mine` true · 401 · 응답 키에 요구 6 의 필드가 없음 · 팀 없는 계정 200 · 숨겨진 글 처리(요구 10 결정대로)
+8. 로직은 `services/board.py` 에, 라우터는 파싱 · 응답만(`routes/board.py` 관례 — 서비스가 예외를 던지고 라우터가 상태 코드로 바꾼다, 예: `report_post` `:197`)
+9. 커밋된 테스트: 본인 글 내리기 성공 · 내린 뒤 요구 3 의 각 경로 · 남의 글(작성자 탈퇴로 `author_id` NULL 인 글 포함) · 없는 id · 형식이 틀린 id · 숨겨진 내 글 · 두 번 내리기 · 401 · 팀 없는 계정 · 가져간 팀의 곡 · 악보 행 수 불변 · 결정 10 에 따라 `conti_post_songs` · `conti_post_reports` 행이 어떻게 되는지
 
 결정 필요 (설계가 `[결정]` 으로 올린다 — 런처가 정하지 않았다):
-10. **신고로 숨겨진 내 글(`hidden_at` NOT NULL)** 을 내 글 목록에 넣는가, 넣으면 숨김 여부를 응답에 표시하는가. 게시판 목록 · 상세는 숨긴 글을 뺀다(`services/board.py:98` · `:242`). 10.2 내리기(삭제 vs 숨김 표시)와 맞물리므로 선택지마다 10.2 에서 무엇이 바뀌는지 적는다
-11. **페이지네이션 유무** — 운영 게시글은 우리 교회 1개로 알려져 있어(2026-12-17 진성 확인 · SSM 미측정) 상한 미측정. 필요하다고 보면 근거와 함께
+10. **내리기 방식** — 선택지마다 아래를 적는다: 스키마 변경 여부(있으면 마이그레이션 revision · up/down · 운영 행 처리) · `conti_post_reports` 행이 어떻게 되는가(신고 기록이 사라지는가) · 게시판 목록 · 상세 · 신고 · 가져오기 쿼리를 몇 곳 고쳐야 하는가 · 나중에 되살리기가 가능한가
+   - (a) 행 삭제 — `conti_post_songs` · `conti_post_reports` 가 FK `ON DELETE CASCADE` 로 함께 지워진다(아래 사실). 신고가 쌓이던 글을 작성자가 지워 신고 기록을 없앨 수 있다
+   - (b) `hidden_at` 재사용 — 스키마 변경 없음. 대신 "신고로 숨김" 과 "작성자가 내림" 이 구분되지 않는다(`hidden_at` 은 "신고 임계 도달 시 한 번 설정" 이라는 주석 — `models.py:386`)
+   - (c) 새 칸(예: `removed_at`) — 마이그레이션 필요. 두 상태가 구분된다
+11. (결정 10 이 a 가 아니면) 내린 글의 **보관 기한** — 영구 보관인가, 정리 작업은 범위 밖인가
+12. **남의 글에 대한 상태 코드** — 403(남의 글임을 알려 줌) vs 404(존재 여부를 숨김). 게시판 상세는 누구나 볼 수 있는 글이라 존재 자체는 비밀이 아니다 — 그래도 하나를 고른 근거를 적는다
 
 사실 (2026-12-18 런처 세션 코드 확인):
-- 테이블 `conti_posts`(`author_id` SET NULL · `hidden_at` nullable — `models.py:356-389`) · `conti_post_songs`(`models.py:398`). `author_id` 에 인덱스 `ix_conti_posts_author_id` 가 이미 있다(`models.py:380` `index=True` · `alembic/versions/e8b4d2f6a1c9_add_conti_posts.py:61`) — 이번 과제는 **스키마 변경 없음**
-- 게시판 라우터 `board_router`(prefix `/conti-posts`, `routes/board.py`) · 목록 `list_posts`(`:156`) → `list_conti_posts`(`services/board.py:229`) · 행 빌더 `conti_post_list_item`(`services/board.py:213`) · 상세 `read_post`(`:169`, 경로 `/{post_id}` — 새 경로가 `/conti-posts/<고정 문자열>` 이면 이 경로와의 매칭 순서를 확인할 것)
-- 계정 단위 라우트 선례: `/auth/me` · `/auth/nickname`(`routes/auth.py`) · 내 팀(`routes/team.py:49` 주석)
-- 프론트 마이페이지 `/account`(`App.jsx:122` · `pages/account-page`) — 이번 과제에서는 건드리지 않는다
+- `conti_posts`(`models.py:356-396`): `author_id` SET NULL · `hidden_at` nullable(주석 "NULL = shown. Set once, by the report that meets the threshold; never cleared here"). `songs` relationship 은 `cascade="all, delete-orphan"` · `passive_deletes=True`
+- `conti_post_songs.post_id` FK `ON DELETE CASCADE`(`models.py:406-408`) · `conti_post_reports.post_id` FK `ON DELETE CASCADE`(`models.py:430-434`) · 신고 행은 `reporter_id` SET NULL · `(post_id, reporter_id)` 유니크
+- `ContiPostSong` 은 곡 제목을 **복사**한다 — songs · scores 로 FK 가 없다(`models.py:398-401` docstring). 가져오기 `services/conti_import.py` 도 `ContiPost` 를 읽어 팀 쪽에 새 행을 만든다(`:95` · `:115`) — 가져간 쪽에서 게시글로 가는 FK 는 `models.py` 에 없다(`post_id` 를 가진 테이블은 위 두 개뿐, grep 실측)
+- 숨김 판정이 들어간 곳: `get_conti_post`(`services/board.py:97-104`) · `report_conti_post`(`:165`) · `list_conti_posts`(`:246`) · `list_my_conti_posts`(`:283`). 결정 10 이 (c) 면 이 네 곳과 가져오기 경로 모두가 대상이다 — 하나라도 빠지면 내린 글이 새어 나간다
+- 라우트: `board_router`(prefix `/conti-posts`) — `GET ""`(`:157`) · `GET /mine`(`:171`, `/{post_id}` 위) · `GET /{post_id}`(`:180`) · `POST /{post_id}/reports`(`:197`, 레이트 제한 `CONTI_POST_REPORT_LIMIT` 10/minute — `rate_limit.py:120`). 삭제 라우트 선례: `DELETE /songs/{song_id}` 204(`routes/song.py:121`) · `DELETE /scores/{score_id}` 204(`routes/score.py:380`)
+- 프론트 마이페이지 `/account` — 이번 과제에서는 건드리지 않는다(10.3)
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 게시글 내리기(10.2) · 프론트 마이페이지 재구성(10.3) · 배포(10.4)
-- 댓글(2단계) · 팀 [나가기] · 교회 주소 · 카카오맵 링크(사람 결정 2026-12-18 — 넣지 않는다)
-- Flutter 앱 · `GET /scores` · 게시판 목록 · 상세의 기존 동작 변경
+- 프론트 마이페이지 재구성 · [내리기] 버튼 · 확인창(10.3) · 배포(10.4)
+- 내린 글 되살리기 UI · 관리자 화면 · 신고로 숨겨진 글을 작성자에게 보여 주기(10.1 결정)
+- 댓글(2단계) · 팀 [나가기] · 게시글 수정
+- Flutter 앱 · `GET /scores` · 게시판 목록 · 상세의 숨김 규칙 자체 변경
 
 알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:703` 근처 "상자가 커지면 배율 표시도 따라가야 한다" — 부하가 높을 때만 실패. 이 과제의 회귀로 판정하지 않는다
 
