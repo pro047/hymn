@@ -43,8 +43,8 @@ export function moveImportRow(rows: ImportRow[], from: number, to: number): Impo
   return next;
 }
 
-export function toImportBody(weekOf: string, rows: ImportRow[], hasExisting: boolean): ImportBody {
-  if (!hasExisting) return { week_of: weekOf, order: null };
+/** Always the order shown: on an empty week too, or a move made there is lost. */
+export function toImportBody(weekOf: string, rows: ImportRow[]): ImportBody {
   return {
     week_of: weekOf,
     order: rows.map((row) =>

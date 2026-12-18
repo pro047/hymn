@@ -497,6 +497,23 @@ def test_importing_without_an_order_should_append_in_post_order(leader, author):
     assert [item["title"] for item in leader.conti_items(_week(2))] == ["엑스", "와이", "에이", "비"]
 
 
+# AC-16: an empty Sunday takes an order of new songs only (운영 2026-12-18 — the web now always sends one).
+def test_importing_into_an_empty_week_with_an_order_should_file_in_that_order(leader, author):
+    # Arrange
+    post_id = leader.world.post(author, ["에이", "비", "씨"])
+
+    # Act
+    response = leader.import_(
+        post_id,
+        _week(2),
+        order=[{"post_order_no": 3}, {"post_order_no": 1}, {"post_order_no": 2}],
+    )
+
+    # Assert
+    assert response.status_code == 200, response.text
+    assert [item["title"] for item in leader.conti_items(_week(2))] == ["씨", "에이", "비"]
+
+
 # AC-11
 @pytest.mark.parametrize(
     "shape",

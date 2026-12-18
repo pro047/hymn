@@ -347,20 +347,25 @@ describe("미리보기와 순서", () => {
     });
   });
 
-  // AC-32 — an empty week has nothing to keep in place: order is null.
-  it("AC-32 빈 주차면 가져올 곡만 그리고 POST 본문 order 가 null 이어야 한다", async () => {
+  // AC-32 — an empty week still sends the order the dialog shows (운영 2026-12-18: null dropped a drag).
+  it("AC-32 빈 주차에서 [아래로] 로 바꾼 순서가 POST 본문 order 에 그대로 실려야 한다", async () => {
+    // Arrange
     const fetchMock = importServer({
       plan: (_t, _p, weekOf) => reply(200, planBody(weekOf, { existing: [] })),
     });
     renderDialog({ initialWeekOf: "2026-12-20" });
     await rowsShown(["새 은혜", "새 평안"]);
 
+    // Act
+    fireEvent.click(within(rowOf("새 은혜")).getByRole("button", { name: /아래로/ }));
+    await rowsShown(["새 평안", "새 은혜"]);
     fireEvent.click(importButton());
 
+    // Assert
     await vi.waitFor(() => expect(importRequests(fetchMock)).toHaveLength(1));
     expect(importRequests(fetchMock)[0].body).toStrictEqual({
       week_of: "2026-12-20",
-      order: null,
+      order: [{ post_order_no: 3 }, { post_order_no: 1 }],
     });
   });
 
