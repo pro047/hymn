@@ -27,7 +27,7 @@ export function goneNotice(title: string): string {
 }
 
 export function removeConfirmText(title: string): string {
-  return `‘${title}’을 게시판에서 내립니다.`;
+  return `‘${title}’을 게시판에서 삭제합니다.`;
 }
 
 export function tabFromSearch(params: URLSearchParams): AccountTab {

@@ -72,7 +72,7 @@ export default function RemovePostDialog({ post, onClose, onRemoved, onGone }: P
         className="mx-auto w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-xl"
       >
         <h2 id="remove-post-title" className="text-xl font-semibold text-ink">
-          글 내리기
+          삭제
         </h2>
         <p className="text-ink-2">{removeConfirmText(post.title)}</p>
 
@@ -92,7 +92,7 @@ export default function RemovePostDialog({ post, onClose, onRemoved, onGone }: P
             disabled={submitting}
             onClick={handleRemove}
           >
-            {submitting ? "내리는 중…" : "내리기"}
+            {submitting ? "삭제하는 중…" : "삭제"}
           </Button>
         </div>
       </div>

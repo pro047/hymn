@@ -74,7 +74,7 @@ export const BOARD_REPORT_FAILED = "신고하지 못했습니다.";
 export const BOARD_IMPORT_PLAN_FAILED = "가져올 곡을 확인하지 못했습니다.";
 export const BOARD_IMPORT_FAILED = "가져오지 못했습니다.";
 export const MY_POSTS_FAILED = "내 글을 불러오지 못했습니다.";
-export const POST_REMOVE_FAILED = "글을 내리지 못했습니다.";
+export const POST_REMOVE_FAILED = "글을 삭제하지 못했습니다.";
 const NETWORK_FAILED = "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
 
 type Json = Record<string, unknown>;

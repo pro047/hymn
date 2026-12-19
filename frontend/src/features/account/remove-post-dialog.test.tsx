@@ -46,9 +46,9 @@ function renderDialog() {
   return { onClose, onRemoved, onGone };
 }
 
-const dialog = () => screen.getByRole("dialog", { name: "글 내리기" });
+const dialog = () => screen.getByRole("dialog", { name: "삭제" });
 const confirmButton = () =>
-  within(dialog()).getByRole("button", { name: /^내리(기|는 중…)$/ }) as HTMLButtonElement;
+  within(dialog()).getByRole("button", { name: /^삭제(하는 중…)?$/ }) as HTMLButtonElement;
 const cancelButton = () =>
   within(dialog()).getByRole("button", { name: "취소" }) as HTMLButtonElement;
 
@@ -69,18 +69,18 @@ afterEach(() => {
   localStorage.clear();
 });
 
-describe("내리기 확인 대화상자", () => {
-  // AC-117
-  it("AC-117 제목·본문·취소·내리기 버튼을 보여주고 열기만으로는 요청이 0건이어야 한다", () => {
+describe("삭제 확인 대화상자", () => {
+  // AC-117 · AC-127 · AC-128 · AC-129 — title, body and confirm button read 삭제.
+  it("AC-117 제목·본문·취소·삭제 버튼을 보여주고 열기만으로는 요청이 0건이어야 한다", () => {
     mockDelete({ status: 204 });
 
     renderDialog();
 
     expect(dialog().getAttribute("aria-modal")).toBe("true");
-    expect(within(dialog()).getByRole("heading", { name: "글 내리기" })).toBeTruthy();
-    expect(within(dialog()).getByText("‘대림절 셋째 주일’을 게시판에서 내립니다.")).toBeTruthy();
+    expect(within(dialog()).getByRole("heading", { name: "삭제" })).toBeTruthy();
+    expect(within(dialog()).getByText("‘대림절 셋째 주일’을 게시판에서 삭제합니다.")).toBeTruthy();
     expect(cancelButton().disabled).toBe(false);
-    expect(confirmButton().textContent).toBe("내리기");
+    expect(confirmButton().textContent).toBe("삭제");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -156,14 +156,14 @@ describe("내리기 확인 대화상자", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  // AC-118
-  it("AC-118 요청 중에는 내리는 중… · 두 버튼 비활성이고 Esc·바깥 클릭에 닫히지 않아야 한다", async () => {
+  // AC-118 · AC-129
+  it("AC-118 요청 중에는 삭제하는 중… · 두 버튼 비활성이고 Esc·바깥 클릭에 닫히지 않아야 한다", async () => {
     mockDelete("pending");
     const { onClose } = renderDialog();
 
     await confirm();
 
-    expect(confirmButton().textContent).toBe("내리는 중…");
+    expect(confirmButton().textContent).toBe("삭제하는 중…");
     expect(confirmButton().disabled).toBe(true);
     expect(cancelButton().disabled).toBe(true);
 
@@ -177,7 +177,7 @@ describe("내리기 확인 대화상자", () => {
   });
 
   // AC-118
-  it("AC-118 요청 중 내리기를 다시 눌러도 DELETE 가 추가로 나가지 않아야 한다", async () => {
+  it("AC-118 요청 중 삭제를 다시 눌러도 DELETE 가 추가로 나가지 않아야 한다", async () => {
     mockDelete("pending");
     renderDialog();
 
@@ -188,7 +188,7 @@ describe("내리기 확인 대화상자", () => {
   });
 
   // AC-118 — what the confirm button sends.
-  it("AC-118 내리기를 누르면 글 id 를 인코딩한 주소로 DELETE 를 1건 보내야 한다", async () => {
+  it("AC-118 삭제를 누르면 글 id 를 인코딩한 주소로 DELETE 를 1건 보내야 한다", async () => {
     mockDelete({ status: 204 });
     renderDialog();
 
@@ -224,7 +224,7 @@ describe("내리기 확인 대화상자", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  // AC-122
+  // AC-122 · AC-129 — the confirm button reads 삭제 again after a failure.
   it("AC-122 네트워크 실패면 대화상자에 네트워크 문구를 보이고 버튼이 다시 활성이어야 한다", async () => {
     mockDelete("network");
     const { onClose, onRemoved, onGone } = renderDialog();
@@ -232,7 +232,7 @@ describe("내리기 확인 대화상자", () => {
     await confirm();
 
     expect(within(dialog()).getByText(NETWORK_MESSAGE)).toBeTruthy();
-    expect(confirmButton().textContent).toBe("내리기");
+    expect(confirmButton().textContent).toBe("삭제");
     expect(confirmButton().disabled).toBe(false);
     expect(cancelButton().disabled).toBe(false);
     expect(onClose).not.toHaveBeenCalled();

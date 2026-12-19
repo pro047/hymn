@@ -84,14 +84,16 @@ describe("isGoneOnServer", () => {
 });
 
 describe("문구", () => {
-  // AC-123
+  // AC-123 · AC-131 — the 404 notice keeps its wording.
   it("AC-123 goneNotice 는 제목을 ‘’ 로 감싼 안내여야 한다", () => {
     expect(goneNotice("대림절 셋째 주일")).toBe("‘대림절 셋째 주일’ 글은 이미 게시판에 없습니다.");
   });
 
-  // AC-123
+  // AC-123 · AC-128
   it("AC-123 removeConfirmText 는 제목을 ‘’ 로 감싼 확인 문구여야 한다", () => {
-    expect(removeConfirmText("대림절 셋째 주일")).toBe("‘대림절 셋째 주일’을 게시판에서 내립니다.");
+    expect(removeConfirmText("대림절 셋째 주일")).toBe(
+      "‘대림절 셋째 주일’을 게시판에서 삭제합니다."
+    );
   });
 });
 

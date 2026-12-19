@@ -98,7 +98,7 @@ export default function MyPostsPanel({ state, onDrop }: Props) {
                 {worshipDateLabel(post.worshipDate)}
               </span>
               <Button type="button" variant="outline" size="sm" onClick={() => openDialog(post)}>
-                내리기
+                삭제
               </Button>
             </li>
           ))}

@@ -96,7 +96,7 @@ const titles = () =>
   within(list())
     .getAllByRole("listitem")
     .map((item) => within(item).getByRole("link").textContent);
-const dialog = () => screen.getByRole("dialog", { name: "글 내리기" });
+const dialog = () => screen.getByRole("dialog", { name: "삭제" });
 
 /** Opens the posts tab and waits for the list. */
 async function openPosts() {
@@ -110,9 +110,9 @@ async function removeRow(title: string) {
     .getAllByRole("listitem")
     .find((candidate) => candidate.textContent?.includes(title));
   if (!item) throw new Error(`no row titled ${title}`);
-  fireEvent.click(within(item).getByRole("button", { name: "내리기" }));
+  fireEvent.click(within(item).getByRole("button", { name: "삭제" }));
   await act(async () => {
-    fireEvent.click(within(dialog()).getByRole("button", { name: "내리기" }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: "삭제" }));
   });
 }
 
@@ -163,9 +163,9 @@ describe("내 글 탭의 글 수", () => {
   });
 });
 
-describe("내리기", () => {
-  // AC-119
-  it("AC-119 두 번째 행을 내리면 그 행만 빠지고 글 수가 2 로 줄어야 한다", async () => {
+describe("삭제", () => {
+  // AC-119 · AC-126
+  it("AC-119 두 번째 행을 삭제하면 그 행만 빠지고 글 수가 2 로 줄어야 한다", async () => {
     mockServer();
     renderScreen();
     await openPosts();
@@ -185,7 +185,7 @@ describe("내리기", () => {
   });
 
   // AC-119 — the list is not asked for again after a removal.
-  it("AC-119 내린 뒤 목록을 다시 요청하지 않아야 한다", async () => {
+  it("AC-119 삭제한 뒤 목록을 다시 요청하지 않아야 한다", async () => {
     mockServer();
     renderScreen();
     await openPosts();
@@ -197,7 +197,7 @@ describe("내리기", () => {
   });
 
   // AC-120
-  it("AC-120 하나뿐인 글을 내리면 올린 콘티 없음과 내 글 0 이어야 한다", async () => {
+  it("AC-120 하나뿐인 글을 삭제하면 올린 콘티 없음과 내 글 0 이어야 한다", async () => {
     mockServer({ mine: { status: 200, body: { posts: [THREE[0]] } } });
     renderScreen();
     await openPosts();
@@ -210,8 +210,8 @@ describe("내리기", () => {
     expect(screen.queryByRole("list", { name: "내 글" })).toBeNull();
   });
 
-  // AC-121 — gone on the server already: drop the row and say so.
-  it("AC-121 내리기 응답이 404 면 그 행을 빼고 글 수를 줄이고 이미 없다고 알려야 한다", async () => {
+  // AC-121 · AC-131 — gone on the server already: drop the row and say so (notice unchanged).
+  it("AC-121 삭제 응답이 404 면 그 행을 빼고 글 수를 줄이고 이미 없다고 알려야 한다", async () => {
     mockServer({ remove: { status: 404, body: { detail: NOT_FOUND_MESSAGE } } });
     renderScreen();
     await openPosts();
@@ -228,7 +228,7 @@ describe("내리기", () => {
   });
 
   // AC-121 — the notice is cleared when the next removal is opened.
-  it("AC-121 다음 내리기를 열면 404 안내가 지워져야 한다", async () => {
+  it("AC-121 다음 삭제를 열면 404 안내가 지워져야 한다", async () => {
     mockServer({ remove: { status: 404, body: { detail: NOT_FOUND_MESSAGE } } });
     renderScreen();
     await openPosts();
@@ -236,14 +236,14 @@ describe("내리기", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     const item = within(list()).getAllByRole("listitem")[0];
-    fireEvent.click(within(item).getByRole("button", { name: "내리기" }));
+    fireEvent.click(within(item).getByRole("button", { name: "삭제" }));
 
     expect(dialog()).toBeTruthy();
     expect(within(panel()).queryByText(/이미 게시판에 없습니다/)).toBeNull();
   });
 
   // AC-122
-  it("AC-122 내리기가 네트워크 오류면 대화상자에 문구를 보이고 행·글 수가 그대로여야 한다", async () => {
+  it("AC-122 삭제가 네트워크 오류면 대화상자에 문구를 보이고 행·글 수가 그대로여야 한다", async () => {
     mockServer({ remove: "network" });
     renderScreen();
     await openPosts();
@@ -251,7 +251,7 @@ describe("내리기", () => {
     await removeRow("대림절 셋째 주일");
 
     expect(within(dialog()).getByText(NETWORK_MESSAGE)).toBeTruthy();
-    const confirm = within(dialog()).getByRole("button", { name: "내리기" }) as HTMLButtonElement;
+    const confirm = within(dialog()).getByRole("button", { name: "삭제" }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(false);
     expect(titles()).toEqual(["대림절 넷째 주일", "대림절 셋째 주일", "부활 주일"]);
     expect(screen.getByRole("tab", { name: /^내 글\s*3$/ })).toBeTruthy();
@@ -259,7 +259,7 @@ describe("내리기", () => {
   });
 
   // AC-122
-  it("AC-122 내리기가 500 이면 대화상자에 서버 문구를 보이고 행·글 수가 그대로여야 한다", async () => {
+  it("AC-122 삭제가 500 이면 대화상자에 서버 문구를 보이고 행·글 수가 그대로여야 한다", async () => {
     mockServer({ remove: { status: 500, body: { detail: "서버 오류가 났습니다." } } });
     renderScreen();
     await openPosts();
@@ -267,21 +267,21 @@ describe("내리기", () => {
     await removeRow("부활 주일");
 
     expect(within(dialog()).getByText("서버 오류가 났습니다.")).toBeTruthy();
-    const confirm = within(dialog()).getByRole("button", { name: "내리기" }) as HTMLButtonElement;
+    const confirm = within(dialog()).getByRole("button", { name: "삭제" }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(false);
     expect(titles()).toEqual(["대림절 넷째 주일", "대림절 셋째 주일", "부활 주일"]);
     expect(screen.getByRole("tab", { name: /^내 글\s*3$/ })).toBeTruthy();
   });
 
   // AC-122 — retrying after a failure sends a second DELETE and can succeed.
-  it("AC-122 실패 뒤 다시 내리기를 누르면 DELETE 가 한 번 더 나가야 한다", async () => {
+  it("AC-122 실패 뒤 다시 삭제를 누르면 DELETE 가 한 번 더 나가야 한다", async () => {
     mockServer({ remove: "network" });
     renderScreen();
     await openPosts();
     await removeRow("부활 주일");
 
     await act(async () => {
-      fireEvent.click(within(dialog()).getByRole("button", { name: "내리기" }));
+      fireEvent.click(within(dialog()).getByRole("button", { name: "삭제" }));
     });
 
     expect(calls("DELETE", /\/conti-posts\//)).toHaveLength(2);

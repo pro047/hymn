@@ -83,8 +83,8 @@ describe("내 글 목록", () => {
     expect(items[1].textContent).toContain("부활 주일");
   });
 
-  // AC-114
-  it("AC-114 행마다 제목·곡 미리보기·곡 수·예배일·내리기를 보여주고 작성자는 없어야 한다", () => {
+  // AC-114 · AC-126 — every row has a button named exactly 삭제.
+  it("AC-114 행마다 제목·곡 미리보기·곡 수·예배일·삭제를 보여주고 작성자는 없어야 한다", () => {
     renderPanel({ status: "ready", posts: [NEWER, OLDER] });
 
     const [first, second] = rows();
@@ -94,7 +94,7 @@ describe("내 글 목록", () => {
     ).toBeTruthy();
     expect(within(first).getByText("5곡")).toBeTruthy();
     expect(within(first).getByText("2026년 12월 20일")).toBeTruthy();
-    expect(within(first).getByRole("button", { name: "내리기" })).toBeTruthy();
+    expect(within(first).getByRole("button", { name: "삭제" })).toBeTruthy();
 
     expect(within(second).getByRole("link", { name: "부활 주일" })).toBeTruthy();
     // Every title shown: no trailing ellipsis.
@@ -123,14 +123,14 @@ describe("내 글 목록", () => {
   });
 
   // AC-114 — only the title is a link: the row's button must not sit inside one.
-  it("AC-114 제목은 /board 링크이고 내리기 버튼은 링크 밖에 있어야 한다", () => {
+  it("AC-114 제목은 /board 링크이고 삭제 버튼은 링크 밖에 있어야 한다", () => {
     renderPanel({ status: "ready", posts: [NEWER, OLDER] });
 
     const [first] = rows();
     const link = within(first).getByRole("link", { name: "대림절 넷째 주일" });
     expect(link.getAttribute("href")).toBe("/board");
     expect(within(first).getAllByRole("link")).toHaveLength(1);
-    expect(within(first).getByRole("button", { name: "내리기" }).closest("a")).toBeNull();
+    expect(within(first).getByRole("button", { name: "삭제" }).closest("a")).toBeNull();
   });
 
   // AC-114 — the board reads this state to open that month and select that post.
@@ -157,7 +157,7 @@ describe("내 글 목록", () => {
 });
 
 describe("내 글 빈 목록", () => {
-  // AC-115
+  // AC-115 · AC-126 — no rows, no 삭제 button.
   it("AC-115 0개면 올린 콘티 없음과 게시판 링크, 글 수 0 을 보여줘야 한다", () => {
     const { container } = renderPanel({ status: "ready", posts: [] });
 
@@ -165,7 +165,7 @@ describe("내 글 빈 목록", () => {
     const link = screen.getByRole("link", { name: "게시판에 콘티 올리기" });
     expect(link.getAttribute("href")).toBe("/board");
     expect(container.textContent).toMatch(/게시한 콘티\s*0/);
-    expect(screen.queryByRole("button", { name: "내리기" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "삭제" })).toBeNull();
   });
 });
 
@@ -194,15 +194,15 @@ describe("내 글 불러오는 중 · 실패", () => {
   });
 });
 
-describe("내리기 열기", () => {
-  // AC-117 — opening the dialog is local: no request, no drop.
-  it("AC-117 행의 내리기를 누르면 그 글 제목의 대화상자가 열리고 요청·onDrop 이 0건이어야 한다", () => {
+describe("삭제 열기", () => {
+  // AC-117 · AC-126 · AC-127 · AC-128 — opening the dialog is local: no request, no drop.
+  it("AC-117 행의 삭제를 누르면 그 글 제목의 대화상자가 열리고 요청·onDrop 이 0건이어야 한다", () => {
     const { onDrop } = renderPanel({ status: "ready", posts: [NEWER, OLDER] });
 
-    fireEvent.click(within(rows()[1]).getByRole("button", { name: "내리기" }));
+    fireEvent.click(within(rows()[1]).getByRole("button", { name: "삭제" }));
 
-    const dialog = screen.getByRole("dialog", { name: "글 내리기" });
-    expect(within(dialog).getByText("‘부활 주일’을 게시판에서 내립니다.")).toBeTruthy();
+    const dialog = screen.getByRole("dialog", { name: "삭제" });
+    expect(within(dialog).getByText("‘부활 주일’을 게시판에서 삭제합니다.")).toBeTruthy();
     expect(vi.mocked(fetch)).not.toHaveBeenCalled();
     expect(onDrop).not.toHaveBeenCalled();
   });
@@ -210,10 +210,10 @@ describe("내리기 열기", () => {
   // AC-117
   it("AC-117 대화상자에서 취소하면 닫히고 행이 그대로여야 한다", () => {
     const { onDrop } = renderPanel({ status: "ready", posts: [NEWER, OLDER] });
-    fireEvent.click(within(rows()[0]).getByRole("button", { name: "내리기" }));
+    fireEvent.click(within(rows()[0]).getByRole("button", { name: "삭제" }));
 
     fireEvent.click(
-      within(screen.getByRole("dialog", { name: "글 내리기" })).getByRole("button", {
+      within(screen.getByRole("dialog", { name: "삭제" })).getByRole("button", {
         name: "취소",
       })
     );

@@ -967,13 +967,13 @@ describe("removeContiPost", () => {
     });
   });
 
-  // AC-105
-  it("AC-105 본문 없는 500 이면 내리기 실패 문구와 status 500 이어야 한다", async () => {
+  // AC-105 · AC-130
+  it("AC-105 본문 없는 500 이면 삭제 실패 문구와 status 500 이어야 한다", async () => {
     respond(500);
 
     const outcome = await removeContiPost("p1");
 
-    expect(POST_REMOVE_FAILED).toBe("글을 내리지 못했습니다.");
+    expect(POST_REMOVE_FAILED).toBe("글을 삭제하지 못했습니다.");
     expect(outcome).toMatchObject({
       ok: false,
       error: { status: 500, formError: POST_REMOVE_FAILED },
