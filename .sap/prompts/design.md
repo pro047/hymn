@@ -1,45 +1,29 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### M10 10.3 — 프론트 마이페이지 재구성 (2026-12-19, 사람 결정)
+#### M10 10.3b — 마이페이지 "내리기" 문구를 "삭제"로 (2026-12-19, 사람 결정)
 
-배경: M10 10.1 내 글 목록 `GET /conti-posts/mine`(`bde2d0c`) · 10.2 내리기 `DELETE /conti-posts/{post_id}` 204(`6612d28`)가 develop 에 있다(미릴리스). 이번 과제는 그 두 API 위에 마이페이지 `/account` 를 사람이 승인한 시안대로 다시 짜는 **프론트 과제**다 — 백엔드는 바꾸지 않는다. 시안(사람 y 2026-12-18, `c13ec7c`) = `docs/screens/style-linear.html` 의 `W17·W18 마이페이지 — 계정 탭`(`:442`) · `— 내 글 8개`(`:481`) · `— 내 글 0개`(`:505`) · `— 내리기 확인`(`:529`) 4개 섹션과 CSS `:209` 이하. 10.0 결정(사람): 탭 [계정 | 내 글] · 내 정보 카드는 이메일만 · 내 팀 행마다 교회 이름까지(주소 · 카카오 링크 없음).
+배경: M10 10.3 마이페이지 재구성(`91b247e`, 파이프라인 m10-mypage-web)이 develop 에 있다(미푸시). 실물 확인 뒤 사람이 정했다 — 사용자에게 이 동작은 되돌릴 수 없고 게시판에서 글이 사라지므로 "삭제"와 같다. 그래서 **화면 문구만** "내리기"에서 "삭제"로 바꾼다. 백엔드 동작(행을 지우지 않고 `removed_at` 을 채움, `services/board.py:209`)과 API(`DELETE /conti-posts/{post_id}`)는 그대로다.
 
 요구 (번호가 검증 기준이 된다):
-1. **탭**: `/account` 상단에 탭 [계정 | 내 글]. 기본은 계정. 내 글 탭 이름 옆에 글 수(시안 `내 글 8`). 탭은 `role="tablist"` · 선택된 탭 표시(시안 `.tab.on`)
-2. **계정 탭 — 시안 순서대로**: 내 정보(이메일) → 닉네임(기존 `NicknameSection`) → 내 팀(기존 `MyTeamsSection`, 이미 교회 이름을 그린다 — `my-teams-section.tsx:72`) → 비밀번호 변경(기존 폼) → 탈퇴(기존 `WithdrawSection`). 기존 섹션의 동작 · 테스트는 그대로 통과해야 한다
-3. **내 정보 — 이메일**: 로그인한 계정의 이메일을 보여 준다. 얻는 경로는 결정 필요 13
-4. **내 글 탭 — 목록**: `GET /conti-posts/mine` 의 `posts` 를 **서버가 준 순서 그대로** 그린다(서버가 예배일 최신순 — 프론트에서 다시 정렬하지 않는다). 제목 줄 "게시한 콘티 N · 예배일 최신순". 행 = 절기 점(`seasonDotClass`) · 제목 · 앞 곡 제목(`songsPreview`) · 곡 수(`songCountLabel`) · 예배일 "YYYY년 M월 D일"(`worshipDateLabel`) · [내리기] 버튼. 작성자 칸은 없다(전부 내 글). 기존 `lib/board.ts` 함수를 재사용한다
-5. **내 글 0개**: "올린 콘티 없음" + 게시판(`/board`)으로 가는 "게시판에 콘티 올리기" 링크(시안 `:505`)
-6. **목록 불러오기 실패 · 불러오는 중**: 실패하면 메시지를 보여 주고 빈 목록(요구 5)으로 오인되게 그리지 않는다. 글 수도 실패 때 0 으로 표시하지 않는다
-7. **내리기 확인창**: [내리기] → 대화상자 제목 "글 내리기" · 본문 "‘{제목}’을 게시판에서 내립니다." · [취소] [내리기](위험 색, 시안 `.btn.dngf`). Esc · 바깥 클릭 · [취소]는 닫는다 — 단 요청 중에는 닫히지 않는다(`report-post-dialog.jsx` 와 같은 규칙: 바깥 클릭은 누름도 바깥에서 시작해야 함)
-8. **내리기 성공(204)**: 대화상자가 닫히고 그 행이 목록에서 빠지며 글 수(탭 · 제목 줄)가 1 줄어든다. 마지막 1개를 내리면 요구 5 상태가 된다
-9. **내리기 실패 — 404**: 서버는 남의 글 · 숨겨진 글 · 이미 내린 글 · 없는 글에 같은 404 `게시글을 찾을 수 없습니다.` 를 준다(10.2 결정). 화면 처리는 결정 필요 14. **이 경우를 고정하는 커밋된 테스트가 반드시 있어야 한다**(사람이 정한 완료 조건)
-10. **내리기 실패 — 그 밖(네트워크 · 5xx · 401)**: 대화상자에 메시지를 보여 주고 행은 남긴다. 401 은 기존 `apiFetch` 의 세션 처리 그대로
-11. **API 클라이언트**: `api/board.ts` 에 내 글 목록 · 내리기 함수, `api/paths.ts` 에 경로(기존 `contiPost(postId)` `:81` 재사용 가능 여부는 설계가 본다). 응답 파싱은 기존 `toBoardListItem` 류 재사용 · 실패는 기존 `readApiError` · `NETWORK_FAILED` 관례
-12. 커밋된 테스트(vitest + Testing Library): 탭 전환 · 글 수 · 계정 탭 섹션 순서 · 이메일 · 목록 순서 그대로 · 0개 · 목록 실패 · 확인창 열기/취소/Esc/요청 중 안 닫힘 · 내리기 성공 뒤 행 · 글 수 · 마지막 1개 · **404** · 네트워크 실패 · API 클라이언트(경로 · 메서드 · 파싱)
+1. **행 버튼**: 내 글 행의 버튼 "내리기" → "삭제" (`features/account/my-posts-panel.tsx:101`)
+2. **확인창 제목**: "글 내리기" → "삭제" (`features/account/remove-post-dialog.tsx:75`). 대화상자의 접근성 이름(`aria-labelledby`)도 따라서 "삭제"가 된다
+3. **확인창 본문**: "‘{제목}’을 게시판에서 내립니다." → "‘{제목}’을 게시판에서 삭제합니다." (`lib/my-posts.ts:30` `removeConfirmText`). "게시판에서"는 남긴다 — 원본 콘티까지 지워진다는 오해를 막는다(사람 결정)
+4. **확인 버튼**: "내리기" → "삭제", 요청 중 "내리는 중…" → "삭제하는 중…" (`remove-post-dialog.tsx:95`). 위험 색 · 비활성 · Esc/바깥 클릭 규칙은 그대로
+5. **실패 문구**: `POST_REMOVE_FAILED` "글을 내리지 못했습니다." → "글을 삭제하지 못했습니다." (`api/board.ts:77`)
+6. **그대로 둘 것**: 404 안내 "‘{제목}’ 글은 이미 게시판에 없습니다." · 함수 · 훅 · 파일 · 컴포넌트 이름(`removePost` · `RemovePostDialog` 등) · API 경로 · 동작 전부
+7. **테스트**: 위 문자열을 단언하는 기존 테스트의 기대값을 새 문구로 맞춘다(동작 단언은 그대로). 테스트 제목 · describe 이름의 "내리기 · 내린 · 내리면"도 "삭제"로 맞춘다. 단언 수는 줄이지 않는다
+8. **잔여 0건**: 완료 뒤 `rg -n "내리|내립|내린" frontend/src` 결과가 0건이어야 한다("PDF 내려받기"는 "내려"라 이 검색에 걸리지 않는다 — 건드리지 않는다)
 
-결정 필요 (설계가 `[결정]` 으로 올린다 — 런처가 정하지 않았다):
-13. **이메일을 어디서 얻는가** — 지금 프론트는 이메일을 어디에도 들고 있지 않다(`lib/auth-storage.ts` 는 토큰만 · `API_PATHS.authMe` `paths.ts:45` 는 정의만 있고 쓰는 곳 0, grep 실측). (a) `GET /auth/me`(응답 `user.email` — `schemas/auth.py:259-267`, 레이트 제한 `ME_LIMIT` 60/minute `rate_limit.py:124`) — 백엔드 변경 없음 (b) 그 밖의 안 — 백엔드를 바꾸면 이 과제 범위(프론트만)를 넘으니 근거를 적는다
-14. **404 를 받았을 때 화면** — (a) 행을 목록에서 빼고 글 수를 줄인다(서버 기준 이미 보이지 않는 글) (b) 행을 남기고 메시지만 (c) 목록을 다시 불러온다. 어느 쪽이든 사용자에게 무엇을 보여 주는지(문구)를 적는다
-15. **탭 상태를 URL 에 남기는가** — (a) 남기지 않음(새로고침하면 계정 탭) (b) 쿼리 · 경로(예: `/account?tab=posts`). 게시판에서 "내 글" 로 바로 오는 링크가 지금은 없다(grep 으로 확인할 것)
-16. **내 글 행을 누르면** — 시안에는 동작 표시가 없다. (a) 아무 동작 없음 (b) 게시판 상세로 이동. 고른 근거를 적는다
-
-사실 (2026-12-19 런처 세션 코드 확인):
-- `/account` = `ProtectedAccountPage`(`App.jsx:73` · `:122`) → `<AccountPage nicknameSection={<NicknameSection />} teamsSection={<MyTeamsSection />} />`(`App.jsx:54`). `AccountPage`(`pages/account-page.tsx`, 208줄)는 슬롯 두 개 + 비밀번호 폼 카드 + `WithdrawSection`(`:204`)을 한 열로 쌓는다. 테스트 `pages/account-page.test.tsx`(288줄) · `features/account/*.test.tsx`
-- `components/ui/` 에 탭 컴포넌트가 없다(alert · badge · button · calendar · card · input · label · popover · separator). 대화상자는 각 기능이 `createPortal` 로 직접 그린다(`report-post-dialog.jsx`)
-- 게시판 목록 행: `features/board/components/post-list.jsx` · 표시 함수 `lib/board.ts`(`seasonDotClass` `:19` · `worshipDateLabel` `:74` · `songsPreview` `:78` · `songCountLabel` `:82`)
-- `GET /conti-posts/mine` 응답 `{"posts": [ContiPostListItem]}`(`schemas/board.py:60-78` — `id` · `title` · `worship_date` · `season` · `author_nickname` · `song_count` · `first_song_titles` · `is_mine` · `created_at`). 숨겨진 내 글 · 내린 글은 서버가 이미 뺀다
-- `DELETE /conti-posts/{post_id}` 204(`routes/board.py:220`) · 404 본문 `게시글을 찾을 수 없습니다.`
-- 게시판 라우트 `/board`(`App.jsx:127`)
-- 확인용 실물: 운영에는 두 API 가 없다(운영 head `a9d3e7c1b5f2`) — 파이프라인 검증은 vitest 로 끝나고, 화면 캡처는 완주 뒤 런처 세션이 따로 한다
+사실 (2026-12-19 런처 세션 rg 실측, develop `91b247e`):
+- 바꿀 화면 문자열은 위 5곳뿐이다: `my-posts-panel.tsx:101` · `remove-post-dialog.tsx:75` · `:95` · `lib/my-posts.ts:30` · `api/board.ts:77`
+- 단언하는 테스트: `features/account/account-screen.test.tsx` · `my-posts-panel.test.tsx` · `remove-post-dialog.test.tsx` · `lib/my-posts.test.ts` · `api/board.test.ts:971-976`
+- 확인용 실물은 완주 뒤 런처 세션이 확인창 라이트 · 다크 캡처로 한다
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 백엔드 · 스키마 · 마이그레이션 변경(10.1 · 10.2 로 끝남) · 배포(10.4)
-- 내린 글 되살리기 · 신고로 숨겨진 글을 작성자에게 보여 주기(10.1 결정) · 게시글 수정
-- 팀 [나가기] · 교회 주소 · 카카오 링크(10.0 결정) · 댓글(2단계)
-- 콘티 화면(W10)을 11-29 시안 쪽으로 되돌리기(별건, 나중에)
-- Flutter 앱 · `GET /scores`
-- 새 의존성(탭 · 대화상자 라이브러리 등) — 기존 패턴으로 만든다
+- 백엔드 · 스키마 · API · 동작 변경(soft delete 유지 — 10.2 결정)
+- 시안 `docs/screens/style-linear.html` · `.claude/plan-community.md` 문구 — 런처 세션이 따로 고친다
+- 삭제 되살리기 · 게시글 수정 · 내부 식별자 이름 바꾸기
+- 새 의존성
 
 알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:703` 근처 "상자가 커지면 배율 표시도 따라가야 한다" — 부하가 높을 때만 실패. 이 과제의 회귀로 판정하지 않는다
 
