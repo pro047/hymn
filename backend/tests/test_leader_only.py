@@ -218,6 +218,10 @@ SIGNED_IN_ONLY_BOARD_ROUTES = (
     ("GET", "/conti-posts"),
     # AC-28: reporting a post needs a signed-in account, not a team.
     ("POST", "/conti-posts/{post_id}/reports"),
+    # AC-13: the caller's own posts need a signed-in account, not a team.
+    ("GET", "/conti-posts/mine"),
+    # AC-11 (m10-post-remove): taking down one's own post needs a signed-in account, not a team.
+    ("DELETE", "/conti-posts/{post_id}"),
 )
 
 

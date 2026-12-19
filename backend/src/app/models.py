@@ -385,6 +385,9 @@ class ContiPost(Base):
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=naive_utc_now, nullable=False)
     # NULL = shown. Set once, by the report that meets the threshold; never cleared here.
     hidden_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
+    # NULL = up. Set once, by its author taking it down; the row and its songs
+    # and reports stay.
+    removed_at: Mapped[dt.datetime | None] = mapped_column(DateTime, nullable=True)
 
     author: Mapped["User | None"] = relationship()
     songs: Mapped[list["ContiPostSong"]] = relationship(

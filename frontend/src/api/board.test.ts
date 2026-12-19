@@ -10,11 +10,15 @@ import {
   BOARD_LIST_FAILED,
   BOARD_POST_FAILED,
   BOARD_REPORT_FAILED,
+  MY_POSTS_FAILED,
+  POST_REMOVE_FAILED,
   createContiPost,
   fetchBoardMonth,
   fetchBoardPost,
   fetchImportPlan,
+  fetchMyPosts,
   importContiPost,
+  removeContiPost,
   reportContiPost,
 } from "./board";
 import { API_PATHS } from "./paths";
@@ -802,5 +806,186 @@ describe("importContiPost", () => {
     const outcome = await importContiPost("t1", "p1", IMPORT_BODY);
 
     expect(outcome).toMatchObject({ ok: false, error: { formError: BOARD_IMPORT_FAILED } });
+  });
+});
+
+// The body GET /conti-posts/mine sends (backend schemas/board.py MyContiPostsResponse).
+const MINE_BODY = {
+  posts: [
+    listRow({ id: "m1", title: "부활 주일", worship_date: "2026-04-05", season: "easter" }),
+    listRow({
+      id: "m2",
+      title: "대림절 넷째 주일",
+      worship_date: "2026-12-20",
+      season: null,
+      is_mine: true,
+    }),
+  ],
+};
+
+describe("fetchMyPosts", () => {
+  // AC-102
+  it("AC-102 contiPostsMine 주소로 본문 없는 GET 을 한 번만 보내야 한다", async () => {
+    const fetchMock = respond(200, MINE_BODY);
+
+    await fetchMyPosts();
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(API_PATHS.contiPostsMine);
+    expect(String(url)).toMatch(/\/conti-posts\/mine$/);
+    expect((init?.method ?? "GET").toUpperCase()).toBe("GET");
+    expect(init?.body ?? null).toBeNull();
+  });
+
+  // AC-102 — the server's order is kept even when it is not sorted by date.
+  it("AC-102 200 이면 posts 를 받은 순서 그대로 camelCase 로 돌려줘야 한다", async () => {
+    respond(200, MINE_BODY);
+
+    const outcome = await fetchMyPosts();
+
+    expect(outcome).toStrictEqual({
+      ok: true,
+      posts: [
+        {
+          id: "m1",
+          title: "부활 주일",
+          worshipDate: "2026-04-05",
+          season: "easter",
+          authorNickname: "찬양",
+          songCount: 5,
+          firstSongTitles: ["a", "b", "c"],
+          isMine: false,
+        },
+        {
+          id: "m2",
+          title: "대림절 넷째 주일",
+          worshipDate: "2026-12-20",
+          season: null,
+          authorNickname: "찬양",
+          songCount: 5,
+          firstSongTitles: ["a", "b", "c"],
+          isMine: true,
+        },
+      ],
+    });
+  });
+
+  // AC-102 — no posts is a valid answer.
+  it("AC-102 posts 가 빈 배열이면 실패가 아니라 빈 목록이어야 한다", async () => {
+    respond(200, { posts: [] });
+
+    const outcome = await fetchMyPosts();
+
+    expect(outcome).toStrictEqual({ ok: true, posts: [] });
+  });
+
+  // AC-103
+  it("AC-103 500 에 detail 이 있으면 status 500 과 그 문구여야 한다", async () => {
+    respond(500, { detail: "서버 오류가 났습니다." });
+
+    const outcome = await fetchMyPosts();
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { status: 500, formError: "서버 오류가 났습니다." },
+    });
+  });
+
+  // AC-103
+  it("AC-103 본문 없는 500 이면 내 글 실패 문구여야 한다", async () => {
+    respond(500);
+
+    const outcome = await fetchMyPosts();
+
+    expect(MY_POSTS_FAILED).toBe("내 글을 불러오지 못했습니다.");
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { status: 500, formError: MY_POSTS_FAILED },
+    });
+  });
+
+  // AC-103
+  it.each([
+    ["본문 없음", undefined],
+    ["본문이 배열", []],
+    ["posts 없음", {}],
+    ["posts 가 객체", { posts: {} }],
+    ["행 하나의 is_mine 없음", { posts: [listRow(), listRow({ id: "p2", is_mine: undefined })] }],
+    ["행 하나의 worship_date 가 null", { posts: [listRow({ worship_date: null })] }],
+    ["행이 문자열", { posts: ["p1"] }],
+  ])("AC-103 200 이어도 %s 이면 내 글 실패 문구여야 한다", async (_label, body) => {
+    respond(200, body);
+
+    const outcome = await fetchMyPosts();
+
+    expect(outcome).toMatchObject({ ok: false, error: { formError: MY_POSTS_FAILED } });
+  });
+
+  // AC-103
+  it("AC-103 네트워크 예외면 throw 하지 않고 네트워크 문구와 status 0 이어야 한다", async () => {
+    failNetwork();
+
+    const outcome = await fetchMyPosts();
+
+    expect(outcome).toMatchObject({ ok: false, error: { status: 0, formError: NETWORK_MESSAGE } });
+  });
+});
+
+describe("removeContiPost", () => {
+  // AC-104
+  it("AC-104 글 id 를 인코딩한 contiPost 주소로 DELETE 를 한 번만 보내야 한다", async () => {
+    const fetchMock = respond(204);
+
+    await removeContiPost("a/b");
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe(API_PATHS.contiPost("a/b"));
+    expect(String(url)).toMatch(/\/conti-posts\/a%2Fb$/);
+    expect((init?.method ?? "GET").toUpperCase()).toBe("DELETE");
+  });
+
+  // AC-104 — respond(204) throws if the body is read.
+  it("AC-104 204 면 본문을 읽지 않고 ok:true 여야 한다", async () => {
+    respond(204);
+
+    const outcome = await removeContiPost("p1");
+
+    expect(outcome).toStrictEqual({ ok: true });
+  });
+
+  // AC-105
+  it("AC-105 404 면 status 404 와 서버 detail 문구여야 한다", async () => {
+    respond(404, { detail: NOT_FOUND_MESSAGE });
+
+    const outcome = await removeContiPost("p1");
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { status: 404, formError: NOT_FOUND_MESSAGE },
+    });
+  });
+
+  // AC-105 · AC-130
+  it("AC-105 본문 없는 500 이면 삭제 실패 문구와 status 500 이어야 한다", async () => {
+    respond(500);
+
+    const outcome = await removeContiPost("p1");
+
+    expect(POST_REMOVE_FAILED).toBe("글을 삭제하지 못했습니다.");
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: { status: 500, formError: POST_REMOVE_FAILED },
+    });
+  });
+
+  // AC-105
+  it("AC-105 네트워크 예외면 throw 하지 않고 네트워크 문구와 status 0 이어야 한다", async () => {
+    failNetwork();
+
+    const outcome = await removeContiPost("p1");
+
+    expect(outcome).toMatchObject({ ok: false, error: { status: 0, formError: NETWORK_MESSAGE } });
   });
 });

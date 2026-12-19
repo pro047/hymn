@@ -72,6 +72,12 @@ class ContiPostListItem(BaseModel):
     created_at: datetime
 
 
+class MyContiPostListResponse(BaseModel):
+    """The caller's own posts, newest worship date first. Rows are board rows."""
+
+    posts: list[ContiPostListItem]
+
+
 class ContiPostSeasonCounts(BaseModel):
     all: int
     easter: int

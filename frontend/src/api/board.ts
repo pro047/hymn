@@ -36,6 +36,8 @@ export type ReportReason = "ad" | "abuse" | "personal_info" | "other";
 export type ReportContiPostOutcome = { ok: true } | { ok: false; error: ApiError };
 export type BoardMonthOutcome = { ok: true; month: BoardMonth } | { ok: false; error: ApiError };
 export type BoardPostOutcome = { ok: true; post: BoardPost } | { ok: false; error: ApiError };
+export type MyPostsOutcome = { ok: true; posts: BoardListItem[] } | { ok: false; error: ApiError };
+export type RemoveContiPostOutcome = { ok: true } | { ok: false; error: ApiError };
 export type CreateContiPostBody = {
   /** Already trimmed. */
   title: string;
@@ -71,6 +73,8 @@ export const BOARD_CREATE_FAILED = "글을 올리지 못했습니다.";
 export const BOARD_REPORT_FAILED = "신고하지 못했습니다.";
 export const BOARD_IMPORT_PLAN_FAILED = "가져올 곡을 확인하지 못했습니다.";
 export const BOARD_IMPORT_FAILED = "가져오지 못했습니다.";
+export const MY_POSTS_FAILED = "내 글을 불러오지 못했습니다.";
+export const POST_REMOVE_FAILED = "글을 삭제하지 못했습니다.";
 const NETWORK_FAILED = "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
 
 type Json = Record<string, unknown>;
@@ -129,6 +133,14 @@ function toBoardMonth(body: unknown): BoardMonth | null {
   };
 }
 
+// One broken row fails the whole list: a silently shorter one would hide a post
+// its author came here to take down.
+function toMyPosts(body: unknown): BoardListItem[] | null {
+  if (!isObject(body) || !Array.isArray(body.posts)) return null;
+  const posts = body.posts.map(toListItem);
+  return posts.every((post) => post !== null) ? posts : null;
+}
+
 function toSong(song: unknown) {
   if (!isObject(song) || !isNumber(song.order_no) || !isString(song.title)) return null;
   return { orderNo: song.order_no, title: song.title };
@@ -184,6 +196,26 @@ export async function fetchBoardMonth(query: {
 export async function fetchBoardPost(postId: string): Promise<BoardPostOutcome> {
   const result = await getParsed(API_PATHS.contiPost(postId), toBoardPost, BOARD_POST_FAILED);
   return result.ok ? { ok: true, post: result.value } : result;
+}
+
+export async function fetchMyPosts(): Promise<MyPostsOutcome> {
+  const result = await getParsed(API_PATHS.contiPostsMine, toMyPosts, MY_POSTS_FAILED);
+  return result.ok ? { ok: true, posts: result.value } : result;
+}
+
+export async function removeContiPost(postId: string): Promise<RemoveContiPostOutcome> {
+  let response: Response;
+  try {
+    response = await apiFetch(API_PATHS.contiPost(postId), { method: "DELETE" });
+  } catch {
+    return { ok: false, error: toFormError(NETWORK_FAILED) };
+  }
+
+  if (!response.ok) {
+    return { ok: false, error: await readApiError(response, POST_REMOVE_FAILED, []) };
+  }
+  // 204: there is no body to read.
+  return { ok: true };
 }
 
 export async function createContiPost(

@@ -409,3 +409,38 @@ describe("팀원 화면", () => {
     );
   });
 });
+
+describe("마이페이지 탭 연결", () => {
+  // AC-125 — App wires /account to AccountScreen: the tabs are there and the
+  // posts list is asked for exactly once. fakeServer answers /conti-posts/mine
+  // with 200 [], which reads as a failed load, so the tab shows no number.
+  it("AC-125 로그인 상태에서 /account 는 계정·내 글 탭을 보여주고 내 글을 1번만 읽어야 한다", async () => {
+    signIn();
+    const fetchMock = fakeServer();
+
+    renderAt("/account");
+
+    const tablist = await screen.findByRole("tablist", { name: "마이페이지" });
+    expect(within(tablist).getByRole("tab", { name: "계정" })).toBeTruthy();
+    expect(within(tablist).getByRole("tab", { name: /^내 글$/ })).toBeTruthy();
+    await vi.waitFor(() =>
+      expect(calledUrls(fetchMock).some((url) => url.endsWith("/conti-posts/mine"))).toBe(true)
+    );
+    await settle();
+    expect(calledUrls(fetchMock).filter((url) => url.endsWith("/conti-posts/mine"))).toHaveLength(
+      1
+    );
+  });
+
+  // AC-110 — the address picks the tab through the real route too.
+  it("AC-110 로그인 상태에서 /account?tab=posts 는 내 글 탭이 선택된 채 열려야 한다", async () => {
+    signIn();
+    fakeServer();
+
+    renderAt("/account?tab=posts");
+
+    const postsTab = await screen.findByRole("tab", { name: /^내 글/ });
+    expect(postsTab.getAttribute("aria-selected")).toBe("true");
+    expect(screen.queryByRole("heading", { name: "비밀번호 변경" })).toBeNull();
+  });
+});

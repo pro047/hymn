@@ -21,6 +21,7 @@ from app.schemas.board import (
     ContiPostResponse,
     ContiPostSeasonCounts,
     ContiPostSongItem,
+    MyContiPostListResponse,
 )
 from app.services.conti import list_week_entries
 from app.services.song import normalize_week_date
@@ -29,13 +30,19 @@ from app.services.song import normalize_week_date
 HIDE_MIN_REPORTERS = 2
 HIDE_MIN_TEAMS = 2
 
+# The board's order, shared by the month list and the caller's own list.
+NEWEST_FIRST = (ContiPost.worship_date.desc(), ContiPost.created_at.desc(), ContiPost.id.desc())
+
+# What every reader of the board sees: neither hidden by reports nor taken down.
+SHOWN = (ContiPost.hidden_at.is_(None), ContiPost.removed_at.is_(None))
+
 
 class NicknameRequiredError(Exception):
     """The board shows authors by nickname, and this account has none."""
 
 
 class PostNotFoundError(Exception):
-    """No such post: missing, not an id, or hidden."""
+    """No such post: missing, not an id, hidden, or removed."""
 
 
 class OwnPostReportError(Exception):
@@ -90,12 +97,18 @@ def _is_id(post_id: str) -> bool:
     return True
 
 
+def is_shown(post: ContiPost) -> bool:
+    """The row form of SHOWN."""
+    return post.hidden_at is None and post.removed_at is None
+
+
 def get_conti_post(session: Session, post_id: str) -> ContiPost | None:
-    """None for a hidden post too: it must not be told apart from a missing one."""
+    """None for a hidden or removed post too: neither may be told apart from a
+    missing one."""
     if not _is_id(post_id):
         return None
     post = session.get(ContiPost, post_id)
-    if post is None or post.hidden_at is not None:
+    if post is None or not is_shown(post):
         return None
     return post
 
@@ -158,7 +171,7 @@ def report_conti_post(session: Session, *, reporter: User, post_id: str, reason:
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if post is None or post.hidden_at is not None:
+    if post is None or not is_shown(post):
         raise PostNotFoundError
     if post.author_id == reporter.id:
         raise OwnPostReportError
@@ -172,6 +185,29 @@ def report_conti_post(session: Session, *, reporter: User, post_id: str, reason:
     if meets_hide_threshold(reporter_teams_of(session, post_id)):
         post.hidden_at = naive_utc_now()
         session.flush()
+
+
+def remove_conti_post(session: Session, *, author: User, post_id: str) -> None:
+    """Takes the caller's own shown post down. The row, its songs and its
+    reports stay. The caller commits.
+
+    Raises PostNotFoundError for anything else: not an id, missing, someone
+    else's (or nobody's), hidden, or already down -- one answer for all.
+    """
+    if not _is_id(post_id):
+        raise PostNotFoundError
+    # Same lock as report_conti_post, so a report that hides the post and this
+    # take turns and the later one finds the earlier one's result.
+    post = session.scalar(
+        select(ContiPost)
+        .where(ContiPost.id == post_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if post is None or not is_shown(post) or post.author_id != author.id:
+        raise PostNotFoundError
+    post.removed_at = naive_utc_now()
+    session.flush()
 
 
 def conti_post_response(
@@ -230,8 +266,8 @@ def list_conti_posts(
     session: Session, *, viewer_id: str, year: int, month: int, season: str | None
 ) -> ContiPostListResponse:
     """One month of the board, plus what the filters around it need. The season
-    filter narrows the posts only; every count ignores it. A hidden post is in
-    none of them."""
+    filter narrows the posts only; every count ignores it. A hidden or removed
+    post is in none of them."""
     start, end = month_range(year, month)
     in_month = (ContiPost.worship_date >= start, ContiPost.worship_date < end)
     in_year = (
@@ -239,15 +275,11 @@ def list_conti_posts(
         ContiPost.worship_date < date(year + 1, 1, 1),
     )
 
-    visible = ContiPost.hidden_at.is_(None)
-
     query = (
         select(ContiPost)
-        .where(visible, *in_month)
+        .where(*SHOWN, *in_month)
         .options(selectinload(ContiPost.songs), selectinload(ContiPost.author))
-        .order_by(
-            ContiPost.worship_date.desc(), ContiPost.created_at.desc(), ContiPost.id.desc()
-        )
+        .order_by(*NEWEST_FIRST)
     )
     if season is not None:
         query = query.where(ContiPost.season == season)
@@ -256,7 +288,7 @@ def list_conti_posts(
     year_of = cast(extract("year", ContiPost.worship_date), Integer)
     by_season = (
         select(ContiPost.season, func.count())
-        .where(visible, *in_month)
+        .where(*SHOWN, *in_month)
         .group_by(ContiPost.season)
     )
 
@@ -264,10 +296,25 @@ def list_conti_posts(
         posts=[conti_post_list_item(post, viewer_id) for post in session.scalars(query)],
         season_counts=season_counts(session.execute(by_season).tuples().all()),
         months_with_posts=list(
-            session.scalars(select(month_of).where(visible, *in_year).distinct().order_by(month_of))
+            session.scalars(select(month_of).where(*SHOWN, *in_year).distinct().order_by(month_of))
         ),
-        total=session.scalar(select(func.count()).select_from(ContiPost).where(visible)),
+        total=session.scalar(select(func.count()).select_from(ContiPost).where(*SHOWN)),
         years_with_posts=list(
-            session.scalars(select(year_of).where(visible).distinct().order_by(year_of))
+            session.scalars(select(year_of).where(*SHOWN).distinct().order_by(year_of))
         ),
+    )
+
+
+def list_my_conti_posts(session: Session, *, author_id: str) -> MyContiPostListResponse:
+    """Every post whose author is this account, in the board's order. No period
+    filter. A hidden or removed post is left out here too, as it is everywhere
+    else."""
+    query = (
+        select(ContiPost)
+        .where(ContiPost.author_id == author_id, *SHOWN)
+        .options(selectinload(ContiPost.songs), selectinload(ContiPost.author))
+        .order_by(*NEWEST_FIRST)
+    )
+    return MyContiPostListResponse(
+        posts=[conti_post_list_item(post, author_id) for post in session.scalars(query)]
     )

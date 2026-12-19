@@ -18,6 +18,7 @@ from app.schemas.board import (
     ImportContiPostRequest,
     ImportContiPostResponse,
     ImportPlanResponse,
+    MyContiPostListResponse,
     ReportContiPostRequest,
 )
 from app.schemas.conti import WeekOfPath
@@ -31,6 +32,8 @@ from app.services.board import (
     get_conti_post,
     has_reported,
     list_conti_posts,
+    list_my_conti_posts,
+    remove_conti_post,
     report_conti_post,
 )
 from app.services.conti import ContiEmpty
@@ -165,6 +168,16 @@ def list_posts(
     return list_conti_posts(session, viewer_id=user.id, year=year, month=month, season=season)
 
 
+# Must stay above /{post_id}, which would otherwise take "mine" for an id.
+@board_router.get("/mine", response_model=MyContiPostListResponse)
+def list_my_posts(
+    user: User = Depends(get_signed_in_user),
+    session: Session = Depends(get_session),
+):
+    """The caller's own posts. Any signed-in account, with or without a team."""
+    return list_my_conti_posts(session, author_id=user.id)
+
+
 @board_router.get("/{post_id}", response_model=ContiPostResponse)
 def read_post(
     post_id: str,
@@ -200,5 +213,20 @@ def report_post(
         raise HTTPException(status_code=409, detail=OWN_POST_REPORT_MESSAGE) from None
     except AlreadyReportedError:
         raise HTTPException(status_code=409, detail=ALREADY_REPORTED_MESSAGE) from None
+    session.commit()
+    return Response(status_code=204)
+
+
+@board_router.delete("/{post_id}", status_code=204)
+def remove_post(
+    post_id: str,
+    user: User = Depends(get_signed_in_user),
+    session: Session = Depends(get_session),
+):
+    """The author takes down their own post. Anything else is 404."""
+    try:
+        remove_conti_post(session, author=user, post_id=post_id)
+    except PostNotFoundError:
+        raise HTTPException(status_code=404, detail=POST_NOT_FOUND_MESSAGE) from None
     session.commit()
     return Response(status_code=204)

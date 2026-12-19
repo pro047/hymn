@@ -78,6 +78,9 @@ export const API_PATHS = {
     if (season) query.set("season", season);
     return `${API_BASE}/conti-posts?${query}`;
   },
+  // GET: the caller's own posts. Fixed path, declared before /{post_id} on the server.
+  contiPostsMine: `${API_BASE}/conti-posts/mine`,
+  // DELETE reuses this address — the same one the detail GET reads.
   contiPost: (postId: string) => `${API_BASE}/conti-posts/${encodeURIComponent(postId)}`,
   contiPostReports: (postId: string) =>
     `${API_BASE}/conti-posts/${encodeURIComponent(postId)}/reports`,

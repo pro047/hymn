@@ -1,27 +1,29 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### M9 9.2 · 9.3 · 9.4 — 빈 자리 · 가져오기 (2026-12-17, 사람 결정)
+#### M10 10.3b — 마이페이지 "내리기" 문구를 "삭제"로 (2026-12-19, 사람 결정)
 
-**정본 = 기능 PRD `docs/prd/m9-conti-import.md`**(sap 이 자동 주입한다). 요구 · 수용 기준 · 엣지 정책 · "결정 필요" 는 PRD 를 따르고, 여기에는 PRD 에 없는 런처 확인 사실과 범위만 적는다. PRD 의 FR 번호가 검증 기준이 된다.
+배경: M10 10.3 마이페이지 재구성(`91b247e`, 파이프라인 m10-mypage-web)이 develop 에 있다(미푸시). 실물 확인 뒤 사람이 정했다 — 사용자에게 이 동작은 되돌릴 수 없고 게시판에서 글이 사라지므로 "삭제"와 같다. 그래서 **화면 문구만** "내리기"에서 "삭제"로 바꾼다. 백엔드 동작(행을 지우지 않고 `removed_at` 을 채움, `services/board.py:209`)과 API(`DELETE /conti-posts/{post_id}`)는 그대로다.
 
-배경: M8 게시판(8.1~8.5)이 릴리스됐다(`00a0b68`). 9.1 결정(빈 자리 = `file_url` · `file_uri` 둘 다 NULL · 무토큰 `GET /scores` 는 빈 자리 행을 뺀다 · 앱은 안 고친다)은 `.claude/handoff.md` 1절에 있다(gitignore — 요지는 PRD 1절 · 8절). 이번 과제는 **백엔드(마이그레이션 · 가져오기 API · 채우기 · PDF · 무토큰 필터) + 프론트(빈 자리 표시 · 가져오기 대화상자 · 두 입구)**.
+요구 (번호가 검증 기준이 된다):
+1. **행 버튼**: 내 글 행의 버튼 "내리기" → "삭제" (`features/account/my-posts-panel.tsx:101`)
+2. **확인창 제목**: "글 내리기" → "삭제" (`features/account/remove-post-dialog.tsx:75`). 대화상자의 접근성 이름(`aria-labelledby`)도 따라서 "삭제"가 된다
+3. **확인창 본문**: "‘{제목}’을 게시판에서 내립니다." → "‘{제목}’을 게시판에서 삭제합니다." (`lib/my-posts.ts:30` `removeConfirmText`). "게시판에서"는 남긴다 — 원본 콘티까지 지워진다는 오해를 막는다(사람 결정)
+4. **확인 버튼**: "내리기" → "삭제", 요청 중 "내리는 중…" → "삭제하는 중…" (`remove-post-dialog.tsx:95`). 위험 색 · 비활성 · Esc/바깥 클릭 규칙은 그대로
+5. **실패 문구**: `POST_REMOVE_FAILED` "글을 내리지 못했습니다." → "글을 삭제하지 못했습니다." (`api/board.ts:77`)
+6. **그대로 둘 것**: 404 안내 "‘{제목}’ 글은 이미 게시판에 없습니다." · 함수 · 훅 · 파일 · 컴포넌트 이름(`removePost` · `RemovePostDialog` 등) · API 경로 · 동작 전부
+7. **테스트**: 위 문자열을 단언하는 기존 테스트의 기대값을 새 문구로 맞춘다(동작 단언은 그대로). 테스트 제목 · describe 이름의 "내리기 · 내린 · 내리면"도 "삭제"로 맞춘다. 단언 수는 줄이지 않는다
+8. **잔여 0건**: 완료 뒤 `rg -n "내리|내립|내린" frontend/src` 결과가 0건이어야 한다("PDF 내려받기"는 "내려"라 이 검색에 걸리지 않는다 — 건드리지 않는다)
 
-사실 (2026-12-17 런처 세션 코드 확인):
-- NOT NULL: `backend/src/app/models.py:266`(`songs.file_url`) · `:309`(`scores.file_url`). `file_uri` 는 이미 nullable(`:267` · `:310`). 마이그레이션 head = `f3c8a1d5e7b9`(운영 적용됨)
-- 응답 스키마가 악보 값을 필수로 둔다: `schemas/score.py:38` · `schemas/song.py:11` — 그대로면 목록 응답 전체가 실패(태블릿 포함)
-- 곡 찾기 `find_song`(`services/song.py:33`, `title_key`) · 같은 주차 중복 판정 `has_usage_in_week`(`routes/song.py:210`) · 배치 `add_usage`(`services/song.py:118`) · 주차 정렬 `PATCH /weeks/{week_of}/conti/order`(`routes/conti.py:103`)
-- 곡 악보 교체는 주차 행을 일부러 안 바꾼다(`routes/song.py:110` 주석) — PRD FR-5 는 빈 자리 행에만 예외. 선례 `heal_song_file`(`services/song.py:163`)
-- PDF 는 키 없으면 전체 거절(`services/conti.py:167`) · 주차 항목 `list_week_entries`(`:120`)
-- 무토큰 목록 `list_scores`(`routes/score.py:137`) · `list_filed_scores`(`services/conti.py:94`) · 응답 빌더 `score_response`(`routes/score.py:114`)
-- 게시판 라우트 `routes/board.py:42-106` · 게시글 곡 사본 `ContiPostSong`(`models.py:398`, 원본 FK 없음)
-- 라우트 분류 테스트 `backend/tests/test_leader_only.py`(`LEADER_ONLY` `:105`) — 새 라우트 필수 분류
-- 프론트: 비활성 [우리 팀 콘티로 가져오기] `features/board/components/post-detail.jsx:74` · 8.4b 대화상자 `post-conti-dialog.jsx` · `post-conti-button.jsx`(입구 두 곳: `pages/board-page.jsx:103` · `pages/team-routes.jsx:33`) — 가져오기 대화상자도 같은 방식. 콘티 라우트 `/teams/:teamId/conti/:week`(`App.jsx:124`)
-- 악보 `src` 를 `download_url ?? file_url` 로 그리는 곳 6개: `member-conti-view.jsx:39` · `saved-scores-card.jsx:68` · `saved-score-picker.jsx:70` · `score-viewer-dialog.jsx:71` · `score-edit-dialog.jsx:35` · `library-page.jsx:123`
+사실 (2026-12-19 런처 세션 rg 실측, develop `91b247e`):
+- 바꿀 화면 문자열은 위 5곳뿐이다: `my-posts-panel.tsx:101` · `remove-post-dialog.tsx:75` · `:95` · `lib/my-posts.ts:30` · `api/board.ts:77`
+- 단언하는 테스트: `features/account/account-screen.test.tsx` · `my-posts-panel.test.tsx` · `remove-post-dialog.test.tsx` · `lib/my-posts.test.ts` · `api/board.test.ts:971-976`
+- 확인용 실물은 완주 뒤 런처 세션이 확인창 라이트 · 다크 캡처로 한다
 
 범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- Flutter 앱(`hymn_app/`) 수정 — 인증 금지 유지(사람 결정 2026-12-17). 태블릿은 무토큰 필터로 대신한다
-- 악보 파일 교회 간 가져오기 · 원본 게시글 참조 저장 · 같은 교회 다른 팀 가져오기 · 9.5 배포
-- 빈 자리 표현 방식 재검토(상태 컬럼 · 가짜 값) — 9.1 에서 결정됨
+- 백엔드 · 스키마 · API · 동작 변경(soft delete 유지 — 10.2 결정)
+- 시안 `docs/screens/style-linear.html` · `.claude/plan-community.md` 문구 — 런처 세션이 따로 고친다
+- 삭제 되살리기 · 게시글 수정 · 내부 식별자 이름 바꾸기
+- 새 의존성
 
 알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:703` 근처 "상자가 커지면 배율 표시도 따라가야 한다" — 부하가 높을 때만 실패. 이 과제의 회귀로 판정하지 않는다
 
