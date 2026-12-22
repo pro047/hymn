@@ -1,0 +1,75 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hymn_app 팀 고르기 시안 3개</title>
+<!-- only fields the app already has: church_name, name, role (lib/models/team_summary.dart) -->
+<style>
+@font-face{font-family:Pretendard;font-weight:400;src:local("Pretendard Regular"),local("Pretendard-Regular"),url("../../frontend/src/assets/fonts/Pretendard-Regular.subset.woff2") format("woff2")}
+@font-face{font-family:Pretendard;font-weight:500;src:local("Pretendard Medium"),local("Pretendard-Medium"),url("../../frontend/src/assets/fonts/Pretendard-Medium.subset.woff2") format("woff2")}
+:root{--bg:#f3f3f4;--panel:#fff;--panel-2:#f8f8f9;--line:rgb(0 0 0/.08);--line-2:rgb(0 0 0/.13);--ink:#1a1a1e;--ink-2:#46464e;--muted:#6c6c75;--faint:#a0a0a8;--accent:#5e6ad2;--accent-ink:#4a54b0;--sel:rgb(94 106 210/.07);--side-on:rgb(94 106 210/.09);--z:.7}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Pretendard,-apple-system,system-ui,sans-serif;background:#e4e4e7;color:var(--ink);-webkit-font-smoothing:antialiased}
+.ctl{position:sticky;top:0;z-index:9;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:10px 24px;background:#fff;border-bottom:1px solid var(--line-2);font-size:13px}
+.ctl nav{display:flex;gap:14px}.ctl a{color:var(--ink-2);text-decoration:none}.ctl .sp{flex:1}
+.ctl fieldset{border:0;display:flex;align-items:center;gap:6px}.ctl legend{float:left;color:var(--muted);margin-right:4px}
+.ctl label{padding:5px 10px;border:1px solid var(--line-2);border-radius:6px;cursor:pointer}.ctl input{position:absolute;opacity:0}
+.ctl label:has(:checked){background:var(--side-on);color:var(--accent-ink);border-color:transparent;font-weight:500}.ctl label:has(:focus-visible){outline:2px solid var(--accent)}
+section{padding:28px 24px 8px;scroll-margin-top:48px}section>h3{font-size:17px;font-weight:500;margin-bottom:12px}
+.pair{display:flex;gap:24px;align-items:flex-start;overflow-x:auto;padding-bottom:16px}
+figure{flex:none}figcaption{font-size:13px;color:var(--ink-2);margin-bottom:6px}
+.f{width:800px;height:1100px;zoom:var(--z);position:relative;overflow:hidden;background:var(--bg);outline:1px solid var(--line-2)}
+.f img{width:800px;height:1100px;display:block}
+/* after: app frame */
+.a{--b:15px;--bl:22px;--h2:15px;--h1:20px;--m:13px;--row:56px;font-size:var(--b);line-height:var(--bl);font-feature-settings:"tnum"}
+.s13 .a{--b:13px;--bl:20px;--h2:13px;--h1:15px;--m:12px;--row:48px}
+.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.a h1{font-size:var(--h1);line-height:1.4;font-weight:500}.a h2{font-size:var(--h2);font-weight:500}
+.sub{font-size:var(--m);color:var(--muted);margin-top:2px}
+.team{height:48px;padding:0 20px;display:flex;align-items:center;gap:4px;font-weight:500;background:var(--panel);border-bottom:1px solid var(--line)}.team .i{color:var(--muted)}
+.body{padding:20px}.body.top{padding-top:24px}.hd{display:flex;justify-content:space-between;align-items:center}
+.ib{width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--line-2);border-radius:6px;background:var(--panel);color:var(--ink-2)}
+.search{height:44px;margin-top:16px;padding:0 12px;display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line-2);border-radius:6px;color:var(--muted)}
+.mt{margin-top:16px}.mt2{margin:24px 0 8px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.row{min-height:var(--row);padding:6px 16px;display:flex;align-items:center;gap:12px}.row+.row,.ph+.row{border-top:1px solid var(--line)}
+.row .t{flex:1;font-weight:500}.row .m{font-size:var(--m);color:var(--muted)}.tr .t{font-weight:400}.tr .i{color:var(--muted)}.sel{background:var(--sel)}.sel .t{font-weight:500}.sel .i{color:var(--accent-ink)}
+.th{width:40px;height:40px;flex:none;border-radius:4px;border:1px solid var(--line-2);background:#fff center/cover}.th.no{display:grid;place-items:center;background:var(--panel-2);color:var(--faint)}
+
+.seg{display:flex;margin:16px 0;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:3px}.seg span{flex:1;height:40px;display:grid;place-items:center;border-radius:6px;color:var(--ink-2)}
+.seg .on,.wk .on{background:var(--side-on);color:var(--accent-ink);font-weight:500}
+.ph{padding:14px 16px;display:flex;align-items:center;justify-content:space-between;background:var(--panel-2)}.wk{display:flex;gap:4px}.wk span{height:40px;padding:0 12px;display:grid;place-items:center;border-radius:6px;font-size:var(--m);color:var(--ink-2)}
+.nav{position:absolute;inset:auto 0 0;height:56px;display:flex;justify-content:space-evenly;align-items:center;background:var(--panel);border-top:1px solid var(--line)}.n{width:64px;height:44px;display:grid;place-items:center;border-radius:6px;color:var(--muted)}.n.on{background:var(--side-on);color:var(--accent-ink)}.n .i{width:22px;height:22px}
+.login{position:absolute;left:50%;top:50%;translate:-50% -50%;width:400px;padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:8px;display:grid;gap:14px}.login label{font-size:var(--m);color:var(--ink-2);display:grid;gap:4px}
+.in{height:44px;border:1px solid var(--line-2);border-radius:6px}.btn{height:44px;margin-top:4px;display:grid;place-items:center;border-radius:6px;background:var(--accent);color:#fff;font-weight:500}
+.dim{position:absolute;inset:0;background:rgb(0 0 0/.4)}.sheet{position:absolute;left:80px;right:80px;bottom:0;background:var(--panel);border-radius:8px 8px 0 0;padding:6px 0;overflow:hidden}
+.cmp{display:flex;gap:24px;overflow-x:auto;padding-bottom:24px}.cmp .a{width:560px;flex:none}
+
+.grid{display:grid;grid-template-columns:repeat(2,max-content);gap:28px 24px;padding:24px}
+.grid figcaption{font-size:15px;font-weight:500;color:var(--ink)}
+.f{overflow-y:auto}
+.two{flex:1;min-width:0}.two b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.two small{display:block;font-size:13px;line-height:18px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r2{min-height:64px}
+/* A */
+.ca{min-height:100%;display:grid;place-content:center;grid-template-columns:min(440px,100% - 40px);padding:40px 0;gap:16px}
+/* B */
+.wrapb{width:560px;margin:0 auto;padding:48px 0}.ch{font-size:13px;font-weight:500;color:var(--muted);margin:24px 0 8px}
+/* C */
+.wrapc{padding:48px 40px}.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.tile{min-width:0;height:148px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.tile .up{display:flex;justify-content:space-between;align-items:center}.av{width:36px;height:36px;border-radius:6px;display:grid;place-items:center;background:var(--side-on);color:var(--accent-ink);font-weight:500}
+.tile .two{flex:none}.tile b{font-size:17px;line-height:24px}
+</style></head><body>
+<div class="ctl"><span class="sp"></span><fieldset><legend>팀 수</legend><label><input type="radio" name="n" value="2" >2개</label><label><input type="radio" name="n" value="3" checked>3개</label><label><input type="radio" name="n" value="8" >8개</label></fieldset>
+<fieldset><legend>보기</legend><label><input type="radio" name="z" value="fit" checked>화면 맞춤</label><label><input type="radio" name="z" value="1">실제 크기</label></fieldset></div>
+<main class="grid"><figure><figcaption>앞 시안</figcaption><div class="f a" id="p"></div></figure><figure><figcaption>A · 가운데 판</figcaption><div class="f a" id="a"></div></figure><figure><figcaption>B · 교회별 묶음</figcaption><div class="f a" id="b"></div></figure><figure><figcaption>C · 타일</figcaption><div class="f a" id="c"></div></figure></main>
+<script>
+const R="<svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m9 6 6 6-6 6\"/></svg>";
+const ALL=[['작은샘골교회','찬양팀',1],['작은샘골교회','청년부 찬양팀',0],['푸른숲교회','주일 2부',0],['푸른숲교회','수요 예배',0],['푸른숲교회','새벽 예배',0],['은혜로교회','중고등부 찬양팀',1],['은혜로교회','금요 기도회 찬양팀',0],['새벽이슬처럼아름다운교회','토요 청년 집회 연합 찬양팀',0]];
+const role=x=>'<span class="m">'+(x[2]?'인도자':'팀원')+'</span>',H='<h1>팀을 골라 주세요</h1>',val=n=>document.querySelector('input[name='+n+']:checked').value;
+const two=x=>'<span class="two"><b>'+x[1]+'</b><small>'+x[0]+'</small></span>';
+function draw(){const T=ALL.slice(0,+val('n')),q=i=>document.getElementById(i);
+q('p').innerHTML='<div class="body top">'+H+'<div class="panel mt">'+T.map(x=>'<div class="row tr"><span class="t">'+x[0]+' · '+x[1]+'</span>'+R+'</div>').join('')+'</div></div>';
+q('a').innerHTML='<div class="ca">'+H+'<div class="panel">'+T.map(x=>'<div class="row tr r2">'+two(x)+role(x)+R+'</div>').join('')+'</div></div>';
+const g={};T.forEach(x=>(g[x[0]]??=[]).push(x));
+q('b').innerHTML='<div class="wrapb">'+H+Object.entries(g).map(([c,l])=>'<div class="ch">'+c+'</div><div class="panel">'+l.map(x=>'<div class="row tr"><span class="t">'+x[1]+'</span>'+role(x)+R+'</div>').join('')+'</div>').join('')+'</div>';
+q('c').innerHTML='<div class="wrapc">'+H+'<div class="tiles">'+T.map(x=>'<div class="tile"><div class="up"><span class="av">'+x[1][0]+'</span>'+role(x).replace('class="m"','style="font-size:13px;color:var(--muted)"')+'</div>'+two(x)+'</div>').join('')+'</div></div>';
+document.documentElement.style.setProperty('--z',val('z')==='1'?1:Math.min(1,(document.documentElement.clientWidth-76)/1600))}
+document.addEventListener('change',draw);addEventListener('resize',draw);draw();
+</script></body></html>
