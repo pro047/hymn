@@ -54,12 +54,12 @@ h1{font-size:20px;line-height:28px;font-weight:500}h2{font-size:15px;font-weight
 <figure><figcaption>애프터</figcaption><div class="f" id="h1"></div></figure>
 </div></section></main>
 <script>
-const YEAR=2026,st={m:12,w:4},$=i=>document.getElementById(i),val=n=>document.querySelector('input[name='+n+']:checked').value;
+const st={y:2026,m:12,w:4},$=i=>document.getElementById(i),val=n=>document.querySelector('input[name='+n+']:checked').value;
 const ic=p=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+p+'</svg>';
 const NOTE='<path d="M9 17V9M9 5l9-1v9M4 4l16 16"/><circle cx="7" cy="17" r="2"/>';
 const SONGS=[['내가 매일 기쁘게','s0'],['참 아름다워라','s1'],['주님 다시 오실 때까지','s2'],['나의 힘이 되신 여호와여',''],['내 영혼이 은총 입어','s4']];
 // same rule as HymnDateUtils.weekCountInMonth: number of Sundays in the month
-const weeks=m=>{let n=0;for(let d=1;d<=new Date(YEAR,m,0).getDate();d++)if(new Date(YEAR,m-1,d).getDay()===0)n++;return n};
+const weeks=m=>{let n=0;for(let d=1;d<=new Date(st.y,m,0).getDate();d++)if(new Date(st.y,m-1,d).getDay()===0)n++;return n};
 const team='<div class="team">작은샘골교회 · 찬양팀 '+ic('<path d="m6 9 6 6 6-6"/>')+'</div>';
 const nav=k=>'<div class="nav">'+['<rect x="4" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="6" height="7" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>','<path d="M4 6h11M4 11h11M4 16h6M18 16V6h3"/><circle cx="16" cy="16" r="2"/>','<path d="M10 4H5v16h5M10 12h10M16 8l4 4-4 4"/>'].map((p,i)=>'<span class="n'+(i===k?' on':'')+'">'+ic(p)+'</span>').join('')+'</div>';
 const rows=label=>+val('s')?SONGS.map(([t,c])=>'<div class="row"><span class="th '+(c||'no')+'">'+(c?'':ic(NOTE))+'</span><span class="tx"><b>'+t+'</b><span class="m">'+label+(c?'':' · 악보 없음')+'</span></span></div>').join(''):'<div class="none">이번 주 콘티가 없습니다</div>';
@@ -74,11 +74,11 @@ function draw(){
  $('c0').innerHTML=team+'<div class="body"><h1>콘티</h1><p class="sub">월별·주차별로 정리된 콘티를 확인하세요</p><div class="strip">'+ms+'</div><div class="card"><h2>'+st.m+'월 콘티</h2><div class="pills">'+full+'</div>'+rows(lab)+'</div></div>'+nav(1);
  $('ca').innerHTML=conti('<div class="box scroll">'+ms+'</div>','<div class="wk scroll">'+full+'</div>');
  $('cb').innerHTML=conti('<div class="box grid">'+ms+'</div>',short);
- $('cc').innerHTML=conti('<div class="box step"><button data-m="'+(st.m===1?12:st.m-1)+'" aria-label="앞 달">'+ic('<path d="m15 6-6 6 6 6"/>')+'</button><b>'+st.m+'월</b><button data-m="'+(st.m===12?1:st.m+1)+'" aria-label="다음 달">'+ic('<path d="m9 6 6 6-6 6"/>')+'</button></div>',short);
+ $('cc').innerHTML=conti('<div class="box step"><button data-m="'+(st.m===1?12:st.m-1)+'" data-y="'+(st.m===1?st.y-1:st.y)+'" aria-label="앞 달">'+ic('<path d="m15 6-6 6 6 6"/>')+'</button><b>'+st.y+'년 '+st.m+'월</b><button data-m="'+(st.m===12?1:st.m+1)+'" data-y="'+(st.m===12?st.y+1:st.y)+'" aria-label="다음 달">'+ic('<path d="m9 6 6 6-6 6"/>')+'</button></div>',short);
  $('h0').innerHTML=team+'<div class="body"><div class="hd"><div><h1>이번 주</h1><p class="sub">이번 주 콘티를 여유롭게 확인하세요</p></div><span class="bell">'+ic('<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/>')+'</span></div><div class="search">'+ic('<circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/>')+'곡명, 작곡가 검색</div><h2 class="sec">이번 주 악보</h2>'+rows('12월 4주차')+'</div>'+nav(0);
  $('h1').innerHTML=team+'<div class="body"><h1>이번 주</h1><h2 class="sec">이번 주 악보</h2><div class="panel">'+rows('12월 4주차')+'</div></div>'+nav(0);
  document.querySelectorAll('.scroll').forEach(s=>{const o=s.querySelector('.on');s.scrollLeft=o.offsetLeft-s.offsetLeft-(s.clientWidth-o.offsetWidth)/2});
 }
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.m){st.m=+b.dataset.m;st.w=st.m===12?4:1}else if(b.dataset.w)st.w=+b.dataset.w;draw()});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.m){st.m=+b.dataset.m;if(b.dataset.y)st.y=+b.dataset.y;st.w=st.y===2026&&st.m===12?4:1}else if(b.dataset.w)st.w=+b.dataset.w;draw()});
 document.addEventListener('change',draw);draw();
 </script></body></html>
