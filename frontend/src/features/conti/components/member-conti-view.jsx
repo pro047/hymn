@@ -2,6 +2,7 @@ import { Alert, AlertDescription, AlertTitle } from "../../../components/ui/aler
 import { isBlankSlot } from "../../../lib/blank-score";
 import { TeamDenied } from "../../team/components/team-notice";
 import { useWeekScores } from "../../team/hooks/use-week-scores";
+import WeekHeading from "./week-heading";
 
 // A member's W10: the week's sheets in the server's order and nothing to
 // press. It reads the team's score list, the one list a member may read; the
@@ -13,7 +14,7 @@ export default function MemberContiView({ teamId, weekOf }) {
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8 sm:px-6 lg:px-8">
-      <h1 className="text-base font-semibold tracking-tight text-ink">{weekOf} 콘티</h1>
+      <WeekHeading teamId={teamId} week={weekOf} weekOf={weekOf} />
 
       {status === "error" ? (
         <Alert variant="destructive">
