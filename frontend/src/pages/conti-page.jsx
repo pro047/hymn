@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import ContiPreview from "../features/conti/components/conti-preview";
 import ScoreEditorDialog from "../features/conti/components/score-editor-dialog";
+import WeekHeading from "../features/conti/components/week-heading";
 import { useBlankUpload } from "../features/conti/hooks/use-blank-upload";
 import { useConti } from "../features/conti/hooks/use-conti";
 import { useScoreEdit } from "../features/conti/hooks/use-score-edit";
@@ -36,11 +37,27 @@ export default function ContiPage() {
   const blank = useBlankUpload(teamId);
   const [uploadError, setUploadError] = useState(null);
 
+  // The page stays mounted across weeks (a remount would drop the focus from
+  // the week links), so what belongs to one week is put away here. The editor
+  // too: its song is not in the new week.
+  const weekKey = `${teamId}|${week}`;
+  const [shownWeekKey, setShownWeekKey] = useState(weekKey);
+  if (shownWeekKey !== weekKey) {
+    setShownWeekKey(weekKey);
+    setUploadError(null);
+    setEditing(null);
+  }
+  // For an upload that answers after the leader has moved on.
+  const currentWeekKeyRef = useRef(weekKey);
+  useEffect(() => {
+    currentWeekKeyRef.current = weekKey;
+  }, [weekKey]);
+
   const handleUpload = async (item, file) => {
     setUploadError(null);
     const result = await blank.upload(item, file);
     if (result.ok) await refresh();
-    else setUploadError(result.message);
+    else if (currentWeekKeyRef.current === weekKey) setUploadError(result.message);
   };
 
   const handleEdit = (item) => setEditing(item);
@@ -84,7 +101,7 @@ export default function ContiPage() {
     <div className="min-h-full bg-panel text-ink">
       <header className="border-b border-line bg-panel/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
-          <h1 className="text-base font-semibold tracking-tight text-ink">{weekOf} 콘티</h1>
+          <WeekHeading teamId={teamId} week={week} weekOf={weekOf} />
           {canMakePdf ? (
             <Button
               type="button"
