@@ -125,6 +125,8 @@ LEADER_ONLY = {
         {"json": {"title": "A New Song", "filename": "score.png", "content_type": "image/png", "size": 1000}},
     ),
     ("POST", "/songs/{song_id}/usages"): lambda c: (f"/songs/{c.song_id}/usages", {"json": {"week_of": NEXT_WEEK}}),
+    # library-song-recall AC-18: so is reading the Sundays a song was sung on.
+    ("GET", "/songs/{song_id}/usages"): lambda c: (f"/songs/{c.song_id}/usages", {}),
     # AC-12: editing a song from the library is the leader's.
     ("PATCH", "/songs/{song_id}"): lambda c: (f"/songs/{c.song_id}", {"json": {"title": "renamed"}}),
     # AC-12: so is signing a replacement file for it.
@@ -156,13 +158,13 @@ def _on_team_path(build):
 
 
 # AC-17: every leader-only route above is leader-only under /teams/{team_id} too
-# (16), and so are the two invite-code routes that exist only there (2) — 18.
+# (17), and so are the two invite-code routes that exist only there (2) — 19.
 TEAM_LEADER_ONLY = {(method, TEAM_PREFIX + path): _on_team_path(build) for (method, path), build in LEADER_ONLY.items()}
 TEAM_LEADER_ONLY[("GET", "/teams/{team_id}/join-code")] = lambda c: (f"/teams/{c.team_id}/join-code", {})
 TEAM_LEADER_ONLY[("POST", "/teams/{team_id}/join-code")] = lambda c: (f"/teams/{c.team_id}/join-code", {})
-# AC-405: the team's member list is the leader's as well — 19.
+# AC-405: the team's member list is the leader's as well — 20.
 TEAM_LEADER_ONLY[("GET", "/teams/{team_id}/members")] = lambda c: (f"/teams/{c.team_id}/members", {})
-# AC-13: handing the team over is the leader's — 20. The body names the
+# AC-13: handing the team over is the leader's — 21. The body names the
 # church's member, so the leader's own request succeeds (a self-handover is 422).
 TEAM_LEADER_ONLY[("POST", "/teams/{team_id}/leader-handover")] = lambda c: (
     f"/teams/{c.team_id}/leader-handover",
@@ -340,10 +342,11 @@ def test_the_team_routes_should_add_exactly_eighteen_leader_only_and_two_member_
     # Assert
     team_routes = {route for route in set(LEADER_ONLY) | MEMBER_ALLOWED if route[1].startswith("/teams/")}
     # AC-13: the leader handover route makes it 20 leader-only, 22 in all.
-    assert len(TEAM_LEADER_ONLY) == 20
-    # AC-851: posting a conti to the board is one more team route — 23.
-    # AC-14: previewing and importing a board post are two more — 25.
-    assert len(team_routes) == 25
+    # library-song-recall AC-18: a song's sung Sundays make it 21, 23 in all.
+    assert len(TEAM_LEADER_ONLY) == 21
+    # AC-851: posting a conti to the board is one more team route — 24.
+    # AC-14: previewing and importing a board post are two more — 26.
+    assert len(team_routes) == 26
     assert {route for route in MEMBER_ALLOWED if route[1].startswith("/teams/")} == {
         ("GET", "/teams/{team_id}/scores"),
         ("GET", "/teams/{team_id}/scores/{score_id}"),

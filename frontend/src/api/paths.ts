@@ -31,6 +31,7 @@ export const API_PATHS = {
   teamSong: (teamId: string, songId: string) => `${teamBase(teamId)}/songs/${songId}`,
   // Signs a PUT for a song's replacement file. Writes nothing, like teamScoreFile.
   teamSongFile: (teamId: string, songId: string) => `${teamBase(teamId)}/songs/${songId}/file`,
+  // POST places the song on a Sunday; GET answers the Sundays it was sung on.
   teamSongUsages: (teamId: string, songId: string) => `${teamBase(teamId)}/songs/${songId}/usages`,
   // The address goes in the query string, so it must be escaped: `+` and `&` are
   // legal in a local part and would otherwise be read as syntax.

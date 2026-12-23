@@ -1,10 +1,13 @@
-import { EllipsisVertical } from "lucide-react";
-import { useRef, useState } from "react";
+import { ArrowDownWideNarrow, EllipsisVertical } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 
 import { Button } from "../../../components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../../../components/ui/card";
+import { Input } from "../../../components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "../../../components/ui/popover";
 import { isBlankSlot } from "../../../lib/blank-score";
+import { matchesTitle } from "../../../lib/korean-search";
+import { DEFAULT_SONG_SORT, SONG_SORTS, lastSungLabel, sortSongs } from "../../../lib/song-recall";
 
 // Every song the church has is here. Deleting one removes it from the library
 // only: Sundays that already placed it keep their own copy.
@@ -18,6 +21,19 @@ export default function SavedScoresCard({
   const fileInputRef = useRef(null);
   // One menu open at a time, closed again once 수정 hands the song over.
   const [menuFor, setMenuFor] = useState(null);
+  // Kept here and nowhere else, so leaving the library forgets both.
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState(DEFAULT_SONG_SORT);
+  const thisYear = new Date().getFullYear();
+
+  const visible = useMemo(
+    () =>
+      sortSongs(
+        scores.filter((score) => matchesTitle(score.title, query)),
+        sort
+      ),
+    [scores, query, sort]
+  );
 
   const handleFileChange = (event) => {
     const selectedFile = event.target.files?.[0] || null;
@@ -50,13 +66,50 @@ export default function SavedScoresCard({
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
+        {scores.length > 0 ? (
+          <div className="flex gap-2">
+            <Input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="제목 · 초성"
+              aria-label="보관함 검색"
+              className="min-w-0 flex-1"
+            />
+            {/* On a narrow screen the select shrinks to an icon so the search
+                keeps the row. It stays a native select: the picker, the
+                keyboard and the accessible name are the same at every width. */}
+            <div className="relative shrink-0">
+              <select
+                aria-label="정렬"
+                value={sort}
+                onChange={(event) => setSort(event.target.value)}
+                className="h-8 rounded-md border border-line-2 bg-panel px-2.5 text-body text-ink focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20 max-sm:w-8 max-sm:appearance-none max-sm:px-0 max-sm:text-transparent"
+              >
+                {/* Options inherit the select's colour, transparent included. */}
+                {SONG_SORTS.map((option) => (
+                  <option key={option.value} value={option.value} className="bg-panel text-ink">
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <ArrowDownWideNarrow
+                className="pointer-events-none absolute left-2 top-2 h-4 w-4 text-ink-2 sm:hidden"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            </div>
+          </div>
+        ) : null}
         {scores.length === 0 ? (
           <div className="rounded-md border border-dashed border-line-2 p-4 text-sm text-muted">
             아직 올린 악보가 없습니다.
           </div>
+        ) : visible.length === 0 ? (
+          <p className="py-6 text-center text-sm text-muted">검색 결과가 없습니다.</p>
         ) : (
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
-            {scores.map((score) => (
+            {visible.map((score) => (
               <div key={score.song_id} className="group relative min-w-0">
                 <button
                   type="button"
@@ -79,6 +132,7 @@ export default function SavedScoresCard({
                     </div>
                     <div className="border-t border-line bg-panel px-3 py-2">
                       <p className="truncate text-sm font-medium text-ink">{score.title}</p>
+                      <p className="text-xs text-muted">{lastSungLabel(score, thisYear)}</p>
                     </div>
                   </div>
                 </button>

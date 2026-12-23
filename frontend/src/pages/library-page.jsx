@@ -7,6 +7,7 @@ import ScoreEditDialog from "../features/score/components/score-edit-dialog";
 import ScoreUploadDialog from "../features/score/components/score-upload-dialog";
 import ScoreViewerDialog from "../features/score/components/score-viewer-dialog";
 import { useScores } from "../features/score/hooks/use-scores";
+import { useSongWeeks } from "../features/score/hooks/use-song-weeks";
 
 // The leader's half of a team's library. Who may open it is team-routes'
 // business: this page draws the content and nothing else, so it can be
@@ -34,6 +35,7 @@ export default function LibraryPage({ teamId }) {
     deleteSong,
     placeSongOnWeek,
   } = useScores({ teamId });
+  const songWeeks = useSongWeeks({ teamId, songId: viewingSong?.song_id ?? null });
 
   // The viewer never shares the screen with another dialog. Its backdrop does not
   // keep the keyboard out of the page behind it, so every opener closes it first.
@@ -91,7 +93,9 @@ export default function LibraryPage({ teamId }) {
         </Alert>
       ) : null}
 
+      {/* Keyed on the team: another team's library starts with its own search. */}
       <SavedScoresCard
+        key={teamId}
         scores={librarySongs}
         onViewRequest={handleViewRequest}
         onEditRequest={handleEditRequest}
@@ -103,6 +107,7 @@ export default function LibraryPage({ teamId }) {
         key={viewingSong ? `view:${viewingSong.song_id}` : "view:none"}
         open={Boolean(viewingSong)}
         song={viewingSong}
+        songWeeks={songWeeks}
         onClose={handleViewerClose}
         onPlaceRequest={handleViewerPlace}
         onEditRequest={handleEditRequest}

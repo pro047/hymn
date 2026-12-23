@@ -216,43 +216,44 @@ it("로그인 상태면 마운트할 때 보관함 목록도 불러야 한다", 
   expect(calls.some((call) => call.includes("/scores"))).toBe(true);
 });
 
-it("scores에 song_id가 있으면 곡 수를 distinct song_id로 세어야 한다", async () => {
-  // Arrange — 5 usages over 2 songs: the home page's "총 곡 수" must say 2,
-  // not 5. That mistake is the bug this feature exists to fix.
-  const items = [
+/** The two mount reads: the weekly scores and the library, each its own list. */
+function apiFetchLists({ scores, library }) {
+  return async (url, options = {}) =>
+    ok(isScoreListRequest(url, options) ? scores : String(url).endsWith("/songs") ? library : {});
+}
+
+it("총 곡 수는 콘티에 넣은 적 없는 곡까지 보관함의 곡을 모두 세어야 한다", async () => {
+  // Arrange — two usages of one song; the library holds two more never placed
+  const scores = [
     { id: "u1", song_id: "s1", title: "A" },
     { id: "u2", song_id: "s1", title: "A" },
-    { id: "u3", song_id: "s1", title: "A" },
-    { id: "u4", song_id: "s2", title: "B" },
-    { id: "u5", song_id: "s2", title: "B" },
   ];
-  apiFetch.mockImplementation(apiFetchListing(items));
+  const library = ["s1", "s2", "s3"].map((id) => ({ song_id: id, title: id, use_count: 0 }));
+  apiFetch.mockImplementation(apiFetchLists({ scores, library }));
 
   // Act
   const { result } = renderHook(() => useScores({ teamId: "t1" }));
 
   // Assert
-  await waitFor(() => expect(result.current.scores.length).toBe(5));
-  expect(result.current.totalSongs).toBe(2);
+  await waitFor(() => expect(result.current.scores.length).toBe(2));
+  await waitFor(() => expect(result.current.totalSongs).toBe(3));
 });
 
-it("song_id가 없는 항목은 title로 곡 수를 세어야 한다", async () => {
-  // Arrange — a frontend deployed ahead of the migration sees no song_id;
-  // the fallback must count titles rather than show 0.
-  const items = [
+it("총 곡 수는 보관함에서 지웠지만 콘티에 남은 곡을 세지 않아야 한다", async () => {
+  // Arrange — B was deleted: its weeks stay with song_id null
+  const scores = [
     { id: "u1", song_id: "s1", title: "A" },
-    { id: "u2", title: "B" },
-    { id: "u3", title: "B" },
-    { id: "u4", title: "C" },
+    { id: "u2", song_id: null, title: "B" },
   ];
-  apiFetch.mockImplementation(apiFetchListing(items));
+  const library = [{ song_id: "s1", title: "A", use_count: 1 }];
+  apiFetch.mockImplementation(apiFetchLists({ scores, library }));
 
   // Act
   const { result } = renderHook(() => useScores({ teamId: "t1" }));
 
-  // Assert — {s1, B, C}
-  await waitFor(() => expect(result.current.scores.length).toBe(4));
-  expect(result.current.totalSongs).toBe(3);
+  // Assert
+  await waitFor(() => expect(result.current.scores.length).toBe(2));
+  await waitFor(() => expect(result.current.totalSongs).toBe(1));
 });
 
 it("업로드 409의 서버 detail을 메시지로 올려야 한다", async () => {
