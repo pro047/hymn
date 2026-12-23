@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "../../../api/client";
 import { API_PATHS } from "../../../api/paths";
@@ -18,12 +18,9 @@ export function useScores({ teamId, canManage = true }) {
   const [isPlacingSong, setIsPlacingSong] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
 
-  // Falls back to title when song_id is absent so a frontend deployed ahead
-  // of the migration still shows a meaningful count instead of 0.
-  const totalSongs = useMemo(
-    () => new Set(scores.map((score) => score.song_id ?? score.title)).size,
-    [scores]
-  );
+  // The library's own songs, placed on a Sunday or not. Counting the weekly
+  // scores would miss a song never placed and keep one already deleted.
+  const totalSongs = librarySongs.length;
 
   const fetchScores = useCallback(async () => {
     try {

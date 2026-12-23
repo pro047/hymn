@@ -12,7 +12,7 @@ class SongLibraryItem(BaseModel):
     file_uri: str | None = None
     download_url: str | None = None
     created_at: datetime
-    # Read off the song's usages across the church, however each was filed.
+    # Sundays up to today only; a Sunday still to come is not a use yet.
     last_week_of: date | None = None
     use_count: int
 
@@ -51,6 +51,11 @@ class SongUsageRequest(BaseModel):
     # A Sunday already gone by is a mis-click, not a filing: in production no
     # score was ever filed after its Sunday.
     _reject_past_week = field_validator("week_of")(reject_past_week)
+
+
+class SongWeeksResponse(BaseModel):
+    # The Sundays the song was sung on, newest first.
+    weeks: list[date]
 
 
 class SongUsageResponse(BaseModel):
