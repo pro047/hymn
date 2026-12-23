@@ -1,9 +1,9 @@
 import { Check, ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { teamSwitchPath } from "../lib/mobile-nav";
+import BottomSheet from "./bottom-sheet";
 import TeamAvatar from "./team-avatar";
 
 function TeamLabel({ team }) {
@@ -17,63 +17,33 @@ function TeamLabel({ team }) {
 }
 
 function TeamSheet({ teams, currentTeam, onPick, onClose }) {
-  const currentRef = useRef(null);
-
-  useEffect(() => {
-    currentRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (event) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
-
-  const handleBackdropClick = (event) => {
-    if (event.target === event.currentTarget) onClose();
-  };
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40"
-      onClick={handleBackdropClick}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="내 팀"
-        className="max-h-[80dvh] overflow-y-auto rounded-t-lg bg-panel pt-2 pb-[calc(12px+env(safe-area-inset-bottom))] transition-transform duration-200 motion-reduce:transition-none starting:translate-y-full"
-      >
-        <ul>
-          {teams.map((team) => {
-            const isCurrent = team.id === currentTeam.id;
-            return (
-              <li key={team.id}>
-                <button
-                  ref={isCurrent ? currentRef : undefined}
-                  type="button"
-                  aria-current={isCurrent ? "true" : undefined}
-                  onClick={() => onPick(team)}
-                  className="flex h-12 w-full items-center gap-2 px-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent active:bg-hover"
-                >
-                  <TeamLabel team={team} />
-                  {isCurrent ? (
-                    <Check
-                      aria-hidden="true"
-                      className="ml-auto size-5 shrink-0 text-accent-ink"
-                      strokeWidth={1.5}
-                    />
-                  ) : null}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </div>,
-    document.body
+  return (
+    <BottomSheet label="내 팀" onClose={onClose}>
+      <ul>
+        {teams.map((team) => {
+          const isCurrent = team.id === currentTeam.id;
+          return (
+            <li key={team.id}>
+              <button
+                type="button"
+                aria-current={isCurrent ? "true" : undefined}
+                onClick={() => onPick(team)}
+                className="flex h-12 w-full items-center gap-2 px-4 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent active:bg-hover"
+              >
+                <TeamLabel team={team} />
+                {isCurrent ? (
+                  <Check
+                    aria-hidden="true"
+                    className="ml-auto size-5 shrink-0 text-accent-ink"
+                    strokeWidth={1.5}
+                  />
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </BottomSheet>
   );
 }
 

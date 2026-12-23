@@ -1,14 +1,16 @@
-import { Download } from "lucide-react";
+import { Download, Upload } from "lucide-react";
+import { useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 
 import { Button } from "../components/ui/button";
-import PostContiButton from "../features/board/components/post-conti-button";
+import PostContiDialog from "../features/board/components/post-conti-dialog";
 import MemberContiView from "../features/conti/components/member-conti-view";
 import FirstUseGuide from "../features/team/components/first-use-guide";
 import { LeaderOnlyNotice } from "../features/team/components/team-notice";
 import TeamLayout from "../features/team/components/team-layout";
 import { isAuthenticated } from "../lib/auth-storage";
 import { sundayOnOrBefore } from "../lib/board-post";
+import { useIsNarrow } from "../lib/use-is-narrow";
 import ContiPage from "./conti-page";
 import LibraryPage from "./library-page";
 import TeamManagePage from "./team-manage-page";
@@ -29,43 +31,64 @@ export function TeamContiRoute() {
   const navigate = useNavigate();
   // The URL may name any day; the screen shows the week the server reads it as.
   const weekOf = sundayOnOrBefore(week);
+  const isNarrow = useIsNarrow();
+  // Held here, not beside the button: below md the button is a menu item, and
+  // crossing 768px must not close a dialog that is being filled in.
+  const [posting, setPosting] = useState(false);
+  const canUseBoard = (role) => role === "leader" && weekOf !== null;
+  const handleOpenPost = () => setPosting(true);
+  const handleClosePost = () => setPosting(false);
   const handlePosted = (post) => navigate("/board", { state: { posted: post } });
   const handleImportFromBoard = () =>
     navigate(`/board?team=${encodeURIComponent(teamId)}&week=${weekOf}`);
-  const renderActions = ({ team, role }) => (
+  const renderActions = ({ role }) => (
     <>
       <Button
         variant="ghost"
         size="sm"
-        disabled={role !== "leader" || weekOf === null}
+        disabled={!canUseBoard(role)}
         onClick={handleImportFromBoard}
       >
         <Download strokeWidth={1.5} />
         다른 교회 콘티 가져오기
       </Button>
-      <PostContiButton
-        label="게시판에 올리기"
-        disabled={role !== "leader" || weekOf === null}
-        teams={team ? [team] : []}
-        initialWeekOf={weekOf}
-        fixed={{ teamId, weekOf }}
-        onPosted={handlePosted}
-      />
+      <Button size="sm" disabled={!canUseBoard(role)} onClick={handleOpenPost}>
+        <Upload strokeWidth={1.5} />
+        게시판에 올리기
+      </Button>
     </>
   );
+  const menuItemsFor = (role) =>
+    canUseBoard(role)
+      ? [
+          { label: "게시판에 올리기", onSelect: handleOpenPost },
+          { label: "다른 교회 콘티 가져오기", onSelect: handleImportFromBoard },
+        ]
+      : [];
   return (
     <SignedIn>
-      <TeamLayout teamId={teamId} actions={renderActions}>
-        {({ role }) =>
-          role === "member" ? (
-            <MemberContiView teamId={teamId} weekOf={week} />
-          ) : (
+      <TeamLayout teamId={teamId} actions={isNarrow ? undefined : renderActions}>
+        {({ team, role }) => {
+          if (role === "member") return <MemberContiView teamId={teamId} weekOf={week} />;
+          const guide = role === "leader" ? <FirstUseGuide teamId={teamId} /> : null;
+          return (
             <>
-              {role === "leader" ? <FirstUseGuide teamId={teamId} /> : null}
-              <ContiPage />
+              {isNarrow ? null : guide}
+              <ContiPage guide={isNarrow ? guide : null} menuItems={menuItemsFor(role)} />
+              {posting && canUseBoard(role) ? (
+                <PostContiDialog
+                  // A week or team that changes under an open dialog starts it over.
+                  key={`${teamId}|${weekOf}`}
+                  teams={[team]}
+                  initialWeekOf={weekOf}
+                  fixed={{ teamId, weekOf }}
+                  onClose={handleClosePost}
+                  onPosted={handlePosted}
+                />
+              ) : null}
             </>
-          )
-        }
+          );
+        }}
       </TeamLayout>
     </SignedIn>
   );
