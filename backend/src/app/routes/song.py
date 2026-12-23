@@ -34,6 +34,7 @@ from app.schemas.song import (
     SongUploadResponse,
     SongUsageRequest,
     SongUsageResponse,
+    SongWeeksResponse,
 )
 from app.services.song import (
     SongTitleTaken,
@@ -46,6 +47,7 @@ from app.services.song import (
     library_rows,
     normalize_week_date,
     rename_song,
+    sung_weeks,
 )
 from app.utils.files import extension_from_input
 from app.utils.s3 import object_url, presign_get, presign_put, presign_score_download
@@ -78,7 +80,8 @@ def list_songs(
     session: Session = Depends(get_session),
     caller: Caller = Depends(require_leader),
 ):
-    # "Used" means filed on a Sunday, however it got there; see library_rows.
+    # "Used" means filed on a Sunday up to today, however it got there; see
+    # library_rows.
     rows = library_rows(session, team_id=caller.team_id)
     return [_library_item(*row) for row in rows]
 
@@ -197,6 +200,16 @@ def upload_song(
         download_url=presign_get(key),
         s3_key=key,
     )
+
+
+@router.get("/{song_id}/usages", response_model=SongWeeksResponse)
+def list_song_weeks(
+    song_id: str,
+    session: Session = Depends(get_session),
+    caller: Caller = Depends(require_leader),
+):
+    song = _church_song_or_404(session, caller, song_id)
+    return SongWeeksResponse(weeks=sung_weeks(session, team_id=caller.team_id, song_id=song.id))
 
 
 @router.post("/{song_id}/usages", response_model=SongUsageResponse)

@@ -278,6 +278,11 @@ def _assert_indistinguishable_from_a_missing_song(world: World, method: str, suf
     assert (missing.status_code, missing.json()) == (real.status_code, real.json())
 
 
+# library-song-recall AC-17: the Sundays A sang a song on are A's.
+def _list_song_weeks(world: World):
+    _assert_indistinguishable_from_a_missing_song(world, "GET", "/usages")
+
+
 # AC-12: a stranger's rename is a 404, and _assert_owner_data_is_untouched
 # then checks the owner's title did not change.
 def _update_song(world: World):
@@ -334,6 +339,7 @@ CASES = {
     ("GET", "/songs"): _list_songs,
     ("POST", "/songs"): _upload_song,
     ("POST", "/songs/{song_id}/usages"): _place_song,
+    ("GET", "/songs/{song_id}/usages"): _list_song_weeks,  # library-song-recall AC-17
     ("PATCH", "/songs/{song_id}"): _update_song,  # AC-12
     ("POST", "/songs/{song_id}/file"): _sign_song_file_upload,  # AC-12
     ("DELETE", "/songs/{song_id}"): _delete_song,  # AC-15
@@ -373,6 +379,7 @@ TEAM_ROUTE_REQUESTS = {
         {"json": {"title": "hijacked", "filename": "score.png", "content_type": "image/png", "size": 1000}},
     ),
     ("POST", "/songs/{song_id}/usages"): lambda w: (f"/songs/{w.song_id}/usages", {"json": {"week_of": WEEK}}),
+    ("GET", "/songs/{song_id}/usages"): lambda w: (f"/songs/{w.song_id}/usages", {}),
     ("PATCH", "/songs/{song_id}"): lambda w: (f"/songs/{w.song_id}", {"json": {"title": "hijacked"}}),
     ("POST", "/songs/{song_id}/file"): lambda w: (
         f"/songs/{w.song_id}/file",
@@ -411,7 +418,7 @@ def _on_the_owners_team(method: str, build):
     return case
 
 
-# AC-16: 18 data routes + 2 invite-code routes = 20 team routes.
+# AC-16: 19 data routes + 2 invite-code routes = 21 team routes.
 TEAM_CASES = {
     (method, TEAM_PREFIX + suffix): _on_the_owners_team(method, build)
     for (method, suffix), build in TEAM_ROUTE_REQUESTS.items()
@@ -426,7 +433,7 @@ CASES[("POST", "/teams/{team_id}/leader-handover")] = _on_the_owners_team(
     "POST", lambda w: ("/leader-handover", {"json": {"user_id": str(uuid4())}})
 )
 # AC-852: posting the week's conti to the board exists only under a team's
-# address too — kept out of TEAM_ROUTE_REQUESTS so AC-16's twenty stays twenty.
+# address too — kept out of TEAM_ROUTE_REQUESTS so AC-16's mirror stays exact.
 CASES[("POST", "/teams/{team_id}/conti-posts")] = _on_the_owners_team(
     "POST", lambda w: ("/conti-posts", {"json": {"title": "hijacked", "worship_date": WEEK, "week_of": WEEK}})
 )
@@ -459,7 +466,8 @@ def test_the_import_routes_should_be_served_and_have_an_isolation_case_AC_14(rou
 def test_the_team_routes_should_be_twenty_and_mirror_every_old_data_route_AC_16():
     # Assert
     old_data_routes = {route for route in CASES if not route[1].startswith("/teams/")}
-    assert len(TEAM_CASES) == 20
+    # library-song-recall AC-17: a song's sung Sundays are the 21st.
+    assert len(TEAM_CASES) == 21
     assert {(method, path.removeprefix(TEAM_PREFIX)) for method, path in TEAM_CASES} == old_data_routes | {
         ("GET", "/join-code"),
         ("POST", "/join-code"),

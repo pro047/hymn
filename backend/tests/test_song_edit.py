@@ -14,6 +14,7 @@ import pytest
 
 from app.models import Score, Song
 from app.schemas.song import SongLibraryItem
+from app.services.song import add_usage
 from test_song_split import OTHER_CHURCH, _register, _week
 
 TITLE_TAKEN = {"detail": "같은 제목의 곡이 이미 있습니다."}
@@ -36,6 +37,15 @@ def _place(client, headers, song_id: str, week: str) -> str:
     response = client.post(f"/songs/{song_id}/usages", json={"week_of": week}, headers=headers)
     assert response.status_code == 200, response.text
     return response.json()["score_id"]
+
+
+def _sing(db_session, song_id: str, week: str) -> None:
+    """Files the song on a Sunday already gone by, which the route refuses."""
+    song = db_session.get(Song, song_id)
+    add_usage(
+        db_session, song, team_id=song.team_id, uploader_id=song.uploader_id, week_of=date.fromisoformat(week)
+    )
+    db_session.commit()
 
 
 def _patch(client, headers, song_id: str, body: dict):
@@ -143,8 +153,8 @@ def test_the_patch_answer_should_equal_the_librarys_row_for_that_song_AC_2(clien
     body = response.json()
     assert set(body) == set(SongLibraryItem.model_fields)
     assert len(body) == 8
-    assert body["use_count"] == 2
-    assert body["last_week_of"] == _week(2)
+    assert body["use_count"] == 1
+    assert body["last_week_of"] == _week(0)
     listed = _listed(client, headers, song_id)
     without_url = {key: value for key, value in body.items() if key != "download_url"}
     assert without_url == {key: value for key, value in listed.items() if key != "download_url"}
@@ -155,7 +165,7 @@ def test_a_weekless_legacy_usage_should_not_count_in_the_patch_answer_AC_2(clien
     headers = _register(client)
     song_id = _upload(client, headers, "옛 보관곡")
     legacy_id = _place(client, headers, song_id, _week(0))
-    _place(client, headers, song_id, _week(1))
+    _sing(db_session, song_id, _week(-1))
     legacy = db_session.get(Score, legacy_id)
     legacy.conti_id = None
     legacy.order_no = None
@@ -166,7 +176,7 @@ def test_a_weekless_legacy_usage_should_not_count_in_the_patch_answer_AC_2(clien
 
     # Assert
     assert response.status_code == 200, response.text
-    assert (response.json()["use_count"], response.json()["last_week_of"]) == (1, _week(1))
+    assert (response.json()["use_count"], response.json()["last_week_of"]) == (1, _week(-1))
 
 
 def test_another_churchs_usage_should_not_count_in_the_patch_answer_AC_2(client, db_session):
@@ -177,7 +187,7 @@ def test_another_churchs_usage_should_not_count_in_the_patch_answer_AC_2(client,
     headers = _register(client)
     song_id = _upload(client, headers, "격리곡")
     score_id = _place(client, headers, song_id, _week(0))
-    _place(client, headers, song_id, _week(1))
+    _sing(db_session, song_id, _week(-1))
     stray = db_session.get(Score, score_id)
     # The composite FK (conti_id, team_id) moves both together: the row goes to
     # the other team's Sunday, not just to its team id.
@@ -193,7 +203,7 @@ def test_another_churchs_usage_should_not_count_in_the_patch_answer_AC_2(client,
 
     # Assert
     assert response.status_code == 200, response.text
-    assert (response.json()["use_count"], response.json()["last_week_of"]) == (1, _week(1))
+    assert (response.json()["use_count"], response.json()["last_week_of"]) == (1, _week(-1))
 
 
 def test_editing_should_not_move_the_song_in_the_librarys_order_AC_2(client):

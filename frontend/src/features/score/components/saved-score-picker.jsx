@@ -5,20 +5,18 @@ import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { isBlankSlot } from "../../../lib/blank-score";
 import { matchesTitle } from "../../../lib/korean-search";
+import { sortSongs } from "../../../lib/song-recall";
 
-// Picking songs for a Sunday favors the ones sung most, so the most used lead
-// and the more recently sung break a tie. The library tab keeps its own
-// newest-first order; this re-sorts the list it already fetched.
-function byMostUsed(a, b) {
-  if (b.use_count !== a.use_count) return b.use_count - a.use_count;
-  return String(b.last_week_of ?? "").localeCompare(String(a.last_week_of ?? ""));
-}
-
+// Picking songs for a Sunday favors the ones sung most, so the most used lead.
+// The library keeps its own order; this re-sorts the list it already fetched.
 export default function SavedScorePicker({ scores, selectedId, onSelect, onUploadNew }) {
   const [query, setQuery] = useState("");
 
   const visible = useMemo(() => {
-    return [...scores].filter((score) => matchesTitle(score.title, query)).sort(byMostUsed);
+    return sortSongs(
+      scores.filter((score) => matchesTitle(score.title, query)),
+      "most"
+    );
   }, [scores, query]);
 
   // Nothing to pick means the song is not in the library yet, and placing

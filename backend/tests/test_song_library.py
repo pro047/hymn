@@ -185,8 +185,9 @@ def test_the_library_should_report_the_latest_sunday_and_how_many_used_it(client
     [item] = _library(client, headers)
 
     # Assert
-    assert item["use_count"] == 3
-    assert item["last_week_of"] == _week(2)
+    # The two Sundays still to come are not uses yet.
+    assert item["use_count"] == 1
+    assert item["last_week_of"] == _week(0)
 
 
 def test_taking_a_song_off_a_sunday_should_keep_it_in_the_library(client):

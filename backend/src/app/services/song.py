@@ -1,14 +1,17 @@
 import datetime as dt
 import re
 import unicodedata
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import and_, desc, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
-from app.models import Conti, Score, Song
+from app.models import Church, Conti, Score, Song, Team
 from app.services.score_edit import clear_edit
+
+DEFAULT_TIMEZONE = "Asia/Seoul"
 
 
 class SongTitleTaken(Exception):
@@ -71,6 +74,50 @@ def get_or_reuse_song(
     return song, True
 
 
+def utc_now() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
+
+
+def church_today(session: Session, *, team_id: str) -> dt.date:
+    """Today where the team's church is.
+
+    Not date.today(): the server may run on UTC, where a Korean Sunday morning
+    is still Saturday. churches.timezone is free text, so a name that is not a
+    zone falls back to the column's default rather than failing the library.
+    """
+    name = (
+        session.query(Church.timezone)
+        .join(Team, Team.church_id == Church.id)
+        .filter(Team.id == team_id)
+        .scalar()
+    )
+    try:
+        zone = ZoneInfo(name or DEFAULT_TIMEZONE)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        zone = ZoneInfo(DEFAULT_TIMEZONE)
+    return utc_now().astimezone(zone).date()
+
+
+def _sung_clause(*, team_id: str, today: dt.date) -> ColumnElement[bool]:
+    """Which usages, joined to their conti, count as sung: the Sunday is today
+    or earlier. The one definition the counts and the week list both read."""
+    return and_(Score.team_id == team_id, Conti.week_of <= today)
+
+
+def sung_weeks(session: Session, *, team_id: str, song_id: str) -> list[dt.date]:
+    """Every Sunday the song was sung on, newest first, each once."""
+    today = church_today(session, team_id=team_id)
+    rows = (
+        session.query(Conti.week_of)
+        .join(Score, Score.conti_id == Conti.id)
+        .filter(_sung_clause(team_id=team_id, today=today), Score.song_id == song_id)
+        .distinct()
+        .order_by(desc(Conti.week_of))
+        .all()
+    )
+    return [row.week_of for row in rows]
+
+
 def library_rows(
     session: Session,
     *,
@@ -79,18 +126,21 @@ def library_rows(
 ) -> list[tuple[Song, int, dt.date | None]]:
     """(song, use_count, last_week_of) for the team's songs, newest first.
 
-    A usage counts only when it is filed on a conti: usages without one are
-    legacy library-upload drafts. Shared by the list and the edit answer so the two
-    cannot drift apart. song_id narrows to one song.
+    A usage counts only when it is filed on a conti whose Sunday has come:
+    usages without a conti are legacy library-upload drafts, and a later Sunday
+    has not been sung yet. Two usages on one Sunday are one use. Shared by the
+    list and the edit answer so the two cannot drift apart. song_id narrows to
+    one song.
     """
+    today = church_today(session, team_id=team_id)
     usage = (
         session.query(
             Score.song_id.label("song_id"),
-            func.count(Score.id).label("use_count"),
+            func.count(Conti.id.distinct()).label("use_count"),
             func.max(Conti.week_of).label("last_week_of"),
         )
         .join(Conti, Score.conti_id == Conti.id)
-        .filter(Score.team_id == team_id)
+        .filter(_sung_clause(team_id=team_id, today=today))
         .group_by(Score.song_id)
         .subquery()
     )
