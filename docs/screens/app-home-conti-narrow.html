@@ -1,5 +1,5 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hymn_app 홈 · 콘티 좁은 화면 시안</title>
-<!-- narrow layouts only; the 800px layout stays as in app-style.html. "현재" is an HTML re-creation of hymn_app 1704c58, not a capture -->
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>hymn_app 홈 · 콘티 시안</title>
+<!-- C is used at every width; it replaces the 800px home/conti in app-style.html (2026-12-23). "현재" is an HTML re-creation of hymn_app 1704c58, not a capture -->
 <style>
 @font-face{font-family:Pretendard;font-weight:400;src:local("Pretendard Regular"),local("Pretendard-Regular"),url("../../frontend/src/assets/fonts/Pretendard-Regular.subset.woff2") format("woff2")}
 @font-face{font-family:Pretendard;font-weight:500;src:local("Pretendard Medium"),local("Pretendard-Medium"),url("../../frontend/src/assets/fonts/Pretendard-Medium.subset.woff2") format("woff2")}
@@ -42,13 +42,13 @@ h1{font-size:20px;line-height:28px;font-weight:500}h2{font-size:15px;font-weight
 .now .hd{display:flex;justify-content:space-between;align-items:center}.now .bell{width:42px;height:42px;border-radius:50%;background:var(--panel);display:grid;place-items:center}.now .search{margin:18px 0 24px;height:48px;padding:0 16px;display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line-2);border-radius:6px;color:var(--muted)}.now .sec{margin:0 0 12px}
 </style></head><body>
 <div class="ctl">
-<fieldset><legend>폭</legend><label><input type="radio" name="w" value="360" checked>360</label><label><input type="radio" name="w" value="412">412</label></fieldset>
+<fieldset><legend>폭</legend><label><input type="radio" name="w" value="360" checked>360</label><label><input type="radio" name="w" value="412">412</label><label><input type="radio" name="w" value="800">800</label></fieldset>
 <fieldset><legend>곡</legend><label><input type="radio" name="s" value="5" checked>5곡</label><label><input type="radio" name="s" value="0">없음</label></fieldset></div>
 <main><section><h3>콘티</h3><div class="set">
 <figure><figcaption>현재 (재현)</figcaption><div class="f now" id="c0"></div></figure>
 <figure><figcaption>A · 밀기, 선택한 달로 자동 이동</figcaption><div class="f" id="ca"></div></figure>
 <figure><figcaption>B · 두 줄 월 판</figcaption><div class="f" id="cb"></div></figure>
-<figure><figcaption>C · 앞뒤 달 버튼 (확정)</figcaption><div class="f" id="cc"></div></figure>
+<figure><figcaption>C · 앞뒤 달 버튼 (모든 폭 확정)</figcaption><div class="f" id="cc"></div></figure>
 </div></section><section><h3>홈</h3><div class="set">
 <figure><figcaption>현재 (재현)</figcaption><div class="f now" id="h0"></div></figure>
 <figure><figcaption>애프터</figcaption><div class="f" id="h1"></div></figure>
