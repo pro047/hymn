@@ -10,6 +10,16 @@ Lightweight FastAPI starter with a health endpoint and root greeting.
 3. Run the dev server:  
    `uvicorn app.main:app --reload --host 0.0.0.0 --port 8000 --app-dir src`
 
+## Updating dependencies
+Run in `backend/` after editing a `.in` file. Existing pins are kept unless `--upgrade` (everything) or `--upgrade-package <name>` (one package) is added to both commands:
+
+```
+uv pip compile --universal --python-version 3.12 requirements.in -o requirements.txt
+uv pip compile --universal --python-version 3.12 requirements-dev.in -o requirements-dev.txt
+```
+
+Security patches no longer arrive on their own: upgrade, then run the tests.
+
 ## Docker
 - Production: `docker build -t hymn-api:prod -f Dockerfile .` → `docker run --rm -p 8000:8000 hymn-api:prod`
 - Development (reload): `docker build -t hymn-api:dev -f Dockerfile.dev .`  
@@ -33,6 +43,7 @@ Lightweight FastAPI starter with a health endpoint and root greeting.
 
 ## Project layout
 - `src/app/main.py` – FastAPI application entrypoint
-- `requirements.txt` – Python dependencies
+- `requirements.in` / `requirements-dev.in` – Python dependencies as version ranges (edit these)
+- `requirements.txt` / `requirements-dev.txt` – Locked versions generated from the `.in` files (do not edit by hand)
 - `.gitignore` – Ignores venvs, caches, IDE files
 - `Dockerfile` / `.dockerignore` – Container build context
