@@ -1,4 +1,4 @@
-import { EllipsisVertical } from "lucide-react";
+import { ArrowDownWideNarrow, EllipsisVertical } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
 import { Button } from "../../../components/ui/button";
@@ -76,18 +76,29 @@ export default function SavedScoresCard({
               aria-label="보관함 검색"
               className="min-w-0 flex-1"
             />
-            <select
-              aria-label="정렬"
-              value={sort}
-              onChange={(event) => setSort(event.target.value)}
-              className="h-8 shrink-0 rounded-md border border-line-2 bg-panel px-2.5 text-body text-ink focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20"
-            >
-              {SONG_SORTS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+            {/* On a narrow screen the select shrinks to an icon so the search
+                keeps the row. It stays a native select: the picker, the
+                keyboard and the accessible name are the same at every width. */}
+            <div className="relative shrink-0">
+              <select
+                aria-label="정렬"
+                value={sort}
+                onChange={(event) => setSort(event.target.value)}
+                className="h-8 rounded-md border border-line-2 bg-panel px-2.5 text-body text-ink focus-visible:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/20 max-sm:w-8 max-sm:appearance-none max-sm:px-0 max-sm:text-transparent"
+              >
+                {/* Options inherit the select's colour, transparent included. */}
+                {SONG_SORTS.map((option) => (
+                  <option key={option.value} value={option.value} className="bg-panel text-ink">
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <ArrowDownWideNarrow
+                className="pointer-events-none absolute left-2 top-2 h-4 w-4 text-ink-2 sm:hidden"
+                strokeWidth={1.5}
+                aria-hidden="true"
+              />
+            </div>
           </div>
         ) : null}
         {scores.length === 0 ? (
