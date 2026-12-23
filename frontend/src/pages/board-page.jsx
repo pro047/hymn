@@ -28,7 +28,7 @@ function postedFrom(state) {
 }
 
 export default function BoardPage() {
-  const { teams } = useMyTeams();
+  const { status: teamsStatus, teams } = useMyTeams();
   const weekOf = useUpcomingSunday();
   const [today] = useState(() => yearMonthOf(new Date()));
   const location = useLocation();
@@ -96,6 +96,7 @@ export default function BoardPage() {
   return (
     <AppShell
       teams={teams}
+      teamsStatus={teamsStatus}
       weekOf={weekOf}
       crumb={
         <>

@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 
 import AppShell from "../components/app-shell";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
@@ -6,7 +6,10 @@ import { useUpcomingSunday } from "../features/home/hooks/use-upcoming-sunday";
 import { useMyTeams } from "../features/team/hooks/use-my-teams";
 import { useWeekScores } from "../features/team/hooks/use-week-scores";
 import { alertMessageOf } from "../lib/api-error";
+import { rememberedTeamId } from "../lib/last-team";
+import { pickTabTeam } from "../lib/mobile-nav";
 import { roleLabel, teamPaths, weekDayLabel } from "../lib/teams";
+import { useIsNarrow } from "../lib/use-is-narrow";
 
 // The whole card is one link and holds no button: a button inside an anchor
 // is two controls for one click, and everything editable lives in the team.
@@ -45,10 +48,17 @@ function TeamCard({ team, weekOf }) {
 export default function MainPage() {
   const { status, teams, error } = useMyTeams();
   const weekOf = useUpcomingSunday();
+  const isNarrow = useIsNarrow();
+
+  // Below md the tabs do what the cards do, so the first screen is the conti
+  // itself. Replaced, or Back would land here and be sent forward again.
+  const firstTeam = isNarrow ? pickTabTeam(teams, null, rememberedTeamId()) : null;
+  if (firstTeam) return <Navigate to={teamPaths.conti(firstTeam.id, weekOf)} replace />;
 
   return (
     <AppShell
       teams={teams}
+      teamsStatus={status}
       weekOf={weekOf}
       crumb={<span className="font-medium text-ink">메인</span>}
     >

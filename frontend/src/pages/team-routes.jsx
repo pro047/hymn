@@ -71,6 +71,9 @@ export function TeamContiRoute() {
   );
 }
 
+// Below md the team can change under the same route. The library and manage
+// pages are keyed on it: they hold one team's dialogs and invite code.
+//
 // W11: a member is told so in words; the library's requests are never sent.
 export function TeamLibraryRoute() {
   const { teamId } = useParams();
@@ -81,7 +84,7 @@ export function TeamLibraryRoute() {
           role === "member" ? (
             <LeaderOnlyNotice message="보관함은 인도자만 볼 수 있습니다." teamId={teamId} />
           ) : (
-            <LibraryPage teamId={teamId} />
+            <LibraryPage key={teamId} teamId={teamId} />
           )
         }
       </TeamLayout>
@@ -94,12 +97,13 @@ export function TeamManageRoute() {
   const { teamId } = useParams();
   return (
     <SignedIn>
-      <TeamLayout teamId={teamId}>
+      <TeamLayout teamId={teamId} backToMy>
         {({ team, role }) =>
           role === "member" ? (
             <LeaderOnlyNotice message="팀 관리는 인도자만 할 수 있습니다." teamId={teamId} />
           ) : (
             <TeamManagePage
+              key={teamId}
               teamId={teamId}
               team={team ? { name: team.name, churchName: team.churchName } : null}
             />

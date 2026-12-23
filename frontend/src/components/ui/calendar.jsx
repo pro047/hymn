@@ -26,10 +26,10 @@ function Calendar({ className, classNames, showOutsideDays = true, ...props }) {
         ),
         month_grid: "w-full border-collapse space-y-1",
         weekdays: "flex",
-        weekday: "text-muted rounded-md w-9 font-normal text-meta",
+        weekday: "text-muted rounded-md w-9 max-md:w-11 font-normal text-meta",
         week: "flex w-full mt-2",
-        cell: "h-9 w-9 text-center text-body p-0 relative [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected].day-outside)]:bg-hover [&:has([aria-selected])]:bg-accent [&:has([aria-selected])]:text-on-accent",
-        day: "h-9 w-9 p-0 text-center text-body",
+        cell: "h-9 w-9 max-md:h-11 max-md:w-11 text-center text-body p-0 relative [&:has([aria-selected].day-range-end)]:rounded-r-md [&:has([aria-selected].day-outside)]:bg-hover [&:has([aria-selected])]:bg-accent [&:has([aria-selected])]:text-on-accent",
+        day: "h-9 w-9 max-md:h-11 max-md:w-11 p-0 text-center text-body",
         day_button: cn(
           buttonVariants({ variant: "ghost", size: "icon" }),
           "h-9 w-9 p-0 font-normal aria-selected:opacity-100"

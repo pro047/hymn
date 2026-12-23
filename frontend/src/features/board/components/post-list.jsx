@@ -1,4 +1,4 @@
-import { TeamAvatar } from "../../../components/app-shell";
+import TeamAvatar from "../../../components/team-avatar";
 import {
   authorLabel,
   seasonDotClass,

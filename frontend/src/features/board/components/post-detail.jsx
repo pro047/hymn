@@ -1,7 +1,7 @@
 import { Ellipsis, Flag } from "lucide-react";
 import { useState } from "react";
 
-import { TeamAvatar } from "../../../components/app-shell";
+import TeamAvatar from "../../../components/team-avatar";
 import { Alert, AlertDescription } from "../../../components/ui/alert";
 import { Button } from "../../../components/ui/button";
 import { alertMessageOf } from "../../../lib/api-error";

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { fetchMyTeams, type Team } from "../../../api/teams";
 import type { ApiError } from "../../../lib/api-error";
+import { noteSeenTeams } from "../../../lib/last-team";
 
 type Status = "loading" | "ready" | "error";
 
@@ -21,6 +22,7 @@ export function useMyTeams() {
       // The screen left before the answer came back.
       if (!active) return;
       if (outcome.ok) {
+        noteSeenTeams(outcome.teams);
         setTeams(outcome.teams);
         setStatus("ready");
       } else {
