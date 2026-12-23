@@ -1,29 +1,12 @@
 ### 이번 과제 — (각색: 매 과제마다 여기를 바꾼다)
 
-#### M10 10.3b — 마이페이지 "내리기" 문구를 "삭제"로 (2026-12-19, 사람 결정)
+#### 콘티 화면 이전 주 · 다음 주 이동 (2026-12-23, 사람 결정)
 
-배경: M10 10.3 마이페이지 재구성(`91b247e`, 파이프라인 m10-mypage-web)이 develop 에 있다(미푸시). 실물 확인 뒤 사람이 정했다 — 사용자에게 이 동작은 되돌릴 수 없고 게시판에서 글이 사라지므로 "삭제"와 같다. 그래서 **화면 문구만** "내리기"에서 "삭제"로 바꾼다. 백엔드 동작(행을 지우지 않고 `removed_at` 을 채움, `services/board.py:209`)과 API(`DELETE /conti-posts/{post_id}`)는 그대로다.
-
-요구 (번호가 검증 기준이 된다):
-1. **행 버튼**: 내 글 행의 버튼 "내리기" → "삭제" (`features/account/my-posts-panel.tsx:101`)
-2. **확인창 제목**: "글 내리기" → "삭제" (`features/account/remove-post-dialog.tsx:75`). 대화상자의 접근성 이름(`aria-labelledby`)도 따라서 "삭제"가 된다
-3. **확인창 본문**: "‘{제목}’을 게시판에서 내립니다." → "‘{제목}’을 게시판에서 삭제합니다." (`lib/my-posts.ts:30` `removeConfirmText`). "게시판에서"는 남긴다 — 원본 콘티까지 지워진다는 오해를 막는다(사람 결정)
-4. **확인 버튼**: "내리기" → "삭제", 요청 중 "내리는 중…" → "삭제하는 중…" (`remove-post-dialog.tsx:95`). 위험 색 · 비활성 · Esc/바깥 클릭 규칙은 그대로
-5. **실패 문구**: `POST_REMOVE_FAILED` "글을 내리지 못했습니다." → "글을 삭제하지 못했습니다." (`api/board.ts:77`)
-6. **그대로 둘 것**: 404 안내 "‘{제목}’ 글은 이미 게시판에 없습니다." · 함수 · 훅 · 파일 · 컴포넌트 이름(`removePost` · `RemovePostDialog` 등) · API 경로 · 동작 전부
-7. **테스트**: 위 문자열을 단언하는 기존 테스트의 기대값을 새 문구로 맞춘다(동작 단언은 그대로). 테스트 제목 · describe 이름의 "내리기 · 내린 · 내리면"도 "삭제"로 맞춘다. 단언 수는 줄이지 않는다
-8. **잔여 0건**: 완료 뒤 `rg -n "내리|내립|내린" frontend/src` 결과가 0건이어야 한다("PDF 내려받기"는 "내려"라 이 검색에 걸리지 않는다 — 건드리지 않는다)
-
-사실 (2026-12-19 런처 세션 rg 실측, develop `91b247e`):
-- 바꿀 화면 문자열은 위 5곳뿐이다: `my-posts-panel.tsx:101` · `remove-post-dialog.tsx:75` · `:95` · `lib/my-posts.ts:30` · `api/board.ts:77`
-- 단언하는 테스트: `features/account/account-screen.test.tsx` · `my-posts-panel.test.tsx` · `remove-post-dialog.test.tsx` · `lib/my-posts.test.ts` · `api/board.test.ts:971-976`
-- 확인용 실물은 완주 뒤 런처 세션이 확인창 라이트 · 다크 캡처로 한다
-
-범위 밖 (이미 결정됨 — BLOCKED 사유로 되돌리지 말 것):
-- 백엔드 · 스키마 · API · 동작 변경(soft delete 유지 — 10.2 결정)
-- 시안 `docs/screens/style-linear.html` · `.claude/plan-community.md` 문구 — 런처 세션이 따로 고친다
-- 삭제 되살리기 · 게시글 수정 · 내부 식별자 이름 바꾸기
-- 새 의존성
+기능 PRD `docs/prd/conti-week-nav.md` 가 정본이다. 수용 기준 ID(AC-1 ~ AC-12)를 그대로 ACCEPTANCE_IDS 로 쓴다.
+AC-12(캡처 확인)는 파이프라인 안에서 확인할 수 없다 — `[사실]` 줄로 적는다.
+화살표 자리와 모양은 PRD 4절 · 10절에서 이미 결정됐다. 다시 `[결정]` 으로 올리지 않는다.
+기존 테스트의 기대값은 하나도 바꾸지 않는다. 기존 단언이 깨지면 구현을 고친다.
+프론트만 바꾼다. 백엔드 · 스키마 · API · 앱 · 의존성은 손대지 않는다. PRD 7절은 범위 밖으로 이미 결정됐다 — BLOCKED 사유로 되돌리지 않는다.
 
 알려진 flaky: `frontend/src/pages/conti-page-edit.test.jsx:703` 근처 "상자가 커지면 배율 표시도 따라가야 한다" — 부하가 높을 때만 실패. 이 과제의 회귀로 판정하지 않는다
 

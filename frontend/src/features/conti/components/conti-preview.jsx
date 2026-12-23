@@ -22,11 +22,11 @@ function PageBreakControl({ title, disabled, onSplit }) {
       disabled={disabled}
       aria-label={`${title} 앞에서 나누기`}
       onClick={onSplit}
-      className="group relative flex w-6 shrink-0 items-center justify-center disabled:pointer-events-none disabled:opacity-40"
+      className="group relative flex h-6 w-full shrink-0 sm:h-auto sm:w-6 items-center justify-center disabled:pointer-events-none disabled:opacity-40"
     >
       <span
         aria-hidden="true"
-        className="absolute inset-y-3 left-1/2 w-px -translate-x-1/2 border-l border-dashed border-line-2 transition-colors group-hover:border-muted"
+        className="absolute inset-x-3 top-1/2 border-t border-dashed border-line-2 sm:inset-x-auto sm:inset-y-3 sm:left-1/2 sm:w-px sm:-translate-x-1/2 sm:border-l sm:border-t-0 transition-colors group-hover:border-muted"
       />
       <span
         aria-hidden="true"
@@ -109,7 +109,7 @@ export default function ContiPreview({
           <section
             key={pageIndex}
             aria-label={`${pageIndex + 1}쪽`}
-            className="flex items-stretch gap-2 rounded-lg border border-line p-4"
+            className="flex flex-col items-stretch gap-2 rounded-lg border border-line p-4 sm:flex-row"
           >
             {slots.map((item, slotIndex) => {
               const position = { page: pageIndex, slot: slotIndex };
@@ -128,7 +128,7 @@ export default function ContiPreview({
                       onSplit={() => onSplit(position)}
                     />
                   ) : null}
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 sm:flex-1">
                     <ContiSlot
                       item={item}
                       isFirst={songIndex === 0}

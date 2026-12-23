@@ -20,8 +20,14 @@ export function useConti(teamId, weekOfParam) {
   const [pages, setPages] = useState(null);
   const [slotRatio, setSlotRatio] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isDownloading, setIsDownloading] = useState(false);
+  // Which weeks have a save or a PDF in flight, not one flag for the screen: a
+  // week the leader moves to is usable at once, and coming back to a week whose
+  // save is still out finds it locked.
+  const weekKey = `${teamId}|${weekOfParam}`;
+  const [savingWeeks, setSavingWeeks] = useState([]);
+  const [downloadingWeeks, setDownloadingWeeks] = useState([]);
+  const isSaving = savingWeeks.includes(weekKey);
+  const isDownloading = downloadingWeeks.includes(weekKey);
   const [error, setError] = useState("");
   // A 404 means the team is not the caller's (or does not exist): the page
   // shows the same "no access" screen as the layout, not an error alert.
@@ -31,10 +37,10 @@ export function useConti(teamId, weekOfParam) {
   // sent for an earlier one. The GET effect can use its own `active` flag
   // because its cleanup runs on the way out; a PATCH has no cleanup to hang
   // that on, so it compares against this instead.
-  const currentWeekRef = useRef(weekOfParam);
+  const currentWeekRef = useRef(weekKey);
   useEffect(() => {
-    currentWeekRef.current = weekOfParam;
-  }, [weekOfParam]);
+    currentWeekRef.current = weekKey;
+  }, [weekKey]);
 
   // Every response that carries a whole conti lands here — the initial GET,
   // the reorder PATCH, and refresh below. Three copies of "which three fields
@@ -66,10 +72,14 @@ export function useConti(teamId, weekOfParam) {
         }
         if (!response.ok) {
           const apiError = await readApiError(response, "콘티를 불러오지 못했습니다.", []);
+          if (!active) return;
           setError(alertMessageOf(apiError));
           return;
         }
-        applyConti(await response.json());
+        const data = await response.json();
+        // Asked again: the week can change while the body is being read.
+        if (!active) return;
+        applyConti(data);
         setError("");
       })
       .catch(() => {
@@ -94,7 +104,7 @@ export function useConti(teamId, weekOfParam) {
   // to drift apart.
   const save = useCallback(
     async (next) => {
-      setIsSaving(true);
+      setSavingWeeks((weeks) => [...weeks, weekKey]);
       setError("");
       try {
         const response = await apiFetch(API_PATHS.teamWeekContiOrder(teamId, weekOfParam), {
@@ -107,21 +117,24 @@ export function useConti(teamId, weekOfParam) {
         // and this would repaint the old week's conti under the new week's
         // URL. The next drag would then PATCH the new week with the old
         // week's score_ids and take a 400 (ContiOrderMismatch).
-        if (currentWeekRef.current !== weekOfParam) return;
+        if (currentWeekRef.current !== weekKey) return;
         if (!response.ok) {
           const apiError = await readApiError(response, "순서를 저장하지 못했습니다.", []);
+          if (currentWeekRef.current !== weekKey) return;
           setError(alertMessageOf(apiError));
           return;
         }
-        applyConti(await response.json());
+        const data = await response.json();
+        if (currentWeekRef.current !== weekKey) return;
+        applyConti(data);
       } catch {
-        if (currentWeekRef.current !== weekOfParam) return;
+        if (currentWeekRef.current !== weekKey) return;
         setError(alertMessageOf(toFormError(NETWORK_ERROR_MESSAGE)));
       } finally {
-        setIsSaving(false);
+        setSavingWeeks((weeks) => weeks.filter((key) => key !== weekKey));
       }
     },
-    [teamId, weekOfParam, applyConti]
+    [teamId, weekOfParam, weekKey, applyConti]
   );
 
   // `from` and `to` are slot positions ({page, slot}), not list indexes: the
@@ -167,21 +180,24 @@ export function useConti(teamId, weekOfParam) {
   const refresh = useCallback(async () => {
     try {
       const response = await apiFetch(API_PATHS.teamWeekConti(teamId, weekOfParam));
-      if (currentWeekRef.current !== weekOfParam) return;
+      if (currentWeekRef.current !== weekKey) return;
       if (!response.ok) return;
-      applyConti(await response.json());
+      const data = await response.json();
+      if (currentWeekRef.current !== weekKey) return;
+      applyConti(data);
     } catch {
       // Same reason: nothing to add to what the caller already said.
     }
-  }, [teamId, weekOfParam, applyConti]);
+  }, [teamId, weekOfParam, weekKey, applyConti]);
 
   const downloadPdf = useCallback(async () => {
-    setIsDownloading(true);
+    setDownloadingWeeks((weeks) => [...weeks, weekKey]);
     setError("");
     try {
       const response = await apiFetch(API_PATHS.teamWeekPdf(teamId, weekOfParam));
       if (!response.ok) {
         const apiError = await readApiError(response, "PDF를 만들지 못했습니다.", []);
+        if (currentWeekRef.current !== weekKey) return;
         setError(alertMessageOf(apiError));
         return;
       }
@@ -193,11 +209,12 @@ export function useConti(teamId, weekOfParam) {
       // week (routes/conti.py:60); the state value is the fallback.
       saveBlobAsFile(blob, filenameFromResponse(response) ?? `conti-${weekOf}.pdf`);
     } catch {
+      if (currentWeekRef.current !== weekKey) return;
       setError(alertMessageOf(toFormError(NETWORK_ERROR_MESSAGE)));
     } finally {
-      setIsDownloading(false);
+      setDownloadingWeeks((weeks) => weeks.filter((key) => key !== weekKey));
     }
-  }, [teamId, weekOfParam, weekOf]);
+  }, [teamId, weekOfParam, weekKey, weekOf]);
 
   return {
     weekOf,

@@ -43,7 +43,7 @@ export default function ContiSlot({
         onDragOver={disabled ? undefined : onDragOver}
         onDrop={disabled ? undefined : onDrop}
         style={{ "--conti-slot-ratio": String(slotRatio) }}
-        className="aspect-[var(--conti-slot-ratio)] rounded-md border border-dashed border-line"
+        className="rounded-md border border-dashed border-line max-sm:h-12 sm:aspect-[var(--conti-slot-ratio)]"
       />
     );
   }
@@ -63,9 +63,11 @@ export default function ContiSlot({
       style={{ "--conti-slot-ratio": String(slotRatio) }}
       className="flex aspect-[var(--conti-slot-ratio)] flex-col gap-2 rounded-md border border-line p-2"
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-sm font-medium text-ink">{item.title}</span>
-        <div className="flex items-center gap-1">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="min-w-0 flex-[1_1_8rem] truncate text-sm font-medium text-ink">
+          {item.title}
+        </span>
+        <div className="flex flex-wrap items-center gap-1">
           <Button
             type="button"
             variant="outline"

@@ -5,7 +5,7 @@ dev 실행 1회: 2026-12-15 (Claude). 시각은 모두 UTC. **리포가 공개�
 
 ## 0. 어느 경로를 쓰나
 
-릴리스 = `main` 의 커밋 하나. 배포는 그 sha 로 이미지 2개를 ECR `hymn-api` 에 올린다 — backend `<sha>` · frontend `<sha>-frontend` (`.github/workflows/deploy.yml`). **git 태그는 쓰지 않는다** — "이전 태그" 는 이 ECR 이미지 태그다.
+릴리스 = `main` 의 커밋 하나. 배포는 그 sha 로 이미지 2개를 ECR `hymn-api` 에 올린다 — backend `<sha>` · frontend `<sha>-frontend` (`.github/workflows/deploy.yml`). 릴리스에는 git 태그 `vX.Y.Z` 가 붙지만(표시용, 2026-12-20부터) **롤백 기준은 git 태그가 아니라 ECR 이미지 태그(sha)다** — 아래 "이전 태그" 는 ECR 이미지 태그다. 태그에서 sha 를 얻으려면 `git rev-list -n1 vX.Y.Z`.
 
 | 질문 (위에서부터) | 예 | 아니오 |
 |---|---|---|
