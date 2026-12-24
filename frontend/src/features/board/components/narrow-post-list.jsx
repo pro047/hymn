@@ -1,12 +1,5 @@
-import {
-  authorLabel,
-  seasonDotClass,
-  seasonLabel,
-  songCountLabel,
-  songsPreview,
-  worshipDayLabel,
-} from "../../../lib/board";
-import { cn } from "../../../lib/utils";
+import { authorLabel, songCountLabel, worshipDayLabel } from "../../../lib/board";
+import NarrowPostLines from "./narrow-post-lines";
 
 /** The posts below md, three lines each. No row is marked: opening one leaves the list. */
 export default function NarrowPostList({ posts, onSelect }) {
@@ -19,31 +12,15 @@ export default function NarrowPostList({ posts, onSelect }) {
             onClick={() => onSelect(post.id)}
             className="block w-full px-4 py-3 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent active:bg-hover"
           >
-            <span className="flex items-center gap-2 text-title">
-              {post.season ? (
-                <span
-                  role="img"
-                  aria-label={seasonLabel(post.season)}
-                  className={cn("size-2 shrink-0 rounded-[2px]", seasonDotClass(post.season))}
-                />
-              ) : null}
-              <span className="min-w-0 truncate font-medium text-ink">{post.title}</span>
-              {post.isMine ? (
-                <span className="shrink-0 rounded-full border border-line-2 px-2 text-meta text-ink-2">
-                  내 글
-                </span>
-              ) : null}
-            </span>
-            <span className="mt-0.5 block truncate text-body text-muted">
-              {songsPreview(post.firstSongTitles, post.songCount)}
-            </span>
-            <span className="mt-0.5 block truncate text-body text-muted">
-              {[
+            <NarrowPostLines
+              post={post}
+              isMarkedMine={post.isMine}
+              facts={[
                 worshipDayLabel(post.worshipDate),
                 songCountLabel(post.songCount),
                 authorLabel(post.authorNickname),
-              ].join(" · ")}
-            </span>
+              ]}
+            />
           </button>
         </li>
       ))}

@@ -7,7 +7,14 @@ const IDLE_LABEL = "초대 링크 복사";
 const DONE_LABEL = "링크 복사됨";
 const FAILED_LABEL = "링크 복사 실패";
 
-export default function InviteLinkCopy({ code }: { code: string }) {
+export default function InviteLinkCopy({
+  code,
+  primary = false,
+}: {
+  code: string;
+  /** Draws it as the screen's one filled button. */
+  primary?: boolean;
+}) {
   // Tied to the code it copied, as in JoinCodeDisplay: after a rotation a
   // leftover "copied" would vouch for a link that no longer works.
   const [attempt, setAttempt] = useState<{ code: string; label: string } | null>(null);
@@ -23,7 +30,12 @@ export default function InviteLinkCopy({ code }: { code: string }) {
   };
 
   return (
-    <Button type="button" variant="outline" className="w-full" onClick={handleCopy}>
+    <Button
+      type="button"
+      variant={primary ? "default" : "outline"}
+      className="w-full"
+      onClick={handleCopy}
+    >
       {label}
     </Button>
   );

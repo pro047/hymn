@@ -2,6 +2,7 @@ import { Link, Navigate } from "react-router-dom";
 
 import AppShell from "../components/app-shell";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
+import { Button } from "../components/ui/button";
 import { useUpcomingSunday } from "../features/home/hooks/use-upcoming-sunday";
 import { useMyTeams } from "../features/team/hooks/use-my-teams";
 import { useWeekScores } from "../features/team/hooks/use-week-scores";
@@ -45,6 +46,39 @@ function TeamCard({ team, weekOf }) {
   );
 }
 
+function NoTeam({ isNarrow }) {
+  if (isNarrow) {
+    return (
+      <div className="space-y-2">
+        <p className="pb-2 text-title text-ink-2">아직 속한 팀이 없습니다.</p>
+        <Button asChild className="w-full">
+          <Link to="/create-team">팀 만들기</Link>
+        </Button>
+        <Button asChild variant="outline" className="w-full">
+          <Link to="/account">초대 코드로 합류</Link>
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1 text-sm text-ink-2">
+      <p>아직 속한 팀이 없습니다.</p>
+      <p>
+        <Link to="/create-team" className="font-medium underline underline-offset-2">
+          팀 만들기
+        </Link>
+      </p>
+      <p>
+        받은 초대 코드가 있으면{" "}
+        <Link to="/account" className="font-medium underline underline-offset-2">
+          마이페이지
+        </Link>
+        에서 합류하세요.
+      </p>
+    </div>
+  );
+}
+
 export default function MainPage() {
   const { status, teams, error } = useMyTeams();
   const weekOf = useUpcomingSunday();
@@ -70,23 +104,7 @@ export default function MainPage() {
             <AlertDescription>{alertMessageOf(error)}</AlertDescription>
           </Alert>
         ) : null}
-        {status === "ready" && teams.length === 0 ? (
-          <div className="space-y-1 text-sm text-ink-2">
-            <p>아직 속한 팀이 없습니다.</p>
-            <p>
-              <Link to="/create-team" className="font-medium underline underline-offset-2">
-                팀 만들기
-              </Link>
-            </p>
-            <p>
-              받은 초대 코드가 있으면{" "}
-              <Link to="/account" className="font-medium underline underline-offset-2">
-                마이페이지
-              </Link>
-              에서 합류하세요.
-            </p>
-          </div>
-        ) : null}
+        {status === "ready" && teams.length === 0 ? <NoTeam isNarrow={isNarrow} /> : null}
         {teams.map((team) => (
           <TeamCard key={team.id} team={team} weekOf={weekOf} />
         ))}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { requestAuth } from "../api/auth";
 import { fetchEmailAvailability } from "../api/check-email";
@@ -29,6 +29,7 @@ import {
   signupFormSchema,
   toValidationError,
 } from "../lib/validation/auth-schema";
+import AuthLink from "../components/auth-link";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
@@ -186,8 +187,8 @@ export default function SignupPage() {
   return (
     <div className="flex min-h-full items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md">
-        <Card className="border-line">
-          <CardContent className="pt-6">
+        <Card className="border-line max-md:border-0">
+          <CardContent className="pt-6 max-md:px-2">
             <p className="mb-4 text-center text-lg font-normal text-faint">H Y M N</p>
             <>
               {inviteCode ? (
@@ -329,10 +330,10 @@ export default function SignupPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="flex items-start gap-2 text-meta text-ink-2">
+                  <label className="flex items-start gap-2 text-meta text-ink-2 max-md:min-h-11 max-md:items-center">
                     <input
                       type="checkbox"
-                      className="mt-[2px] h-4 w-4 rounded border-line-2"
+                      className="mt-[2px] h-4 w-4 rounded border-line-2 max-md:mt-0 max-md:size-5 max-md:shrink-0"
                       checked={agreed}
                       onChange={handleAgreedChange}
                       aria-invalid={Boolean(fieldErrors.agreed_terms)}
@@ -380,12 +381,7 @@ export default function SignupPage() {
 
               <p className="mt-4 text-center text-meta text-muted">
                 이미 계정이 있으신가요?{" "}
-                <Link
-                  to={withInvite("/login", inviteCode)}
-                  className="font-medium text-ink-2 underline underline-offset-2"
-                >
-                  로그인
-                </Link>
+                <AuthLink to={withInvite("/login", inviteCode)}>로그인</AuthLink>
               </p>
             </>
           </CardContent>

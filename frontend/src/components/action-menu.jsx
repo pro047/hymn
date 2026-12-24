@@ -18,7 +18,7 @@ export default function ActionMenu({
   items,
   disabled = false,
   icon = EllipsisVertical,
-  className,
+  className = undefined,
 }) {
   const Icon = icon;
   const [open, setOpen] = useState(false);

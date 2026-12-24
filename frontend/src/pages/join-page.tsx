@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { joinTeamByInvite, type InviteJoinOutcome } from "../api/teams";
+import AuthLink from "../components/auth-link";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
@@ -11,8 +12,6 @@ import { upcomingSundayOf } from "../lib/dates";
 import { afterJoinPath, parseInviteCode, withInvite } from "../lib/invite";
 import { rememberTeam } from "../lib/last-team";
 
-const LINK_CLASS = "font-medium text-ink-2 underline underline-offset-2";
-
 /** W24: where an invite link lands, and the only place that link joins a team. */
 export default function JoinPage() {
   const code = parseInviteCode(useParams().code);
@@ -20,8 +19,8 @@ export default function JoinPage() {
   return (
     <div className="flex min-h-full items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md">
-        <Card className="border-line">
-          <CardContent className="space-y-4 pt-6 text-center">
+        <Card className="border-line max-md:border-0">
+          <CardContent className="space-y-4 pt-6 text-center max-md:px-2">
             <p className="text-lg font-normal text-faint">H Y M N</p>
             {code === null ? (
               <>
@@ -35,12 +34,8 @@ export default function JoinPage() {
                 <h1 className="text-title font-medium text-ink-2">팀 초대를 받았습니다</h1>
                 <p className="text-meta text-muted">로그인하거나 가입하면 팀에 합류합니다.</p>
                 <p className="flex justify-center gap-4 text-body">
-                  <Link to={withInvite("/login", code)} className={LINK_CLASS}>
-                    로그인
-                  </Link>
-                  <Link to={withInvite("/signup", code)} className={LINK_CLASS}>
-                    회원가입
-                  </Link>
+                  <AuthLink to={withInvite("/login", code)}>로그인</AuthLink>
+                  <AuthLink to={withInvite("/signup", code)}>회원가입</AuthLink>
                 </p>
               </>
             )}
@@ -54,9 +49,7 @@ export default function JoinPage() {
 function HomeLink() {
   return (
     <p className="text-meta">
-      <Link to="/" className={LINK_CLASS}>
-        메인으로
-      </Link>
+      <AuthLink to="/">메인으로</AuthLink>
     </p>
   );
 }

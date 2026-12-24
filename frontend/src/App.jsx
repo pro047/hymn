@@ -1,4 +1,4 @@
-import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from "react-router-dom";
 
 import AppShell from "./components/app-shell";
 import SiteFooter from "./components/site-footer";
@@ -8,6 +8,7 @@ import { useMyTeams } from "./features/team/hooks/use-my-teams";
 import { isAuthenticated } from "./lib/auth-storage";
 import { afterAuthPath, inviteCodeFromSearch } from "./lib/invite";
 import { LEGAL_PATHS } from "./lib/legal";
+import { tabFromSearch } from "./lib/my-posts";
 import { useIsNarrow } from "./lib/use-is-narrow";
 import { cn } from "./lib/utils";
 import BoardPage from "./pages/board-page";
@@ -43,7 +44,12 @@ function ProtectedBoardPage() {
 
 // The sidebar asks GET /teams on its own here, apart from the account screen's
 // teams section: a team joined on this page shows in the sidebar after the next load.
+//
+// Below md each panel is a screen of its own, named as [마이] names it.
 function AccountShell() {
+  const [searchParams] = useSearchParams();
+  const narrowTitle = tabFromSearch(searchParams) === "posts" ? "내 글" : "계정 설정";
+  const title = useIsNarrow() ? narrowTitle : "마이페이지";
   const { status, teams } = useMyTeams();
   const weekOf = useUpcomingSunday();
   return (
@@ -52,7 +58,7 @@ function AccountShell() {
       teamsStatus={status}
       weekOf={weekOf}
       backToMy
-      crumb={<span className="font-medium text-ink">마이페이지</span>}
+      crumb={<span className="font-medium text-ink">{title}</span>}
     >
       <AccountScreen />
     </AppShell>

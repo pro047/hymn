@@ -20,6 +20,7 @@ import {
   type ChurchChoice,
 } from "../lib/create-team";
 import { teamPaths } from "../lib/teams";
+import { useIsNarrow } from "../lib/use-is-narrow";
 import { toValidationError } from "../lib/validation/auth-schema";
 
 // Idle time after the last keystroke before a search is sent: each one is a
@@ -42,6 +43,7 @@ type SearchState =
  */
 export default function CreateTeamPage() {
   const navigate = useNavigate();
+  const isNarrow = useIsNarrow();
   const { status: teamsStatus, teams } = useMyTeams();
   const defaultChoice = defaultChoiceFrom(teams);
 
@@ -158,10 +160,11 @@ export default function CreateTeamPage() {
   const unavailable = search.status === "unavailable";
 
   return (
-    <div className="mx-auto w-full max-w-md px-4 py-6">
-      <Card className="border-line">
-        <CardContent className="space-y-4 pt-6">
-          <h1 className="text-title font-medium text-ink-2">팀 만들기</h1>
+    <div className="mx-auto w-full max-w-md px-4 py-6 max-md:py-4">
+      <Card className="border-line max-md:border-0">
+        <CardContent className="space-y-4 pt-6 max-md:p-0">
+          {/* Below md the top bar says it. */}
+          {isNarrow ? null : <h1 className="text-title font-medium text-ink-2">팀 만들기</h1>}
 
           {teamsStatus === "loading" ? <p className="text-sm text-muted">불러오는 중…</p> : null}
 

@@ -8,8 +8,9 @@ import {
   toValidationError,
 } from "../../lib/validation/auth-schema";
 import { Button } from "../../components/ui/button";
-import { Card, CardContent } from "../../components/ui/card";
 import { Input } from "../../components/ui/input";
+import SettingsSection from "../../components/settings-section";
+import { GROUP_BLOCK_CLASS } from "../../lib/group-styles";
 
 /**
  * The account's nickname: read on mount, saved on submit. One line under the
@@ -102,30 +103,27 @@ export default function NicknameSection() {
   }
 
   return (
-    <Card className="border-line">
-      <CardContent className="pt-6">
-        <h2 className="mb-4 text-title font-medium text-ink-2">닉네임</h2>
-        <form className="space-y-2" onSubmit={handleSubmit}>
-          <div className="flex items-center gap-2">
-            <Input
-              id="nickname"
-              aria-label="닉네임"
-              placeholder="닉네임"
-              autoComplete="nickname"
-              value={nickname}
-              onChange={handleNicknameChange}
-              disabled={isLoading}
-              aria-invalid={Boolean(errorMessage)}
-              aria-describedby={describedBy}
-              className={errorMessage ? "border-danger focus-visible:border-danger" : undefined}
-            />
-            <Button type="submit" className="shrink-0" disabled={isLoading || isSubmitting}>
-              {isSubmitting ? "저장 중..." : "저장"}
-            </Button>
-          </div>
-          {messageLine}
-        </form>
-      </CardContent>
-    </Card>
+    <SettingsSection title="닉네임">
+      <form className={`space-y-2 ${GROUP_BLOCK_CLASS}`} onSubmit={handleSubmit}>
+        <div className="flex items-center gap-2">
+          <Input
+            id="nickname"
+            aria-label="닉네임"
+            placeholder="닉네임"
+            autoComplete="nickname"
+            value={nickname}
+            onChange={handleNicknameChange}
+            disabled={isLoading}
+            aria-invalid={Boolean(errorMessage)}
+            aria-describedby={describedBy}
+            className={errorMessage ? "border-danger focus-visible:border-danger" : undefined}
+          />
+          <Button type="submit" className="shrink-0" disabled={isLoading || isSubmitting}>
+            {isSubmitting ? "저장 중..." : "저장"}
+          </Button>
+        </div>
+        {messageLine}
+      </form>
+    </SettingsSection>
   );
 }
