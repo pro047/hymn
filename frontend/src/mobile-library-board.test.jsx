@@ -635,6 +635,18 @@ describe("게시판 글", () => {
     expect(address()).toBe("/my");
   });
 
+  it("글을 읽고 돌아오면 목록이 내려둔 자리에 있어야 한다", async () => {
+    await open([LIST]);
+    const scroller = () => screen.getByRole("list", { name: "게시글" }).parentElement;
+    fireEvent.scroll(scroller(), { target: { scrollTop: 400 } });
+
+    await openPost(1);
+    press(BACK);
+    await settle();
+
+    expect(scroller().scrollTop).toBe(400);
+  });
+
   it("글을 여러 번 열고 닫아도 뒤로 갈 단계가 쌓이지 않아야 한다", async () => {
     await open(["/my", LIST]);
     for (const index of [0, 1, 0]) {

@@ -1,5 +1,5 @@
 import { ArrowUpDown, MessageSquare, Plus, Upload } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 
 import AppShell from "../components/app-shell";
@@ -77,6 +77,16 @@ export default function BoardPage() {
       : listedId;
   const detail = useBoardPost(selectedId);
 
+  // Below md the list is taken down while a post is read; where it was scrolled
+  // to is kept here and given back to the next one drawn.
+  const listScrollRef = useRef(0);
+  const restoreListScroll = useCallback((list) => {
+    if (list) list.scrollTop = listScrollRef.current;
+  }, []);
+  const handleListScroll = (event) => {
+    listScrollRef.current = event.currentTarget.scrollTop;
+  };
+
   const handleSelectSeason = (nextSeason) => {
     setSeason(nextSeason);
     setNarrowView("list");
@@ -96,6 +106,7 @@ export default function BoardPage() {
   const handleActOnPost = () => handleSelectPost(selectedId);
   // The season filter goes too: it could hide the new post.
   const handlePosted = (post) => {
+    listScrollRef.current = 0;
     setPosting(false);
     setPosted(post);
     setView(yearMonthOfDate(post.worshipDate));
@@ -204,7 +215,11 @@ export default function BoardPage() {
           )}
         >
           {isReading ? null : (
-            <div className="min-h-0 min-w-0 overflow-y-auto">
+            <div
+              ref={restoreListScroll}
+              onScroll={handleListScroll}
+              className="min-h-0 min-w-0 overflow-y-auto"
+            >
               {isNarrow ? null : monthNav}
               {status === "loading" ? (
                 <p className="px-3 py-4 text-body text-muted">불러오는 중…</p>

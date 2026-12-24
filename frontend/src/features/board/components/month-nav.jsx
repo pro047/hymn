@@ -61,7 +61,11 @@ export default function MonthNav({
             <ChevronDown aria-hidden="true" strokeWidth={1.5} />
           </Button>
         </PopoverTrigger>
-        <PopoverContent aria-label="예배일 연·월 선택" align="start" className="w-64">
+        <PopoverContent
+          aria-label="예배일 연·월 선택"
+          align={isNarrow ? "center" : "start"}
+          className="w-64"
+        >
           <div className="mb-2 flex items-center justify-between">
             <Button
               variant="ghost"
