@@ -680,6 +680,16 @@ describe("로그인 전 화면", () => {
     expect(alert.nextElementSibling).toBe(button("로그인"));
   });
 
+  it("AC-24 초대 링크의 로그인·회원가입은 한 줄씩 버튼이고 로그인만 채워져야 한다", async () => {
+    signOut();
+    await open("/join/abcd2345");
+    const links = ["로그인", "회원가입"].map((name) => screen.getByRole("link", { name }));
+
+    expect(inOrder(links)).toBe(true);
+    expect(links.map((link) => link.className.includes("w-full"))).toEqual([true, true]);
+    expect(links.map((link) => link.className.includes("bg-accent"))).toEqual([true, false]);
+  });
+
   it("AC-18 초대 코드가 로그인·회원가입 사이와 로그인 뒤까지 이어져야 한다", async () => {
     signOut();
     await open("/join/abcd2345", {

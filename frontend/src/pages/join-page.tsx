@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { joinTeamByInvite, type InviteJoinOutcome } from "../api/teams";
 import AuthLink from "../components/auth-link";
@@ -11,6 +11,7 @@ import { isAuthenticated } from "../lib/auth-storage";
 import { upcomingSundayOf } from "../lib/dates";
 import { afterJoinPath, parseInviteCode, withInvite } from "../lib/invite";
 import { rememberTeam } from "../lib/last-team";
+import { useIsNarrow } from "../lib/use-is-narrow";
 
 /** W24: where an invite link lands, and the only place that link joins a team. */
 export default function JoinPage() {
@@ -33,16 +34,37 @@ export default function JoinPage() {
               <>
                 <h1 className="text-title font-medium text-ink-2">팀 초대를 받았습니다</h1>
                 <p className="text-meta text-muted">로그인하거나 가입하면 팀에 합류합니다.</p>
-                <p className="flex justify-center gap-4 text-body">
-                  <AuthLink to={withInvite("/login", code)}>로그인</AuthLink>
-                  <AuthLink to={withInvite("/signup", code)}>회원가입</AuthLink>
-                </p>
+                <SignInLinks code={code} />
               </>
             )}
           </CardContent>
         </Card>
       </div>
     </div>
+  );
+}
+
+function SignInLinks({ code }: { code: string }) {
+  const isNarrow = useIsNarrow();
+  const login = withInvite("/login", code);
+  const signup = withInvite("/signup", code);
+  if (isNarrow) {
+    return (
+      <div className="space-y-2">
+        <Button asChild className="w-full">
+          <Link to={login}>로그인</Link>
+        </Button>
+        <Button asChild variant="outline" className="w-full">
+          <Link to={signup}>회원가입</Link>
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <p className="flex justify-center gap-4 text-body">
+      <AuthLink to={login}>로그인</AuthLink>
+      <AuthLink to={signup}>회원가입</AuthLink>
+    </p>
   );
 }
 
