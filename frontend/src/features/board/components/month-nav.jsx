@@ -10,6 +10,7 @@ import {
   stepMonth,
   yearMonthLabel,
 } from "../../../lib/board";
+import { useIsNarrow } from "../../../lib/use-is-narrow";
 import { cn } from "../../../lib/utils";
 
 const MONTHS = Array.from({ length: 12 }, (_, index) => index + 1);
@@ -22,6 +23,7 @@ export default function MonthNav({
   count,
   onChange,
 }) {
+  const isNarrow = useIsNarrow();
   const [open, setOpen] = useState(false);
   const [pickerYear, setPickerYear] = useState(view.year);
   const { min, max } = pickerYearBounds(yearsWithPosts, view.year, limit.year);
@@ -36,7 +38,12 @@ export default function MonthNav({
   };
 
   return (
-    <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
+    <div
+      className={cn(
+        "flex items-center border-b border-line",
+        isNarrow ? "h-12 shrink-0 justify-between px-1" : "gap-1 px-2 py-1.5"
+      )}
+    >
       <Button
         variant="ghost"
         size="icon"
@@ -48,7 +55,9 @@ export default function MonthNav({
       <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger asChild>
           <Button variant="ghost">
-            {yearMonthLabel(view)}
+            <span className={isNarrow ? "text-title text-ink" : undefined}>
+              {yearMonthLabel(view)}
+            </span>
             <ChevronDown aria-hidden="true" strokeWidth={1.5} />
           </Button>
         </PopoverTrigger>
@@ -109,7 +118,7 @@ export default function MonthNav({
       >
         <ChevronRight strokeWidth={1.5} />
       </Button>
-      <span className="ml-auto pr-2 text-meta text-muted">{count}</span>
+      {isNarrow ? null : <span className="ml-auto pr-2 text-meta text-muted">{count}</span>}
     </div>
   );
 }

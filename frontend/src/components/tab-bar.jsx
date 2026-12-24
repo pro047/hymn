@@ -17,8 +17,9 @@ const TABS = {
  * can end up behind it, and every dialog (fixed, z-50) still covers it.
  *
  * `teamId` is the team [콘티] and [보관함] lead to, null when there is none.
+ * `onReselect`, when given, is what tapping the lit tab does instead.
  */
-export default function TabBar({ teamId, showLibrary, weekOf }) {
+export default function TabBar({ teamId, showLibrary, weekOf, onReselect }) {
   const { pathname } = useLocation();
   const current = tabOf(pathname);
   const items = [
@@ -27,6 +28,13 @@ export default function TabBar({ teamId, showLibrary, weekOf }) {
     { key: "board", to: "/board" },
     { key: "my", to: "/my" },
   ];
+
+  const handleReselect = (event) => {
+    // Opening the tab's address in a new browser tab is still a plain link.
+    if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    onReselect();
+  };
 
   return (
     <nav
@@ -40,6 +48,7 @@ export default function TabBar({ teamId, showLibrary, weekOf }) {
             key={key}
             to={to}
             aria-current={key === current ? "page" : undefined}
+            onClick={onReselect && key === current ? handleReselect : undefined}
             className={cn(
               "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5",
               key === current ? "font-medium text-accent-ink" : "text-muted"

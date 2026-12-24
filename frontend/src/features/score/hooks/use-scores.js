@@ -22,24 +22,29 @@ export function useScores({ teamId, canManage = true }) {
   // scores would miss a song never placed and keep one already deleted.
   const totalSongs = librarySongs.length;
 
-  const fetchScores = useCallback(async () => {
-    try {
-      // apiFetch, not fetch: the list is scoped to the caller's church only
-      // when the request carries the token, and anonymous it is the tablets'
-      // church whoever is asking.
-      const response = await apiFetch(API_PATHS.teamScores(teamId));
-      if (!response.ok) {
-        throw new Error("악보 목록을 불러오지 못했습니다.");
+  // `keepError` is for a read that runs beside fetchLibrary: whichever answered
+  // last would otherwise wipe out the library's failure.
+  const fetchScores = useCallback(
+    async ({ keepError = false } = {}) => {
+      try {
+        // apiFetch, not fetch: the list is scoped to the caller's church only
+        // when the request carries the token, and anonymous it is the tablets'
+        // church whoever is asking.
+        const response = await apiFetch(API_PATHS.teamScores(teamId));
+        if (!response.ok) {
+          throw new Error("악보 목록을 불러오지 못했습니다.");
+        }
+        const data = await response.json();
+        setScores(data);
+        if (!keepError) setError("");
+        return true;
+      } catch (err) {
+        setError(err.message);
+        return false;
       }
-      const data = await response.json();
-      setScores(data);
-      setError("");
-      return true;
-    } catch (err) {
-      setError(err.message);
-      return false;
-    }
-  }, [teamId]);
+    },
+    [teamId]
+  );
 
   const fetchLibrary = useCallback(async () => {
     // The library is the leader's: the server answers 403 to a member, and
@@ -64,7 +69,7 @@ export function useScores({ teamId, canManage = true }) {
   // Two effects, not one: fetchLibrary changes identity when canManage settles,
   // and sharing an effect would send the score list a second time with it.
   useEffect(() => {
-    fetchScores();
+    fetchScores({ keepError: true });
   }, [fetchScores]);
 
   useEffect(() => {
@@ -280,7 +285,7 @@ export function useScores({ teamId, canManage = true }) {
         const apiError = await readApiError(response, "곡 삭제에 실패했습니다.", []);
         throw new Error(alertMessageOf(apiError));
       }
-      await Promise.all([fetchLibrary(), fetchScores()]);
+      await Promise.all([fetchLibrary(), fetchScores({ keepError: true })]);
       return { ok: true };
     } catch (err) {
       setError(err.message);
@@ -328,7 +333,7 @@ export function useScores({ teamId, canManage = true }) {
         );
         throw new Error(alertMessageOf(apiError));
       }
-      await Promise.all([fetchScores(), fetchLibrary()]);
+      await Promise.all([fetchScores({ keepError: true }), fetchLibrary()]);
       return { ok: true };
     } catch (err) {
       setError(err.message);
@@ -377,11 +382,14 @@ export function useScores({ teamId, canManage = true }) {
     }
   };
 
+  const clearError = () => setError("");
+
   return {
     scores,
     totalSongs,
     librarySongs,
     error,
+    clearError,
     isUploading,
     isUpdating,
     isPlacingSong,

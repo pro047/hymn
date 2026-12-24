@@ -691,6 +691,8 @@ describe("보기 크기", () => {
     try {
       renderConti();
       await openEditor();
+      // The screen starts watching the box a moment after the editor is ready.
+      await waitFor(() => expect(observers).not.toHaveLength(0));
       const before = screen.getByText(/%$/).textContent;
 
       restore();

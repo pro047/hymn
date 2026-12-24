@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "../../../components/ui/button";
 import { isBlankSlot } from "../../../lib/blank-score";
+import { useIsNarrow } from "../../../lib/use-is-narrow";
 import SongWeeks from "./song-weeks";
 
 const WEEKS_LOADING = { status: "loading", weeks: [] };
@@ -16,6 +17,7 @@ export default function ScoreViewerDialog({
   onPlaceRequest,
   onEditRequest,
 }) {
+  const isNarrow = useIsNarrow();
   // The page keys this dialog on the song id, so a different song starts clean.
   const [imageFailed, setImageFailed] = useState(false);
   const pressedOnBackdropRef = useRef(false);
@@ -45,6 +47,65 @@ export default function ScoreViewerDialog({
     }
     pressedOnBackdropRef.current = false;
   };
+
+  // The whole screen below md. Only the sheet and the weeks scroll: closing and
+  // the two actions stay in reach however long the sheet is.
+  if (isNarrow) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="score-viewer-title"
+        className="fixed inset-0 z-50 flex flex-col bg-panel pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line pr-1 pl-4">
+          <h2
+            id="score-viewer-title"
+            className="min-w-0 flex-1 truncate text-title font-medium text-ink"
+          >
+            {song.title}
+          </h2>
+          <Button type="button" variant="ghost" onClick={onClose}>
+            닫기
+          </Button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {isBlankSlot(song) ? (
+            <p className="flex h-32 items-center justify-center bg-panel-2 text-title text-muted">
+              악보 없음
+            </p>
+          ) : imageFailed ? (
+            <p className="flex h-32 items-center justify-center bg-panel-2 text-title text-muted">
+              악보 이미지를 불러오지 못했습니다.
+            </p>
+          ) : (
+            <img
+              src={song.download_url ?? song.file_url}
+              alt={song.title}
+              className="block h-auto w-full"
+              onError={() => setImageFailed(true)}
+            />
+          )}
+          <div className="p-4">
+            <SongWeeks status={songWeeks.status} weeks={songWeeks.weeks} />
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-2 border-t border-line px-4 py-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="flex-1"
+            onClick={() => onEditRequest(song)}
+          >
+            수정
+          </Button>
+          <Button type="button" className="flex-1" onClick={() => onPlaceRequest(song)}>
+            콘티에 넣기
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
