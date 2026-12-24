@@ -1,7 +1,8 @@
-import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { logout } from "../api/client";
+import RowChevron from "../components/row-chevron";
+import { GROUP_CLASS, GROUP_HEADING_CLASS, GROUP_ROW_CLASS } from "../lib/group-styles";
 import { getSeenTeams, rememberedTeamId } from "../lib/last-team";
 import { LEGAL_PATHS } from "../lib/legal";
 import { pickTabTeam } from "../lib/mobile-nav";
@@ -9,38 +10,24 @@ import { teamPaths } from "../lib/teams";
 import { useTheme } from "../lib/use-theme";
 import { cn } from "../lib/utils";
 
-const ROW_CLASS =
-  "flex h-12 w-full items-center justify-between px-4 text-left text-title text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent active:bg-hover";
-const HEADING_CLASS = "truncate px-1 pt-2 pb-1.5 text-meta font-normal text-muted";
-
 function Group({ children }) {
-  return (
-    <div className="mb-3 divide-y divide-line overflow-hidden rounded-lg border border-line bg-panel">
-      {children}
-    </div>
-  );
-}
-
-function Chevron() {
-  return (
-    <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted" strokeWidth={1.5} />
-  );
+  return <div className={GROUP_CLASS}>{children}</div>;
 }
 
 function MenuLink({ to, children }) {
   return (
-    <Link to={to} className={ROW_CLASS}>
+    <Link to={to} className={GROUP_ROW_CLASS}>
       {children}
-      <Chevron />
+      <RowChevron />
     </Link>
   );
 }
 
 function NewTabLink({ href, children }) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={ROW_CLASS}>
+    <a href={href} target="_blank" rel="noopener noreferrer" className={GROUP_ROW_CLASS}>
       {children}
-      <Chevron />
+      <RowChevron />
     </a>
   );
 }
@@ -54,7 +41,7 @@ function DarkModeSwitch() {
       role="switch"
       aria-checked={isDark}
       onClick={toggleTheme}
-      className={ROW_CLASS}
+      className={GROUP_ROW_CLASS}
     >
       다크 모드
       <span
@@ -78,13 +65,13 @@ export default function MyPage({ status, teams }) {
     <div className="min-h-full bg-bg px-4 py-3">
       {team?.role === "leader" ? (
         <>
-          <h2 className={HEADING_CLASS}>{team.name}</h2>
+          <h2 className={GROUP_HEADING_CLASS}>{team.name}</h2>
           <Group>
             <MenuLink to={teamPaths.manage(team.id)}>팀 관리</MenuLink>
           </Group>
         </>
       ) : null}
-      <h2 className={HEADING_CLASS}>계정</h2>
+      <h2 className={GROUP_HEADING_CLASS}>계정</h2>
       <Group>
         <MenuLink to="/account">계정 설정</MenuLink>
         <MenuLink to="/account?tab=posts">내 글</MenuLink>
@@ -95,7 +82,7 @@ export default function MyPage({ status, teams }) {
         <NewTabLink href={LEGAL_PATHS.privacy}>개인정보 처리방침</NewTabLink>
       </Group>
       <Group>
-        <button type="button" onClick={logout} className={ROW_CLASS}>
+        <button type="button" onClick={logout} className={GROUP_ROW_CLASS}>
           로그아웃
         </button>
       </Group>

@@ -1,9 +1,9 @@
 import { useState, type ChangeEvent, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 
 import { requestPasswordReset } from "../api/password-reset";
 import { clearFieldError, toFormError, type ApiError } from "../lib/api-error";
 import { passwordResetRequestSchema, toValidationError } from "../lib/validation/auth-schema";
+import AuthLink from "../components/auth-link";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
@@ -75,8 +75,8 @@ export default function ForgotPasswordPage() {
   return (
     <div className="flex min-h-full items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md">
-        <Card className="border-line">
-          <CardContent className="pt-6">
+        <Card className="border-line max-md:border-0">
+          <CardContent className="pt-6 max-md:px-2">
             <h1 className="mb-4 text-title font-medium text-ink-2">비밀번호 재설정</h1>
 
             {isRequested ? (
@@ -128,9 +128,7 @@ export default function ForgotPasswordPage() {
             )}
 
             <p className="mt-4 text-center text-meta text-muted">
-              <Link to="/login" className="font-medium text-ink-2 underline underline-offset-2">
-                로그인으로 돌아가기
-              </Link>
+              <AuthLink to="/login">로그인으로 돌아가기</AuthLink>
             </p>
           </CardContent>
         </Card>
