@@ -216,6 +216,8 @@ export function useConti(teamId, weekOfParam) {
     }
   }, [teamId, weekOfParam, weekKey, weekOf]);
 
+  const clearError = useCallback(() => setError(""), []);
+
   return {
     weekOf,
     pages,
@@ -224,6 +226,7 @@ export function useConti(teamId, weekOfParam) {
     isSaving,
     isDownloading,
     error,
+    clearError,
     notFound,
     moveSlot,
     splitPage,

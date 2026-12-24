@@ -1,9 +1,9 @@
-import { use, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import ActionMenu from "../components/action-menu";
-import { TopBarSlotContext } from "../components/top-bar-slot";
+import DismissibleAlert from "../components/dismissible-alert";
+import TopBarPortal from "../components/top-bar-portal";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import ContiPreview from "../features/conti/components/conti-preview";
@@ -27,7 +27,6 @@ const PDF_BUSY_LABEL = "PDF 만드는 중…";
 export default function ContiPage({ guide = null, menuItems = [] }) {
   const { teamId, week } = useParams();
   const isNarrow = useIsNarrow();
-  const topBarSlot = use(TopBarSlotContext);
   const {
     weekOf,
     pages,
@@ -36,6 +35,7 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
     isSaving,
     isDownloading,
     error,
+    clearError,
     notFound,
     moveSlot,
     splitPage,
@@ -74,6 +74,8 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
     if (result.ok) await refresh();
     else if (currentWeekKeyRef.current === weekKey) setUploadError(result.message);
   };
+
+  const handleCloseUploadError = () => setUploadError(null);
 
   const handleEdit = (item) => setEditing(item);
   const handleCloseEditor = () => setEditing(null);
@@ -129,13 +131,29 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
       {isNarrow ? (
         <>
           <WeekHeading teamId={teamId} week={week} weekOf={weekOf} />
+          {/* Pinned under the week line (h-12), which is pinned itself: the song
+              that failed may be far down the page. */}
+          {error || uploadError ? (
+            <div className="sticky top-12 z-10 space-y-2 border-b border-line bg-panel px-4 py-2">
+              {error ? (
+                <DismissibleAlert title="요청 실패" message={error} onClose={clearError} />
+              ) : null}
+              {uploadError ? (
+                <DismissibleAlert
+                  title="올리지 못했습니다"
+                  message={uploadError}
+                  onClose={handleCloseUploadError}
+                />
+              ) : null}
+            </div>
+          ) : null}
           {pdfNotice ? (
             <p className="border-b border-line px-4 py-2 text-xs text-muted">{pdfNotice}</p>
           ) : null}
           {guide}
-          {topBarSlot
-            ? createPortal(<ActionMenu label="콘티 메뉴" items={contiMenuItems} />, topBarSlot)
-            : null}
+          <TopBarPortal>
+            <ActionMenu label="콘티 메뉴" items={contiMenuItems} />
+          </TopBarPortal>
         </>
       ) : (
         <header className="border-b border-line bg-panel/95 backdrop-blur">
@@ -164,15 +182,15 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
           !isNarrow && "mx-auto max-w-6xl gap-4 px-4 py-8 sm:px-6 lg:px-8"
         )}
       >
-        {error ? (
-          <Alert variant="destructive" className={isNarrow ? "m-4 w-auto" : undefined}>
+        {error && !isNarrow ? (
+          <Alert variant="destructive">
             <AlertTitle>요청 실패</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
 
-        {uploadError ? (
-          <Alert variant="destructive" className={isNarrow ? "m-4 w-auto" : undefined}>
+        {uploadError && !isNarrow ? (
+          <Alert variant="destructive">
             <AlertTitle>올리지 못했습니다</AlertTitle>
             <AlertDescription>{uploadError}</AlertDescription>
           </Alert>

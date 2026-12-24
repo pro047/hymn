@@ -441,12 +441,16 @@ describe("팀 바꾸기", () => {
     expect(document.activeElement).toBe(await teamLine());
   });
 
-  it("AC-15 팀이 1개면 팀 줄에 누를 것이 없어야 한다", async () => {
+  it("AC-15 팀이 1개면 팀 줄에 누를 것이 추가 버튼뿐이어야 한다", async () => {
     fakeServer();
     renderAt("/teams/t1/library");
     await topBar().findByText("찬양팀");
 
-    expect(topBar().queryAllByRole("button")).toEqual([]);
+    expect(
+      topBar()
+        .queryAllByRole("button")
+        .map((button) => button.getAttribute("aria-label"))
+    ).toEqual(["추가"]);
     expect(topBar().queryAllByRole("link")).toEqual([]);
   });
 });

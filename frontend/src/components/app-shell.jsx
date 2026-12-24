@@ -169,7 +169,7 @@ function Sidebar({ teams, currentTeam, teamId, role, weekOf }) {
   );
 }
 
-function TopBar({ teams, team, weekOf, crumb, backToMy, slotRef }) {
+function TopBar({ teams, team, weekOf, crumb, backToMy, back, slotRef }) {
   return (
     <header className="flex h-[52px] shrink-0 items-center border-b border-line bg-panel px-2">
       {backToMy ? (
@@ -180,6 +180,16 @@ function TopBar({ teams, team, weekOf, crumb, backToMy, slotRef }) {
         >
           <ChevronLeft aria-hidden="true" className="size-5" strokeWidth={1.5} />
         </Link>
+      ) : null}
+      {back ? (
+        <button
+          type="button"
+          aria-label={back.label}
+          onClick={back.onBack}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-ink-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent active:bg-hover"
+        >
+          <ChevronLeft aria-hidden="true" className="size-5" strokeWidth={1.5} />
+        </button>
       ) : null}
       {team ? (
         <TeamSwitcher teams={teams} team={team} weekOf={weekOf} />
@@ -200,6 +210,10 @@ function TopBar({ teams, team, weekOf, crumb, backToMy, slotRef }) {
  *
  * `teamId` is the team in the address while it is not known by name: the list
  * is still loading, or could not be read.
+ *
+ * `back` ({ label, onBack }) is for a page that has a screen of its own open
+ * below md: the top bar gets a back button, and tapping the tab the page is
+ * already on does the same.
  */
 export default function AppShell({
   teams = [],
@@ -211,6 +225,7 @@ export default function AppShell({
   crumb = null,
   actions = null,
   backToMy = false,
+  back = null,
   children,
 }) {
   const isNarrow = useIsNarrow();
@@ -250,6 +265,7 @@ export default function AppShell({
             weekOf={weekOf}
             crumb={crumb}
             backToMy={backToMy}
+            back={back}
             slotRef={setTopBarSlot}
           />
         ) : null}
@@ -278,6 +294,7 @@ export default function AppShell({
           teamId={unknownTeamId ?? tabTeam?.id ?? null}
           showLibrary={tabTeam?.role !== "member"}
           weekOf={weekOf}
+          onReselect={back?.onBack}
         />
       ) : null}
     </div>
