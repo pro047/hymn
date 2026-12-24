@@ -17,7 +17,7 @@
  * feature can leak a key or store an expiring URL.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import ContiPage from "./conti-page";
@@ -1625,6 +1625,7 @@ describe("실행 취소", () => {
     await openEditor();
     await drawStroke();
     fireEvent.click(screen.getByRole("button", { name: "닫기" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "닫기" }));
 
     const event = new KeyboardEvent("keydown", {
       key: "z",

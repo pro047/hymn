@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import ActionMenu from "../components/action-menu";
@@ -14,6 +14,7 @@ import { useBlankUpload } from "../features/conti/hooks/use-blank-upload";
 import { useConti } from "../features/conti/hooks/use-conti";
 import { useScoreEdit } from "../features/conti/hooks/use-score-edit";
 import { TeamDenied } from "../features/team/components/team-notice";
+import { useBackToClose } from "../lib/use-back-to-close";
 import { useIsNarrow } from "../lib/use-is-narrow";
 import { cn } from "../lib/utils";
 
@@ -79,6 +80,17 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
 
   const handleEdit = (item) => setEditing(item);
   const handleCloseEditor = () => setEditing(null);
+
+  // Drawn on again after every back, whatever the editor made of it: it may
+  // have stayed open to ask, and useBackToClose readies the next back only on a
+  // render.
+  const editorRef = useRef(null);
+  const [, renderAgain] = useReducer((count) => count + 1, 0);
+  const handleEditorBack = () => {
+    editorRef.current?.goBack();
+    renderAgain();
+  };
+  useBackToClose(isNarrow && editing !== null, handleEditorBack);
 
   // Refreshed after the dialog closes, not instead of closing it: the preview
   // reads image_url off the conti response, and that URL only changes once the
@@ -237,6 +249,7 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
       {editing ? (
         <ScoreEditorDialog
           key={editing.score_id}
+          ref={editorRef}
           title={editing.title}
           sourceImageUrl={edit.sourceImageUrl}
           editDoc={edit.editDoc}
