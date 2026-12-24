@@ -16,6 +16,9 @@ import { upcomingSundayOf } from "./lib/dates";
 import { forgetTeam } from "./lib/last-team";
 
 const W = upcomingSundayOf();
+// In the last days of December the coming Sunday can be next year's.
+const W_YEAR = Number(W.slice(0, 4)) === new Date().getFullYear() ? "" : `${W.slice(0, 4)}년 `;
+const W_TITLE = `${W_YEAR}${Number(W.slice(5, 7))}월 ${Number(W.slice(8))}일 콘티`;
 const LAST_TEAM = "hymn_last_team";
 
 const team = (id, role, name, church = "작은샘골사랑의교회") => ({
@@ -282,7 +285,7 @@ describe("첫 화면", () => {
     localStorage.setItem(LAST_TEAM, "t1");
     fakeServer({ teamsStatus: 500 });
     renderAt(`/teams/t9/conti/${W}`);
-    await screen.findByRole("heading", { name: `${W} 콘티` });
+    await screen.findByRole("heading", { name: W_TITLE });
 
     expect(tabList()).toEqual(leaderTabs("t9"));
     expect(localStorage.getItem(LAST_TEAM)).toBe("t1");
@@ -305,7 +308,7 @@ describe("첫 화면", () => {
     fakeServer({ teams: [T1, T2] });
     renderAt("/");
 
-    expect(await screen.findByRole("heading", { name: `${W} 콘티` })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: W_TITLE })).toBeTruthy();
     expect(location()).toBe(`/teams/t1/conti/${W}`);
     expect(blocked.setItem).toHaveBeenCalledWith(LAST_TEAM, "t1");
     expect(() => endSession()).not.toThrow();

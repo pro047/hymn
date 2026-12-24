@@ -9,6 +9,7 @@ import { alertMessageOf } from "../lib/api-error";
 import { isAuthenticated } from "../lib/auth-storage";
 import { upcomingSundayOf } from "../lib/dates";
 import { afterJoinPath, parseInviteCode, withInvite } from "../lib/invite";
+import { rememberTeam } from "../lib/last-team";
 
 const LINK_CLASS = "font-medium text-ink-2 underline underline-offset-2";
 
@@ -78,6 +79,9 @@ function JoinByCode({ code }: { code: string }) {
     requestRef.current.promise.then((outcome) => {
       if (!active) return;
       if (outcome.kind === "joined" || outcome.kind === "already") {
+        // Below md "/" opens the remembered team, so the new one is remembered.
+        const teamId = outcome.kind === "joined" ? outcome.team.id : outcome.teamId;
+        if (teamId) rememberTeam(teamId);
         navigate(afterJoinPath(null, upcomingSundayOf()), { replace: true });
         return;
       }

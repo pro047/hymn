@@ -1,7 +1,10 @@
 import { Alert, AlertDescription, AlertTitle } from "../../../components/ui/alert";
 import { isBlankSlot } from "../../../lib/blank-score";
+import { useIsNarrow } from "../../../lib/use-is-narrow";
+import { cn } from "../../../lib/utils";
 import { TeamDenied } from "../../team/components/team-notice";
 import { useWeekScores } from "../../team/hooks/use-week-scores";
+import NarrowSong from "./narrow-song";
 import WeekHeading from "./week-heading";
 
 // A member's W10: the week's sheets in the server's order and nothing to
@@ -9,26 +12,50 @@ import WeekHeading from "./week-heading";
 // per-week conti route is the leader's editor and answers a member 403.
 export default function MemberContiView({ teamId, weekOf }) {
   const { status, scores, error } = useWeekScores(teamId, weekOf);
+  const isNarrow = useIsNarrow();
 
   if (status === "notFound") return <TeamDenied />;
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8 sm:px-6 lg:px-8">
+    <div
+      className={cn(
+        "flex w-full flex-col",
+        !isNarrow && "mx-auto max-w-6xl gap-4 px-4 py-8 sm:px-6 lg:px-8"
+      )}
+    >
       <WeekHeading teamId={teamId} week={weekOf} weekOf={weekOf} />
 
       {status === "error" ? (
-        <Alert variant="destructive">
+        <Alert variant="destructive" className={isNarrow ? "m-4 w-auto" : undefined}>
           <AlertTitle>요청 실패</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
 
       {status === "loading" ? (
-        <p className="text-sm text-muted">콘티를 불러오는 중…</p>
+        <p className={cn("text-sm text-muted", isNarrow && "p-4")}>콘티를 불러오는 중…</p>
       ) : status === "ready" && scores.length === 0 ? (
-        <div className="rounded-md border border-dashed border-line-2 p-4 text-sm text-muted">
+        <div
+          className={cn(
+            "rounded-md border border-dashed border-line-2 p-4 text-sm text-muted",
+            isNarrow && "m-4"
+          )}
+        >
           아직 등록된 곡이 없습니다.
         </div>
+      ) : isNarrow ? (
+        <ol className="divide-y divide-line">
+          {scores.map((score, index) => (
+            <li key={score.id}>
+              <NarrowSong
+                number={index + 1}
+                title={score.title}
+                imageUrl={score.download_url ?? score.file_url}
+                isBlank={isBlankSlot(score)}
+              />
+            </li>
+          ))}
+        </ol>
       ) : (
         <ol className="space-y-6">
           {scores.map((score, index) => (

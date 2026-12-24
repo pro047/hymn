@@ -8,6 +8,7 @@ import {
   User,
   Users,
 } from "lucide-react";
+import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 
 import { logout } from "../api/client";
@@ -20,6 +21,7 @@ import TabBar from "./tab-bar";
 import TeamAvatar from "./team-avatar";
 import TeamSwitcher from "./team-switcher";
 import ThemeToggle from "./theme-toggle";
+import { TopBarSlotContext } from "./top-bar-slot";
 
 const ICON = { className: "size-4 shrink-0", strokeWidth: 1.5 };
 
@@ -167,7 +169,7 @@ function Sidebar({ teams, currentTeam, teamId, role, weekOf }) {
   );
 }
 
-function TopBar({ teams, team, weekOf, crumb, backToMy }) {
+function TopBar({ teams, team, weekOf, crumb, backToMy, slotRef }) {
   return (
     <header className="flex h-[52px] shrink-0 items-center border-b border-line bg-panel px-2">
       {backToMy ? (
@@ -184,6 +186,7 @@ function TopBar({ teams, team, weekOf, crumb, backToMy }) {
       ) : (
         <div className="flex min-w-0 items-center gap-2 px-2 text-title">{crumb}</div>
       )}
+      <div ref={slotRef} className="ml-auto flex shrink-0" />
     </header>
   );
 }
@@ -211,6 +214,7 @@ export default function AppShell({
   children,
 }) {
   const isNarrow = useIsNarrow();
+  const [topBarSlot, setTopBarSlot] = useState(null);
   const isLoading = teamsStatus === "loading";
 
   const knownTeams = isLoading ? getSeenTeams() : teams;
@@ -246,6 +250,7 @@ export default function AppShell({
             weekOf={weekOf}
             crumb={crumb}
             backToMy={backToMy}
+            slotRef={setTopBarSlot}
           />
         ) : null}
         <div
@@ -262,7 +267,9 @@ export default function AppShell({
               {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
             </div>
           ) : null}
-          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">{children}</main>
+          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+            <TopBarSlotContext value={topBarSlot}>{children}</TopBarSlotContext>
+          </main>
         </div>
       </div>
 

@@ -1,18 +1,33 @@
-import { useEffect, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 
+import ActionMenu from "../components/action-menu";
+import { TopBarSlotContext } from "../components/top-bar-slot";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import ContiPreview from "../features/conti/components/conti-preview";
+import NarrowContiPreview from "../features/conti/components/narrow-conti-preview";
 import ScoreEditorDialog from "../features/conti/components/score-editor-dialog";
 import WeekHeading from "../features/conti/components/week-heading";
 import { useBlankUpload } from "../features/conti/hooks/use-blank-upload";
 import { useConti } from "../features/conti/hooks/use-conti";
 import { useScoreEdit } from "../features/conti/hooks/use-score-edit";
 import { TeamDenied } from "../features/team/components/team-notice";
+import { useIsNarrow } from "../lib/use-is-narrow";
+import { cn } from "../lib/utils";
 
-export default function ContiPage() {
+const PDF_LABEL = "PDF 내려받기";
+const PDF_BUSY_LABEL = "PDF 만드는 중…";
+
+/**
+ * `guide` and `menuItems` are for the narrow screen only: what goes under the
+ * week line, and what follows the PDF in the conti menu.
+ */
+export default function ContiPage({ guide = null, menuItems = [] }) {
   const { teamId, week } = useParams();
+  const isNarrow = useIsNarrow();
+  const topBarSlot = use(TopBarSlotContext);
   const {
     weekOf,
     pages,
@@ -97,50 +112,93 @@ export default function ContiPage() {
   // server saying no anyway (membership removed since the list was read).
   if (notFound) return <TeamDenied />;
 
+  const pdfLabel = isDownloading ? PDF_BUSY_LABEL : PDF_LABEL;
+  const pdfNotice =
+    hasSongs && !canMakePdf
+      ? `악보 파일이 없는 곡이 있어 PDF를 만들 수 없습니다: ${songsWithoutFile.join(", ")}`
+      : null;
+  const contiMenuItems = [
+    ...(canMakePdf ? [{ label: pdfLabel, disabled: isDownloading, onSelect: downloadPdf }] : []),
+    ...menuItems,
+  ];
+
+  // Both widths share this one root, so the editor at the end stays mounted
+  // (and its drawing with it) when the width crosses 768px.
   return (
     <div className="min-h-full bg-panel text-ink">
-      <header className="border-b border-line bg-panel/95 backdrop-blur">
-        <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+      {isNarrow ? (
+        <>
           <WeekHeading teamId={teamId} week={week} weekOf={weekOf} />
-          {canMakePdf ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isDownloading}
-              onClick={downloadPdf}
-            >
-              {isDownloading ? "PDF 만드는 중…" : "PDF 내려받기"}
-            </Button>
-          ) : hasSongs ? (
-            <p className="text-xs text-muted">
-              악보 파일이 없는 곡이 있어 PDF를 만들 수 없습니다: {songsWithoutFile.join(", ")}
-            </p>
+          {pdfNotice ? (
+            <p className="border-b border-line px-4 py-2 text-xs text-muted">{pdfNotice}</p>
           ) : null}
-        </div>
-      </header>
+          {guide}
+          {topBarSlot
+            ? createPortal(<ActionMenu label="콘티 메뉴" items={contiMenuItems} />, topBarSlot)
+            : null}
+        </>
+      ) : (
+        <header className="border-b border-line bg-panel/95 backdrop-blur">
+          <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-4 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
+            <WeekHeading teamId={teamId} week={week} weekOf={weekOf} />
+            {canMakePdf ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={isDownloading}
+                onClick={downloadPdf}
+              >
+                {pdfLabel}
+              </Button>
+            ) : pdfNotice ? (
+              <p className="text-xs text-muted">{pdfNotice}</p>
+            ) : null}
+          </div>
+        </header>
+      )}
 
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-8 sm:px-6 lg:px-8">
+      <div
+        className={cn(
+          "flex w-full flex-col",
+          !isNarrow && "mx-auto max-w-6xl gap-4 px-4 py-8 sm:px-6 lg:px-8"
+        )}
+      >
         {error ? (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className={isNarrow ? "m-4 w-auto" : undefined}>
             <AlertTitle>요청 실패</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
 
         {uploadError ? (
-          <Alert variant="destructive">
+          <Alert variant="destructive" className={isNarrow ? "m-4 w-auto" : undefined}>
             <AlertTitle>올리지 못했습니다</AlertTitle>
             <AlertDescription>{uploadError}</AlertDescription>
           </Alert>
         ) : null}
 
         {isLoading ? (
-          <p className="text-sm text-muted">콘티를 불러오는 중…</p>
+          <p className={cn("text-sm text-muted", isNarrow && "p-4")}>콘티를 불러오는 중…</p>
         ) : pages && pages.length === 0 ? (
-          <div className="rounded-md border border-dashed border-line-2 p-4 text-sm text-muted">
+          <div
+            className={cn(
+              "rounded-md border border-dashed border-line-2 p-4 text-sm text-muted",
+              isNarrow && "m-4"
+            )}
+          >
             아직 등록된 곡이 없습니다.
           </div>
+        ) : isNarrow ? (
+          <NarrowContiPreview
+            pages={pages ?? []}
+            isSaving={isSaving}
+            onMove={moveSlot}
+            onSplit={splitPage}
+            onEdit={handleEdit}
+            onUpload={handleUpload}
+            uploadingIds={blank.uploadingIds}
+          />
         ) : (
           <ContiPreview
             pages={pages ?? []}
