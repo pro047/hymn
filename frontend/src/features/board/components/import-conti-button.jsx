@@ -11,12 +11,19 @@ export default function ImportContiButton({
   initialWeekOf,
   fixed,
   onImported,
+  onOpen,
+  className,
 }) {
   const [open, setOpen] = useState(false);
 
+  const handleOpen = () => {
+    setOpen(true);
+    onOpen?.();
+  };
+
   return (
     <>
-      <Button disabled={disabled} onClick={() => setOpen(true)}>
+      <Button disabled={disabled} className={className} onClick={handleOpen}>
         <Download strokeWidth={1.5} />
         우리 팀 콘티로 가져오기
       </Button>

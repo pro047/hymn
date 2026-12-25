@@ -17,7 +17,8 @@ async function failFrom(response, fallback) {
  * object that was never written.
  */
 export function useBlankUpload(teamId) {
-  const [uploadingId, setUploadingId] = useState(null);
+  // A list: a second slot can start uploading before the first one is done.
+  const [uploadingIds, setUploadingIds] = useState([]);
 
   const upload = async (item, file) => {
     const target = blankUploadTarget(item);
@@ -33,7 +34,7 @@ export function useBlankUpload(teamId) {
             API_PATHS.teamScore(teamId, target.scoreId),
           ];
 
-    setUploadingId(item.score_id);
+    setUploadingIds((ids) => [...ids, item.score_id]);
     try {
       const issued = await apiFetch(signPath, {
         method: "POST",
@@ -60,9 +61,9 @@ export function useBlankUpload(teamId) {
     } catch {
       return { ok: false, message: "네트워크 연결을 확인한 뒤 다시 시도해 주세요." };
     } finally {
-      setUploadingId(null);
+      setUploadingIds((ids) => ids.filter((id) => id !== item.score_id));
     }
   };
 
-  return { upload, uploadingId };
+  return { upload, uploadingId: uploadingIds.at(-1) ?? null, uploadingIds };
 }

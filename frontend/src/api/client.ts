@@ -1,4 +1,5 @@
 import { clearTokens, getAccessToken, getRefreshToken, setTokens } from "../lib/auth-storage";
+import { forgetTeam } from "../lib/last-team";
 import { API_PATHS } from "./paths";
 
 type RefreshResult = "refreshed" | "rejected" | "transient";
@@ -21,10 +22,11 @@ let sessionEpoch = 0;
 
 // Exported so every teardown path — logout, a rejected refresh, a password
 // change that revokes the caller's own tokens — goes through the one place that
-// both clears storage and invalidates any in-flight refresh.
+// clears storage (the remembered team too) and invalidates any in-flight refresh.
 export function endSession(): void {
   sessionEpoch += 1;
   clearTokens();
+  forgetTeam();
 }
 
 function postRefreshToken(url: string, refreshToken: string, init: RequestInit = {}) {

@@ -45,7 +45,7 @@ export default function JoinCodeDisplay({ code, labelledBy }: JoinCodeDisplayPro
     <div className="flex items-center gap-2">
       <code
         aria-labelledby={labelledBy}
-        className="flex-1 rounded-md bg-panel-2 px-3 py-2 text-center text-lg/5 tracking-[0.3em] text-ink"
+        className="flex-1 rounded-md bg-panel-2 px-3 py-2 text-center text-lg/5 tracking-[0.3em] text-ink max-md:bg-transparent max-md:px-0 max-md:text-left max-md:text-xl"
       >
         {code}
       </code>

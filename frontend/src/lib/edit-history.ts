@@ -24,6 +24,10 @@ export type EditHistory = {
   /** Steps back one state and answers what to restore, or null at the bottom. */
   undo: () => EditSnapshot | null;
   canUndo: () => boolean;
+  /** Whether the sheet differs from how it opened. */
+  isChanged: () => boolean;
+  /** Answers a function that takes the history back to how it is now. */
+  checkpoint: () => () => void;
   depth: () => number;
 };
 
@@ -40,10 +44,13 @@ export type EditHistory = {
  */
 export function createEditHistory(limit: number = HISTORY_LIMIT): EditHistory {
   let states: EditSnapshot[] = [];
+  // Apart from the stack: the cap can push the opening state off its bottom.
+  let opened: EditSnapshot | undefined;
 
   return {
     reset(snapshot) {
       states = [snapshot];
+      opened = snapshot;
     },
 
     record(snapshot) {
@@ -70,6 +77,17 @@ export function createEditHistory(limit: number = HISTORY_LIMIT): EditHistory {
 
     canUndo() {
       return states.length > 1;
+    },
+
+    isChanged() {
+      return states[states.length - 1] !== opened;
+    },
+
+    checkpoint() {
+      const kept = [...states];
+      return () => {
+        states = [...kept];
+      };
     },
 
     depth() {

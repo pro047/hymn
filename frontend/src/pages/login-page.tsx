@@ -12,7 +12,9 @@ import {
 } from "../lib/auth-notice";
 import { setTokens } from "../lib/auth-storage";
 import { afterAuthPath, inviteCodeFromSearch, withInvite } from "../lib/invite";
+import { useIsNarrow } from "../lib/use-is-narrow";
 import { loginSchema, toValidationError } from "../lib/validation/auth-schema";
+import AuthLink from "../components/auth-link";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
@@ -24,6 +26,7 @@ const RENDERED_FIELDS = ["email", "password"] as const;
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const isNarrow = useIsNarrow();
   const location = useLocation();
   // Set by the account or reset page, each of which ends its own session and so
   // cannot show the confirmation itself. Read once at render: it describes how
@@ -89,11 +92,23 @@ export default function LoginPage() {
     }
   };
 
+  const alert = alertMessage ? (
+    <Alert variant="destructive">
+      <AlertTitle>로그인 실패</AlertTitle>
+      <AlertDescription>{alertMessage}</AlertDescription>
+    </Alert>
+  ) : null;
+  const submit = (
+    <Button type="submit" className="w-full" disabled={isSubmitting}>
+      {isSubmitting ? "로그인 중..." : "로그인"}
+    </Button>
+  );
+
   return (
     <div className="flex min-h-full items-center justify-center bg-panel px-4 text-ink sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md">
-        <Card className="border-line">
-          <CardContent className="pt-6">
+        <Card className="border-line max-md:border-0">
+          <CardContent className="pt-6 max-md:px-2">
             {noticeMessage ? (
               <Alert className="mb-4">
                 <AlertTitle>변경 완료</AlertTitle>
@@ -149,35 +164,47 @@ export default function LoginPage() {
                 ) : null}
               </div>
 
-              <p className="mt-4 text-center text-meta text-muted">
-                <Link
-                  to="/forgot-password"
-                  className="font-medium text-ink-2 underline underline-offset-2"
-                >
-                  비밀번호를 잊으셨나요?
-                </Link>
-              </p>
+              {/* The inputs above keep their place, so crossing 768px keeps what
+                  was typed; only what follows them changes order. */}
+              {isNarrow ? (
+                <>
+                  {alert}
+                  {submit}
+                  <div className="text-center text-meta text-muted">
+                    <p>
+                      <AuthLink to="/forgot-password">비밀번호를 잊으셨나요?</AuthLink>
+                    </p>
+                    <p>
+                      계정이 없으신가요?{" "}
+                      <AuthLink to={withInvite("/signup", inviteCode)}>회원가입</AuthLink>
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <p className="mt-4 text-center text-meta text-muted">
+                    <Link
+                      to="/forgot-password"
+                      className="font-medium text-ink-2 underline underline-offset-2"
+                    >
+                      비밀번호를 잊으셨나요?
+                    </Link>
+                  </p>
 
-              <p className="my-8 text-center text-meta text-muted">
-                계정이 없으신가요?{" "}
-                <Link
-                  to={withInvite("/signup", inviteCode)}
-                  className="font-medium text-ink-2 underline underline-offset-2"
-                >
-                  회원가입
-                </Link>
-              </p>
+                  <p className="my-8 text-center text-meta text-muted">
+                    계정이 없으신가요?{" "}
+                    <Link
+                      to={withInvite("/signup", inviteCode)}
+                      className="font-medium text-ink-2 underline underline-offset-2"
+                    >
+                      회원가입
+                    </Link>
+                  </p>
 
-              {alertMessage ? (
-                <Alert variant="destructive">
-                  <AlertTitle>로그인 실패</AlertTitle>
-                  <AlertDescription>{alertMessage}</AlertDescription>
-                </Alert>
-              ) : null}
-
-              <Button type="submit" className="w-full" disabled={isSubmitting}>
-                {isSubmitting ? "로그인 중..." : "로그인"}
-              </Button>
+                  {alert}
+                  {submit}
+                </>
+              )}
             </form>
           </CardContent>
         </Card>

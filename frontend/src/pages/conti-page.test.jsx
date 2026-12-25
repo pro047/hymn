@@ -1274,3 +1274,119 @@ describe("빈 자리 악보 올리기", () => {
     await waitFor(() => expect(uploadButton("주의 은혜라").disabled).toBe(true));
   });
 });
+
+describe("곡 삭제", () => {
+  /** A week whose DELETE is answered by `remove`; the conti reads change after it succeeds. */
+  function mockRemoval({ remove = { status: 204 }, after = contiOf([[B, C]]) } = {}) {
+    const calls = [];
+    let removed = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input, init = {}) => {
+        const url = String(input);
+        const method = init.method ?? "GET";
+        calls.push({ url, method });
+        if (method === "DELETE") {
+          if (remove.pending) return new Promise(() => {});
+          if ((remove.status ?? 200) < 400) removed = true;
+          return replyOf(remove);
+        }
+        if (removed && after === null) return replyOf({ status: 500 });
+        return replyOf({ body: removed ? after : THREE_SONGS });
+      })
+    );
+    return calls;
+  }
+  const deletes = (calls) => calls.filter((call) => call.method === "DELETE");
+  const askToRemove = async () => {
+    renderConti();
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: "은혜 삭제" }));
+    return within(screen.getByRole("dialog"));
+  };
+
+  it("삭제를 누르면 묻기만 하고 아직 지우지 않아야 한다", async () => {
+    const calls = mockRemoval();
+
+    const dialog = await askToRemove();
+
+    expect(dialog.getByText(/「은혜」.*이 주 콘티에서 삭제할까요\?/)).toBeTruthy();
+    expect(deletes(calls)).toEqual([]);
+  });
+
+  it("취소하면 요청 없이 곡이 그대로 남아야 한다", async () => {
+    const calls = mockRemoval();
+
+    const dialog = await askToRemove();
+    fireEvent.click(dialog.getByRole("button", { name: "취소" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(slot("은혜")).toBeTruthy();
+    expect(deletes(calls)).toEqual([]);
+  });
+
+  it("확인하면 그 곡만 지우고 서버가 다시 나눈 쪽을 그려야 한다", async () => {
+    const calls = mockRemoval();
+
+    const dialog = await askToRemove();
+    fireEvent.click(dialog.getByRole("button", { name: "삭제" }));
+
+    await waitFor(() => expect(slotNames()).toEqual(["믿음", "소망"]));
+    expect(deletes(calls).map((call) => call.url)).toEqual([API_PATHS.teamScore("t1", "a")]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("마지막 곡을 지우면 빈 주차 안내가 보여야 한다", async () => {
+    mockRemoval({ after: contiOf([]) });
+
+    const dialog = await askToRemove();
+    fireEvent.click(dialog.getByRole("button", { name: "삭제" }));
+
+    expect(await screen.findByText("아직 등록된 곡이 없습니다.")).toBeTruthy();
+  });
+
+  it("실패하면 서버 문구를 보이고 곡은 남아야 한다", async () => {
+    mockRemoval({ remove: { status: 403, body: { detail: "인도자만 할 수 있습니다." } } });
+
+    const dialog = await askToRemove();
+    fireEvent.click(dialog.getByRole("button", { name: "삭제" }));
+
+    expect(await screen.findByText("인도자만 할 수 있습니다.")).toBeTruthy();
+    expect(slot("은혜")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "은혜 삭제" }).disabled).toBe(false);
+  });
+
+  it("지운 뒤 콘티를 다시 읽지 못하면 알려야 한다", async () => {
+    mockRemoval({ after: null });
+
+    const dialog = await askToRemove();
+    fireEvent.click(dialog.getByRole("button", { name: "삭제" }));
+
+    expect(
+      await screen.findByText("삭제했지만 콘티를 다시 불러오지 못했습니다. 새로고침해주세요.")
+    ).toBeTruthy();
+  });
+
+  it("지우는 동안 다른 편집과 삭제가 잠겨야 한다", async () => {
+    const calls = mockRemoval({ remove: { pending: true } });
+
+    const dialog = await askToRemove();
+    fireEvent.click(dialog.getByRole("button", { name: "삭제" }));
+
+    expect(screen.getByRole("button", { name: "은혜 삭제" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "믿음 삭제" }).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "은혜 아래로" }).disabled).toBe(true);
+    expect(deletes(calls)).toHaveLength(1);
+  });
+
+  it("묻는 창을 연 채 주차를 옮기면 창이 닫혀야 한다", async () => {
+    mockRemoval();
+    renderContiWithWeekNav("2026-09-20");
+    await waitForLoaded();
+    fireEvent.click(screen.getByRole("button", { name: "은혜 삭제" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "주차이동" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
