@@ -86,14 +86,14 @@ function fakeServer({ edit = NO_EDIT, save = 200, remove = 200, holdSave = null 
   );
 }
 
-function stubWidth(width) {
+function stubWidth(width, { finger = false } = {}) {
   let current = width;
   const listeners = new Set();
   vi.stubGlobal("matchMedia", (query) => {
     const min = Number(query.match(/min-width: (\d+)rem/)[1]) * 16;
     return {
       get matches() {
-        return current >= min;
+        return current >= min && !(finger && query.includes("pointer: fine"));
       },
       addEventListener: (_type, listener) => listeners.add(listener),
       removeEventListener: (_type, listener) => listeners.delete(listener),
@@ -996,6 +996,46 @@ describe("폭", () => {
     // Enlarged, the canvas outgrows the box: that is what the box scrolls.
     await press("확대");
     expect(canvas().width).toBeCloseTo(120 * FIT * 1.25);
+  });
+
+  it.each([
+    ["눕힌 휴대폰", 844],
+    ["태블릿", 820],
+    ["눕힌 태블릿", 1180],
+  ])(
+    "손가락으로 쓰는 %s 은 넓어도 휴대폰 편집 창이고 두 손가락이 확대여야 한다",
+    async (_l, width) => {
+      setWidth = stubWidth(width, { finger: true });
+      await openEditor();
+
+      expect(button("편집 메뉴")).toBeTruthy();
+      expect(screen.getByTestId("editor-options")).toBeTruthy();
+      const fitted = view().zoom;
+      await pinch(
+        [
+          [150, 250],
+          [240, 250],
+        ],
+        [
+          [105, 250],
+          [285, 250],
+        ]
+      );
+
+      expect(view().zoom / fitted).toBeCloseTo(2);
+      expect(marks()).toEqual([]);
+      expect(button("실행 취소").disabled).toBe(true);
+    }
+  );
+
+  it("손가락으로 쓰는 넓은 화면에서도 뒤로 가면 편집 창만 닫혀야 한다", async () => {
+    setWidth = stubWidth(844, { finger: true });
+    await openEditor();
+
+    await browserBack();
+
+    expect(isOpen()).toBe(false);
+    expect(screen.getByRole("group", { name: "은혜" })).toBeTruthy();
   });
 
   it("AC-19 폭이 768 을 넘나들어도 편집하던 것이 모두 남아야 한다", async () => {

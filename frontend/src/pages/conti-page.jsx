@@ -16,7 +16,7 @@ import { useConti } from "../features/conti/hooks/use-conti";
 import { useScoreEdit } from "../features/conti/hooks/use-score-edit";
 import { TeamDenied } from "../features/team/components/team-notice";
 import { useBackToClose } from "../lib/use-back-to-close";
-import { useIsNarrow } from "../lib/use-is-narrow";
+import { useIsHandheld, useIsNarrow } from "../lib/use-is-narrow";
 import { cn } from "../lib/utils";
 
 const PDF_LABEL = "PDF 내려받기";
@@ -29,6 +29,7 @@ const PDF_BUSY_LABEL = "PDF 만드는 중…";
 export default function ContiPage({ guide = null, menuItems = [] }) {
   const { teamId, week } = useParams();
   const isNarrow = useIsNarrow();
+  const isHandheld = useIsHandheld();
   const {
     weekOf,
     pages,
@@ -96,7 +97,7 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
     editorRef.current?.goBack();
     renderAgain();
   };
-  useBackToClose(isNarrow && editing !== null, handleEditorBack);
+  useBackToClose(isHandheld && editing !== null, handleEditorBack);
 
   // Refreshed after the dialog closes, not instead of closing it: the preview
   // reads image_url off the conti response, and that URL only changes once the

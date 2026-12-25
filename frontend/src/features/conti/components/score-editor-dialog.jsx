@@ -1,7 +1,7 @@
 import { useEffect, useImperativeHandle, useRef, useState } from "react";
 
 import { Button } from "../../../components/ui/button";
-import { useIsNarrow } from "../../../lib/use-is-narrow";
+import { useIsHandheld } from "../../../lib/use-is-narrow";
 import { cn } from "../../../lib/utils";
 import { useFabricSheet } from "../hooks/use-fabric-sheet";
 import EditorConfirm from "./editor-confirm";
@@ -31,7 +31,8 @@ export default function ScoreEditorDialog({
   onClear,
   onClose,
 }) {
-  const isNarrow = useIsNarrow();
+  // The narrow editor is also the finger's editor, whatever the width.
+  const isNarrow = useIsHandheld();
   const canvasRef = useRef(null);
   const containerRef = useRef(null);
   const closeButtonRef = useRef(null);
