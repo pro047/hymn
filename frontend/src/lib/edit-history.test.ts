@@ -200,3 +200,45 @@ describe("createEditHistory", () => {
     expect(history.depth()).toBe(HISTORY_LIMIT);
   });
 });
+
+describe("isChanged", () => {
+  it("그리면 달라진 것이고 연 상태까지 되돌리면 아니어야 한다", () => {
+    const history = createEditHistory();
+    history.reset(ONE);
+    expect(history.isChanged()).toBe(false);
+
+    history.record(TWO);
+    expect(history.isChanged()).toBe(true);
+
+    history.undo();
+    expect(history.isChanged()).toBe(false);
+  });
+
+  it("한도를 넘겨 연 상태가 밀려나면 끝까지 되돌려도 달라진 것이어야 한다", () => {
+    const history = createEditHistory(2);
+    history.reset(EMPTY);
+    history.record(ONE);
+    history.record(TWO);
+
+    history.undo();
+
+    expect(history.canUndo()).toBe(false);
+    expect(history.isChanged()).toBe(true);
+  });
+});
+
+describe("checkpoint", () => {
+  it("돌아가면 그 뒤의 기록이 없던 것이 되어야 한다", () => {
+    const history = createEditHistory();
+    history.reset(EMPTY);
+    history.record(ONE);
+    const rewind = history.checkpoint();
+    history.record(TWO);
+    history.record(THREE);
+
+    rewind();
+
+    expect(history.depth()).toBe(2);
+    expect(history.undo()).toBe(EMPTY);
+  });
+});

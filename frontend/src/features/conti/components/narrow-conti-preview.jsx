@@ -16,7 +16,7 @@ function LeaderSong({ item, number, actions, onUpload, disabled }) {
     event.target.value = "";
   };
 
-  const { onEdit, onMoveUp, onMoveDown, onSplit, onJoin } = actions;
+  const { onEdit, onMoveUp, onMoveDown, onSplit, onJoin, onRemove } = actions;
   const items = [
     { label: "편집", onSelect: onEdit },
     { label: "악보 올리기", onSelect: canUpload ? () => fileInputRef.current?.click() : null },
@@ -24,6 +24,7 @@ function LeaderSong({ item, number, actions, onUpload, disabled }) {
     { label: "아래로", onSelect: onMoveDown },
     { label: "이 곡 앞에서 쪽 나누기", onSelect: onSplit },
     { label: "앞 쪽에 붙이기", onSelect: onJoin },
+    { label: "삭제", danger: true, onSelect: onRemove },
   ];
 
   return (
@@ -67,6 +68,7 @@ export default function NarrowContiPreview({
   onSplit,
   onEdit,
   onUpload,
+  onRemove,
   uploadingIds,
 }) {
   const positions = songPositions(pages);
@@ -85,6 +87,7 @@ export default function NarrowContiPreview({
       onMoveDown: after ? () => onMove(position, after) : null,
       onSplit: position.slot > 0 ? () => onSplit(position) : null,
       onJoin: emptyBox ? () => onMove(position, emptyBox) : null,
+      onRemove: () => onRemove(item),
     };
   };
 

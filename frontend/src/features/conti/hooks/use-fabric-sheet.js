@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { createEditHistory } from "../../../lib/edit-history";
+import { centerOf, keepInBox, zoomAbout } from "../../../lib/sheet-view";
+import { watchTwoFingers } from "../../../lib/two-finger-gesture";
 
 /** Used only when the box has not been laid out yet.
  *
@@ -63,6 +65,95 @@ function isBlankLabel(object) {
   return object?.type === "i-text" && !object.text?.trim();
 }
 
+/** Whether a label is open with something typed that history has not seen: fabric
+ * reports a label only when it is closed. */
+function hasUnfiledTyping(object) {
+  if (!object?.isEditing) return false;
+  if (isBlankLabel(object) && !object._textBeforeEdit.trim()) return false;
+  return object.text !== object._textBeforeEdit;
+}
+
+/** iOS Safari zooms the page into a focused field whose letters are under 16px,
+ * and fabric's hidden one is 1px. It is focused as soon as it is made, so the
+ * size has to be there by then. */
+function keepPageUnzoomed({ target }) {
+  if (!target?.initHiddenTextarea) return;
+  target.initHiddenTextarea = function initLargeTextarea() {
+    Object.getPrototypeOf(this).initHiddenTextarea.call(this);
+    this.hiddenTextarea.style.fontSize = "16px";
+  };
+}
+
+/** What the sheet holds as a finger lands, for the case that a second one
+ * follows and the first turns out not to have been drawing. */
+function pressOn(canvas, history) {
+  const active = canvas.getActiveObject();
+  return {
+    isCancelled: false,
+    objects: canvas.getObjects(),
+    active,
+    selected: canvas.getActiveObjects(),
+    typing: active?.isEditing
+      ? {
+          textBefore: active._textBeforeEdit,
+          selectionStart: active.selectionStart,
+          selectionEnd: active.selectionEnd,
+        }
+      : null,
+    rewindHistory: history.checkpoint(),
+  };
+}
+
+/** Stops what the finger is in the middle of: a stroke, a drag, a rubber band.
+ * fabric has no call for this — all three are put down only by a mouse up,
+ * which would finish them — so it goes through the fields that hold them. */
+function dropGesture(canvas) {
+  if (canvas._isCurrentlyDrawing) {
+    canvas._isCurrentlyDrawing = false;
+    // Left behind, the next stroke's preview would start from this one's end.
+    canvas.freeDrawingBrush.oldEnd = undefined;
+  }
+  const transform = canvas._currentTransform;
+  if (transform) {
+    const { scaleX, scaleY, skewX, skewY, angle, left, top, flipX, flipY } = transform.original;
+    transform.target.set({ scaleX, scaleY, skewX, skewY, angle, left, top, flipX, flipY });
+    transform.target.isMoving = false;
+    transform.target.setCoords();
+    canvas._currentTransform = null;
+  }
+  canvas._groupSelector = null;
+  canvas.clearContext(canvas.contextTop);
+}
+
+/** Puts back what the finger already did on landing: the mark it erased, the
+ * label it placed or closed, the selection it changed. */
+function takeBackPress(canvas, press) {
+  const { objects, active, selected, typing } = press;
+  const activeNow = canvas.getActiveObject();
+  if (activeNow !== active) {
+    if (activeNow?.isEditing) activeNow.exitEditing();
+    canvas.discardActiveObject();
+  }
+  canvas.remove(...canvas.getObjects().filter((object) => !objects.includes(object)));
+  objects.forEach((object, index) => {
+    if (!canvas.contains(object)) canvas.insertAt(index, object);
+  });
+  if (active && activeNow !== active) {
+    // A selection of several is a group that came apart when it was let go.
+    canvas.setActiveObject(
+      selected.length > 1 ? new active.constructor(selected, { canvas }) : active
+    );
+  }
+  if (typing && !active.isEditing) {
+    active.enterEditing();
+    active.selectionStart = typing.selectionStart;
+    active.selectionEnd = typing.selectionEnd;
+    // Opening it again took the letters typed so far for the ones it had, and
+    // closing it would then report no change.
+    active._textBeforeEdit = typing.textBefore;
+  }
+}
+
 /** Drives one fabric canvas: the song's sheet as the background, the leader's
  * markings as objects on top.
  *
@@ -73,15 +164,31 @@ function isBlankLabel(object) {
  * `editDoc` seeds the canvas once, on open. It is deliberately not watched for
  * later changes: the canvas *is* the working copy from then on, and re-seeding
  * from a prop would throw away whatever had been drawn since.
+ *
+ * `isNarrow` changes how an enlarged sheet is reached. On a wide screen the
+ * canvas is as large as the sheet and the box around it scrolls. On a narrow
+ * one the canvas never outgrows the box and two fingers move the sheet inside
+ * it: a finger draws, so it cannot scroll, and a sheet at 4x on a phone's
+ * pixel ratio is past the canvas size iOS allows.
  */
-export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDoc }) {
+export function useFabricSheet({
+  canvasRef,
+  containerRef,
+  sourceImageUrl,
+  editDoc,
+  isNarrow = false,
+}) {
   const fabricRef = useRef(null);
   const imageRef = useRef(null);
   // The zoom that makes the whole sheet fit the box, and the multiple of it
   // the buttons are currently on. They are kept apart so that "맞춤" is a
   // value to return to rather than a measurement to redo.
   const fitZoomRef = useRef(1);
-  const zoomRef = useRef(1);
+  // Where the sheet is in the box, and the box that was measured for.
+  const viewRef = useRef({ zoom: 1, x: 0, y: 0 });
+  const boxRef = useRef(FALLBACK_BOX);
+  const isNarrowRef = useRef(isNarrow);
+  const pressRef = useRef(null);
   const [scale, setScale] = useState(1);
   // Derived from fitZoomRef when it was a computed value, which meant a
   // re-fit that left the scale alone changed nothing React could see: a ref
@@ -157,24 +264,72 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
     [boxSize]
   );
 
-  /** Puts the canvas on `fit x next` without rebuilding it.
+  /** Shows the sheet at `view`, without rebuilding the canvas.
    *
    * Both the element's size and the viewport transform, because they answer
-   * different questions: the element decides how much room the scroll box has
-   * to give, the transform decides where a click lands in the image.
+   * different questions: the element decides how much of the sheet is on
+   * screen, the transform decides where a touch lands in the image.
    */
-  const applyScale = useCallback((canvas, next) => {
+  const showView = useCallback(
+    (canvas, view, nextScale) => {
+      const image = imageRef.current;
+      if (!canvas || !image) return;
+      const box = boxSize();
+      const { zoom } = view;
+      const shown = isNarrowRef.current ? keepInBox(view, box, image) : { zoom, x: 0, y: 0 };
+      const sheet = { width: image.width * zoom, height: image.height * zoom };
+      const size = isNarrowRef.current
+        ? {
+            width: Math.min(sheet.width, box.width),
+            height: Math.min(sheet.height, box.height),
+          }
+        : sheet;
+      if (canvas.width !== size.width || canvas.height !== size.height) canvas.setDimensions(size);
+      // A sheet narrower than the box is centred by the page, not in here.
+      canvas.setViewportTransform([zoom, 0, 0, zoom, Math.min(shown.x, 0), Math.min(shown.y, 0)]);
+      const active = canvas.getActiveObject();
+      if (active?.isEditing) {
+        // The caret is drawn on a layer of its own and stays where it was.
+        canvas.clearContext(canvas.contextTop);
+        active.renderCursorOrSelection();
+      }
+      canvas.requestRenderAll();
+      viewRef.current = shown;
+      boxRef.current = box;
+      scaleRef.current = nextScale;
+      setScale(nextScale);
+      setZoomPercent(Math.round((isNarrowRef.current ? nextScale : zoom) * 100));
+    },
+    [boxSize]
+  );
+
+  /** Zooms to `fit x next`, keeping what is under `from` under `to`. */
+  const zoomTo = useCallback(
+    (next, from = centerOf(boxRef.current), to = from) => {
+      showView(
+        fabricRef.current,
+        zoomAbout(viewRef.current, from, to, fitZoomRef.current * next),
+        next
+      );
+    },
+    [showView]
+  );
+
+  /** Fits the sheet to the box as it is now. The leader's own zoom is kept, and
+   * the middle of what they were looking at: a resize should move the sheet
+   * with the box, not undo the enlarging they just did. */
+  const refit = useCallback(() => {
     const image = imageRef.current;
-    if (!canvas || !image) return;
-    const zoom = fitZoomRef.current * next;
-    zoomRef.current = zoom;
-    canvas.setDimensions({ width: image.width * zoom, height: image.height * zoom });
-    canvas.setZoom(zoom);
-    canvas.requestRenderAll();
-    scaleRef.current = next;
-    setScale(next);
-    setZoomPercent(Math.round(zoom * 100));
-  }, []);
+    if (!fabricRef.current || !image) return;
+    fitZoomRef.current = fitZoomFor(image);
+    zoomTo(scaleRef.current, centerOf(boxRef.current), centerOf(boxSize()));
+  }, [fitZoomFor, boxSize, zoomTo]);
+
+  // Before paint, so the sheet is never seen placed for the other layout.
+  useLayoutEffect(() => {
+    isNarrowRef.current = isNarrow;
+    refit();
+  }, [isNarrow, refit]);
 
   useEffect(() => {
     const element = canvasRef.current;
@@ -221,7 +376,8 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
         // The objects keep the image's own coordinates; only the view is
         // scaled. That is what lets a sheet drawn on one screen reopen
         // correctly on another, and what makes the export a plain 1/zoom.
-        applyScale(canvas, 1);
+        showView(canvas, { zoom: fitZoomRef.current, x: 0, y: 0 }, 1);
+        canvas.on("object:added", keepPageUnzoomed);
 
         // Replayed before the background is attached, because loadFromJSON
         // replaces the whole canvas — including its background — with what
@@ -294,7 +450,7 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
       // to tell the user about at that point.
       canvas?.dispose().catch(() => {});
     };
-  }, [canvasRef, sourceImageUrl, fitZoomFor, applyScale]);
+  }, [canvasRef, sourceImageUrl, fitZoomFor, showView]);
 
   // Re-fits whenever the box changes size, which is also what corrects a fit
   // computed before the dialog had been laid out. The observer fires once on
@@ -303,18 +459,72 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
   useEffect(() => {
     const box = containerRef?.current;
     if (!box || !isReady || typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(() => {
-      const canvas = fabricRef.current;
-      const image = imageRef.current;
-      if (!canvas || !image) return;
-      fitZoomRef.current = fitZoomFor(image);
-      // The leader's own zoom is kept: a window resize should move the sheet
-      // with the box, not undo the enlarging they just did.
-      applyScale(canvas, scaleRef.current);
-    });
+    const observer = new ResizeObserver(() => refit());
     observer.observe(box);
     return () => observer.disconnect();
-  }, [containerRef, isReady, fitZoomFor, applyScale]);
+  }, [containerRef, isReady, refit]);
+
+  // Two fingers move and zoom the sheet, whatever the tool. The first of them
+  // has usually landed alone and been taken for the tool, so its work is undone
+  // when the second arrives.
+  useEffect(() => {
+    const box = containerRef?.current;
+    if (!box || !isReady || !isNarrow) return undefined;
+
+    const handleStart = () => {
+      const canvas = fabricRef.current;
+      const press = pressRef.current;
+      pressRef.current = null;
+      if (!canvas) return;
+      dropGesture(canvas);
+      if (press) {
+        press.isCancelled = true;
+        const wasSuspended = suspendHistoryRef.current;
+        suspendHistoryRef.current = true;
+        try {
+          takeBackPress(canvas, press);
+        } finally {
+          suspendHistoryRef.current = wasSuspended;
+        }
+        press.rewindHistory();
+        setCanUndo(historyRef.current.canUndo());
+      }
+      canvas.requestRenderAll();
+    };
+
+    const stopWatching = watchTwoFingers(box, {
+      onPress: () => {
+        const canvas = fabricRef.current;
+        // Not while undo is rebuilding the sheet: its objects are about to go.
+        pressRef.current =
+          canvas && !undoingRef.current ? pressOn(canvas, historyRef.current) : null;
+      },
+      onRelease: () => {
+        pressRef.current = null;
+      },
+      onStart: handleStart,
+      onMove: ({ from, to, ratio }) => {
+        const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scaleRef.current * ratio));
+        zoomTo(next, from, to);
+      },
+      onEnd: (event) => {
+        const canvas = fabricRef.current;
+        if (!canvas) return;
+        // fabric saw the first finger land and waits for it to leave. Told with
+        // its target search off, or lifting it over a label would open that.
+        canvas.skipTargetFind = true;
+        canvas._onTouchEnd(event);
+        canvas.skipTargetFind = false;
+        const active = canvas.getActiveObject();
+        if (active) canvas.textEditingManager.unregister(active);
+        if (active?.isEditing) active.initDelayedCursor(true);
+      },
+    });
+    return () => {
+      stopWatching();
+      pressRef.current = null;
+    };
+  }, [containerRef, isReady, isNarrow, zoomTo]);
 
   // Width has an effect of its own rather than a place in the mode effect
   // below. That effect's cleanup closes a label being typed into — right when
@@ -391,7 +601,9 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
       // the old label could never be reached again, and clicking away to
       // finish typing would itself drop another empty object onto the sheet.
       if (event.target) return;
+      const press = pressRef.current;
       const { IText } = await import("fabric");
+      if (press?.isCancelled) return;
       // Scene coordinates, not the raw pointer: the canvas is zoomed, and the
       // two disagree by exactly that factor.
       const point = canvas.getScenePoint(event.e);
@@ -440,29 +652,38 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
 
   const zoomBy = useCallback(
     (factor) => {
-      const next = Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale * factor));
-      applyScale(fabricRef.current, next);
+      zoomTo(Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale * factor)));
     },
-    [scale, applyScale]
+    [scale, zoomTo]
   );
 
   const zoomIn = useCallback(() => zoomBy(ZOOM_STEP), [zoomBy]);
   const zoomOut = useCallback(() => zoomBy(1 / ZOOM_STEP), [zoomBy]);
-  const zoomToFit = useCallback(() => applyScale(fabricRef.current, 1), [applyScale]);
+  const zoomToFit = useCallback(() => zoomTo(1), [zoomTo]);
 
-  /** Sets the size the next label is placed at.
+  /** Gives the keyboard back to a label left open, and answers whether one was.
    *
-   * A label already open keeps its size, but gets the keyboard back: pressing
-   * the button moved focus onto it, and fabric reads keys only from the
+   * Pressing a button moves focus onto it, and fabric reads keys only from the
    * label's hidden textarea — so the rest of the word would otherwise go
    * nowhere while the caret still showed in the label.
    */
-  const chooseTextSize = useCallback((size) => {
-    textSizeRef.current = size;
-    setTextSize(size);
+  const resumeTyping = useCallback(() => {
     const editing = fabricRef.current?.getActiveObject();
-    if (editing?.isEditing) editing.hiddenTextarea?.focus();
+    if (!editing?.isEditing) return false;
+    editing.hiddenTextarea?.focus();
+    return true;
   }, []);
+
+  /** Sets the size the next label is placed at. A label already open keeps its
+   * size, and gets the keyboard back. */
+  const chooseTextSize = useCallback(
+    (size) => {
+      textSizeRef.current = size;
+      setTextSize(size);
+      resumeTyping();
+    },
+    [resumeTyping]
+  );
 
   /** Deletes what 고르기 has selected, as one step, and answers whether it did.
    *
@@ -478,6 +699,7 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
     // group object, and removing the group would leave its members behind.
     const selected = canvas.getActiveObjects();
     if (selected.length === 0) return false;
+    pressRef.current = null;
     // Suspended because each removal fires its own object:removed; filed one
     // by one, a single delete would take several presses of 실행 취소.
     suspendHistoryRef.current = true;
@@ -507,6 +729,7 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
     // first was still replaying — the very events the flag exists to ignore
     // would then be filed as the leader's. Buttons do get pressed twice.
     if (undoingRef.current) return;
+    pressRef.current = null;
 
     // A label being typed into has to be closed first, not stepped over.
     // fabric does not end editing when focus leaves the canvas — the hidden
@@ -553,17 +776,26 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
     }
   }, []);
 
+  /** Whether closing now would lose something. Asked when it matters rather than
+   * held as state: a label being typed into changes without telling React. */
+  const hasUnsavedChanges = useCallback(() => {
+    const canvas = fabricRef.current;
+    if (!canvas) return false;
+    return historyRef.current.isChanged() || hasUnfiledTyping(canvas.getActiveObject());
+  }, []);
+
   /** The two shapes the edit is stored in: the flattened sheet, and the
    * objects it was flattened from.
    *
-   * multiplier undoes the display zoom, so the PNG comes out at the image's
+   * The view is put aside for it, so the PNG is the whole sheet at the image's
    * own resolution rather than whatever this screen happened to show.
    *
    * The document has no background — see documentOf.
    */
   const exportSheet = useCallback(() => {
     const canvas = fabricRef.current;
-    if (!canvas) return null;
+    const image = imageRef.current;
+    if (!canvas || !image) return null;
     // toDataURL throws SecurityError on a canvas that has drawn an image
     // fetched without CORS — a bucket rule that changes, or a presigned GET
     // the browser already had cached from a plain <img>. Left to propagate it
@@ -572,8 +804,19 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
     // Otherwise the active object's outline is painted into the saved sheet.
     canvas.discardActiveObject();
     canvas.requestRenderAll();
-    const dataUrl = canvas.toDataURL({ format: "png", multiplier: 1 / zoomRef.current });
-    return { dataUrl, doc: documentOf(canvas) };
+    const { viewportTransform } = canvas;
+    canvas.viewportTransform = [1, 0, 0, 1, 0, 0];
+    try {
+      const dataUrl = canvas.toDataURL({
+        format: "png",
+        multiplier: 1,
+        width: image.width,
+        height: image.height,
+      });
+      return { dataUrl, doc: documentOf(canvas) };
+    } finally {
+      canvas.setViewportTransform(viewportTransform);
+    }
   }, []);
 
   return {
@@ -582,7 +825,8 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
     scale,
     // Against the sheet's own pixels, not against the fit: "this is half the
     // size the file is" is the number that says whether reading it will be
-    // hard, and it is also the one that makes a wrong fit visible.
+    // hard, and it is also the one that makes a wrong fit visible. On a narrow
+    // screen it is against the fit, where it only says "enlarged, this much".
     zoomPercent,
     canZoomIn: scale < MAX_SCALE,
     canZoomOut: scale > MIN_SCALE,
@@ -600,6 +844,8 @@ export function useFabricSheet({ canvasRef, containerRef, sourceImageUrl, editDo
     deleteSelection,
     canUndo,
     undo,
+    resumeTyping,
+    hasUnsavedChanges,
     exportSheet,
   };
 }

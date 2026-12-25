@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 
 import ActionMenu from "../components/action-menu";
@@ -7,6 +7,7 @@ import TopBarPortal from "../components/top-bar-portal";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import ContiPreview from "../features/conti/components/conti-preview";
+import EditorConfirm from "../features/conti/components/editor-confirm";
 import NarrowContiPreview from "../features/conti/components/narrow-conti-preview";
 import ScoreEditorDialog from "../features/conti/components/score-editor-dialog";
 import WeekHeading from "../features/conti/components/week-heading";
@@ -14,7 +15,8 @@ import { useBlankUpload } from "../features/conti/hooks/use-blank-upload";
 import { useConti } from "../features/conti/hooks/use-conti";
 import { useScoreEdit } from "../features/conti/hooks/use-score-edit";
 import { TeamDenied } from "../features/team/components/team-notice";
-import { useIsNarrow } from "../lib/use-is-narrow";
+import { useBackToClose } from "../lib/use-back-to-close";
+import { useIsHandheld, useIsNarrow } from "../lib/use-is-narrow";
 import { cn } from "../lib/utils";
 
 const PDF_LABEL = "PDF 내려받기";
@@ -27,6 +29,7 @@ const PDF_BUSY_LABEL = "PDF 만드는 중…";
 export default function ContiPage({ guide = null, menuItems = [] }) {
   const { teamId, week } = useParams();
   const isNarrow = useIsNarrow();
+  const isHandheld = useIsHandheld();
   const {
     weekOf,
     pages,
@@ -39,6 +42,7 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
     notFound,
     moveSlot,
     splitPage,
+    removeSong,
     downloadPdf,
     refresh,
   } = useConti(teamId, week);
@@ -48,6 +52,9 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
   // round trip for something this component is holding.
   const [editing, setEditing] = useState(null);
   const edit = useScoreEdit(teamId, editing?.score_id ?? null);
+
+  // The song being asked about, not yet deleted.
+  const [removing, setRemoving] = useState(null);
 
   const blank = useBlankUpload(teamId);
   const [uploadError, setUploadError] = useState(null);
@@ -61,6 +68,7 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
     setShownWeekKey(weekKey);
     setUploadError(null);
     setEditing(null);
+    setRemoving(null);
   }
   // For an upload that answers after the leader has moved on.
   const currentWeekKeyRef = useRef(weekKey);
@@ -80,6 +88,17 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
   const handleEdit = (item) => setEditing(item);
   const handleCloseEditor = () => setEditing(null);
 
+  // Drawn on again after every back, whatever the editor made of it: it may
+  // have stayed open to ask, and useBackToClose readies the next back only on a
+  // render.
+  const editorRef = useRef(null);
+  const [, renderAgain] = useReducer((count) => count + 1, 0);
+  const handleEditorBack = () => {
+    editorRef.current?.goBack();
+    renderAgain();
+  };
+  useBackToClose(isHandheld && editing !== null, handleEditorBack);
+
   // Refreshed after the dialog closes, not instead of closing it: the preview
   // reads image_url off the conti response, and that URL only changes once the
   // server has been told about the new sheet.
@@ -88,6 +107,12 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
     if (result?.ok) await refresh();
     return result;
   };
+
+  const handleRemove = () => {
+    setRemoving(null);
+    removeSong(removing.score_id);
+  };
+  const handleCancelRemove = () => setRemoving(null);
 
   const handleClearEdit = async () => {
     const result = await edit.clear();
@@ -215,6 +240,7 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
             onSplit={splitPage}
             onEdit={handleEdit}
             onUpload={handleUpload}
+            onRemove={setRemoving}
             uploadingIds={blank.uploadingIds}
           />
         ) : (
@@ -226,10 +252,23 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
             onSplit={splitPage}
             onEdit={handleEdit}
             onUpload={handleUpload}
+            onRemove={setRemoving}
             uploadingId={blank.uploadingId}
           />
         )}
       </div>
+
+      {removing ? (
+        <EditorConfirm
+          isNarrow={isNarrow}
+          label="콘티에서 삭제"
+          message={`「${removing.title}」 곡을 이 주 콘티에서 삭제할까요? 이 주에 그린 표시도 함께 지워집니다.`}
+          confirmLabel="삭제"
+          cancelLabel="취소"
+          onConfirm={handleRemove}
+          onCancel={handleCancelRemove}
+        />
+      ) : null}
 
       {/* Keyed on the score so switching songs remounts the dialog: the canvas
           is seeded from edit_doc once, on mount, and a reused instance would
@@ -237,6 +276,7 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
       {editing ? (
         <ScoreEditorDialog
           key={editing.score_id}
+          ref={editorRef}
           title={editing.title}
           sourceImageUrl={edit.sourceImageUrl}
           editDoc={edit.editDoc}
