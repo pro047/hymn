@@ -248,12 +248,12 @@ describe("곡 메뉴", () => {
   const JOIN = "앞 쪽에 붙이기";
 
   it.each([
-    ["콘티의 첫 곡", FOUR, "곡A", ["편집", "아래로"]],
-    ["쪽의 둘째 곡", FOUR, "곡B", ["편집", "위로", "아래로", SPLIT]],
-    ["앞 쪽이 찬 첫 곡", FOUR, "곡C", ["편집", "위로", "아래로"]],
-    ["앞 쪽에 자리가 있는 마지막 곡", FOUR, "곡D", ["편집", "위로", JOIN]],
-    ["빈 자리", [[song("A"), blank("B")]], "곡B", ["악보 올리기", "위로", SPLIT]],
-    ["파일 없는 곡", [[song("A"), noFile("B")]], "곡B", ["위로", SPLIT]],
+    ["콘티의 첫 곡", FOUR, "곡A", ["편집", "아래로", "삭제"]],
+    ["쪽의 둘째 곡", FOUR, "곡B", ["편집", "위로", "아래로", SPLIT, "삭제"]],
+    ["앞 쪽이 찬 첫 곡", FOUR, "곡C", ["편집", "위로", "아래로", "삭제"]],
+    ["앞 쪽에 자리가 있는 마지막 곡", FOUR, "곡D", ["편집", "위로", JOIN, "삭제"]],
+    ["빈 자리", [[song("A"), blank("B")]], "곡B", ["악보 올리기", "위로", SPLIT, "삭제"]],
+    ["파일 없는 곡", [[song("A"), noFile("B")]], "곡B", ["위로", SPLIT, "삭제"]],
   ])(
     "AC-6 AC-7 %s 의 메뉴에는 할 수 있는 것만 순서대로 보여야 한다",
     async (_l, pages, title, expected) => {
@@ -266,11 +266,33 @@ describe("곡 메뉴", () => {
     }
   );
 
-  it("AC-10 할 수 있는 것이 없는 곡에는 ⋮ 가 없어야 한다", async () => {
+  it("다른 것을 할 수 없는 곡의 메뉴에는 삭제만 있어야 한다", async () => {
     await openConti({ pages: [[noFile("A")]] });
 
     expect(screen.getByRole("group", { name: "곡A" })).toBeTruthy();
-    expect(more("곡A")).toBeNull();
+    fireEvent.click(more("곡A"));
+    expect(rows()).toEqual(["삭제"]);
+  });
+
+  it("삭제는 위험 색이고 확인을 거쳐 그 곡만 지워야 한다", async () => {
+    await openConti({ pages: FOUR });
+    fireEvent.click(more("곡B"));
+    expect(within(sheet()).getByRole("button", { name: "삭제" }).className).toContain(
+      "text-danger"
+    );
+
+    pick("삭제");
+    expect(within(sheet()).getByText(/「곡B」.*이 주 콘티에서 삭제할까요\?/)).toBeTruthy();
+    expect(writes()).toEqual([]);
+    pick("취소");
+    expect(sheet()).toBeNull();
+    expect(writes()).toEqual([]);
+
+    pickFrom("곡B", "삭제");
+    pick("삭제");
+    await settle();
+    expect(writes()).toMatchObject([{ method: "DELETE", path: "/teams/t1/scores/B" }]);
+    expect(sheet()).toBeNull();
   });
 
   const press = (name) => fireEvent.click(screen.getByRole("button", { name }));
@@ -646,13 +668,16 @@ describe("넓은 화면", () => {
       "곡A 위로",
       "곡A 아래로",
       "곡A 편집",
+      "곡A 삭제",
       "곡B 앞에서 나누기",
       "곡B 위로",
       "곡B 아래로",
       "곡B 악보 올리기",
+      "곡B 삭제",
       "곡C 위로",
       "곡C 아래로",
       "곡C 편집",
+      "곡C 삭제",
     ]);
     expect(screen.getAllByRole("group", { name: "빈 칸" })).toHaveLength(1);
     expect(screen.getByRole("group", { name: "곡A" }).getAttribute("draggable")).toBe("true");

@@ -7,6 +7,7 @@ import TopBarPortal from "../components/top-bar-portal";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import ContiPreview from "../features/conti/components/conti-preview";
+import EditorConfirm from "../features/conti/components/editor-confirm";
 import NarrowContiPreview from "../features/conti/components/narrow-conti-preview";
 import ScoreEditorDialog from "../features/conti/components/score-editor-dialog";
 import WeekHeading from "../features/conti/components/week-heading";
@@ -40,6 +41,7 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
     notFound,
     moveSlot,
     splitPage,
+    removeSong,
     downloadPdf,
     refresh,
   } = useConti(teamId, week);
@@ -49,6 +51,9 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
   // round trip for something this component is holding.
   const [editing, setEditing] = useState(null);
   const edit = useScoreEdit(teamId, editing?.score_id ?? null);
+
+  // The song being asked about, not yet deleted.
+  const [removing, setRemoving] = useState(null);
 
   const blank = useBlankUpload(teamId);
   const [uploadError, setUploadError] = useState(null);
@@ -62,6 +67,7 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
     setShownWeekKey(weekKey);
     setUploadError(null);
     setEditing(null);
+    setRemoving(null);
   }
   // For an upload that answers after the leader has moved on.
   const currentWeekKeyRef = useRef(weekKey);
@@ -100,6 +106,12 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
     if (result?.ok) await refresh();
     return result;
   };
+
+  const handleRemove = () => {
+    setRemoving(null);
+    removeSong(removing.score_id);
+  };
+  const handleCancelRemove = () => setRemoving(null);
 
   const handleClearEdit = async () => {
     const result = await edit.clear();
@@ -227,6 +239,7 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
             onSplit={splitPage}
             onEdit={handleEdit}
             onUpload={handleUpload}
+            onRemove={setRemoving}
             uploadingIds={blank.uploadingIds}
           />
         ) : (
@@ -238,10 +251,23 @@ export default function ContiPage({ guide = null, menuItems = [] }) {
             onSplit={splitPage}
             onEdit={handleEdit}
             onUpload={handleUpload}
+            onRemove={setRemoving}
             uploadingId={blank.uploadingId}
           />
         )}
       </div>
+
+      {removing ? (
+        <EditorConfirm
+          isNarrow={isNarrow}
+          label="콘티에서 삭제"
+          message={`「${removing.title}」 곡을 이 주 콘티에서 삭제할까요? 이 주에 그린 표시도 함께 지워집니다.`}
+          confirmLabel="삭제"
+          cancelLabel="취소"
+          onConfirm={handleRemove}
+          onCancel={handleCancelRemove}
+        />
+      ) : null}
 
       {/* Keyed on the score so switching songs remounts the dialog: the canvas
           is seeded from edit_doc once, on mount, and a reused instance would

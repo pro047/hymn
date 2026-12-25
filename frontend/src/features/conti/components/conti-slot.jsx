@@ -16,6 +16,7 @@ export default function ContiSlot({
   onMoveDown,
   onEdit,
   onUpload,
+  onRemove,
   isUploading,
   onDragStart,
   onDragOver,
@@ -125,6 +126,17 @@ export default function ContiSlot({
               편집
             </Button>
           ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="text-danger"
+            disabled={disabled || isUploading}
+            aria-label={`${item.title} 삭제`}
+            onClick={onRemove}
+          >
+            삭제
+          </Button>
         </div>
       </div>
       <div className="flex flex-1 items-center justify-center overflow-hidden">

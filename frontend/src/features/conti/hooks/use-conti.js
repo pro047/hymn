@@ -174,21 +174,54 @@ export function useConti(teamId, weekOfParam) {
    * Deliberately does not blank `pages` the way the mount effect does: this
    * runs on the week already on screen, and clearing it would flash the whole
    * conti away to redraw one song. A failure leaves the previous conti up and
-   * says nothing — the caller has already reported whatever went wrong, and
-   * the songs on screen are still the songs in the week.
+   * answers false; whether that is worth a message is the caller's to say.
    */
   const refresh = useCallback(async () => {
     try {
       const response = await apiFetch(API_PATHS.teamWeekConti(teamId, weekOfParam));
-      if (currentWeekRef.current !== weekKey) return;
-      if (!response.ok) return;
+      if (!response.ok) return false;
       const data = await response.json();
-      if (currentWeekRef.current !== weekKey) return;
-      applyConti(data);
+      if (currentWeekRef.current === weekKey) applyConti(data);
+      return true;
     } catch {
-      // Same reason: nothing to add to what the caller already said.
+      return false;
     }
   }, [teamId, weekOfParam, weekKey, applyConti]);
+
+  /** Takes one song off this week. The library keeps its own copy.
+   *
+   * Locks the week like a save does: a reorder sent beside it would name a song
+   * the server no longer has and be refused.
+   */
+  const removeSong = useCallback(
+    async (scoreId) => {
+      if (isSaving) return;
+      setSavingWeeks((weeks) => [...weeks, weekKey]);
+      setError("");
+      try {
+        const response = await apiFetch(API_PATHS.teamScore(teamId, scoreId), {
+          method: "DELETE",
+        });
+        if (!response.ok) {
+          const apiError = await readApiError(response, "곡을 삭제하지 못했습니다.", []);
+          if (currentWeekRef.current !== weekKey) return;
+          setError(alertMessageOf(apiError));
+          return;
+        }
+        // Read back rather than dropped from `pages`: the server decides where
+        // the pages break without it.
+        const refreshed = await refresh();
+        if (refreshed || currentWeekRef.current !== weekKey) return;
+        setError("삭제했지만 콘티를 다시 불러오지 못했습니다. 새로고침해주세요.");
+      } catch {
+        if (currentWeekRef.current !== weekKey) return;
+        setError(alertMessageOf(toFormError(NETWORK_ERROR_MESSAGE)));
+      } finally {
+        setSavingWeeks((weeks) => weeks.filter((key) => key !== weekKey));
+      }
+    },
+    [teamId, weekKey, isSaving, refresh]
+  );
 
   const downloadPdf = useCallback(async () => {
     setDownloadingWeeks((weeks) => [...weeks, weekKey]);
@@ -230,6 +263,7 @@ export function useConti(teamId, weekOfParam) {
     notFound,
     moveSlot,
     splitPage,
+    removeSong,
     downloadPdf,
     refresh,
   };
