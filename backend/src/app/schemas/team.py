@@ -1,5 +1,5 @@
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -25,6 +25,14 @@ class TeamSummary(BaseModel):
     church_id: str
     church_name: str
     role: str  # "leader" | "member"
+
+
+class MyTeamSummary(TeamSummary):
+    """A row of GET /teams: the team, and where its conti should open."""
+
+    # The earliest day from today on (in the church's timezone) that has a
+    # song; None when there is none.
+    next_conti_date: date | None
 
 
 class TeamMember(BaseModel):

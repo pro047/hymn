@@ -84,7 +84,7 @@ describe("W10 팀원 읽기 전용", () => {
 
     // Assert
     expect(await screen.findByText("1. 주의 은혜라")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 1, name: `${WEEK} 콘티` })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "9월 13일(일) 콘티" })).toBeTruthy();
     expect(screen.getByText("2. 나의 하나님")).toBeTruthy();
     expect(screen.queryByText(/다른주곡/)).toBeNull();
 

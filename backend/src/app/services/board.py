@@ -24,7 +24,6 @@ from app.schemas.board import (
     MyContiPostListResponse,
 )
 from app.services.conti import list_week_entries
-from app.services.song import normalize_week_date
 
 # A post is hidden once this many accounts, from this many places, reported it.
 HIDE_MIN_REPORTERS = 2
@@ -71,7 +70,7 @@ def create_conti_post(
     """
     if author.nickname is None:
         raise NicknameRequiredError
-    entries = list_week_entries(session, team_id=team_id, week_of=normalize_week_date(week_of))
+    entries = list_week_entries(session, team_id=team_id, week_of=week_of)
     post = ContiPost(
         author_id=author.id,
         title=title,

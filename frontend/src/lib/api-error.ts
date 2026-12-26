@@ -35,7 +35,7 @@ const FIELD_LABELS: Record<string, string> = {
   filename: "파일 이름",
   content_type: "파일 형식",
   file_uri: "파일 주소",
-  week_of: "주차",
+  week_of: "날짜",
   size: "파일 크기",
 };
 

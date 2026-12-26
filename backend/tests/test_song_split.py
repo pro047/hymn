@@ -144,7 +144,7 @@ def test_the_same_song_in_the_same_week_should_return_409(client, db_session):
     response = _post_score(client, headers, title="은혜", week=_week(0), expect=409)
 
     # Assert — refused in Korean, and nothing was written
-    assert "이미 그 주차에" in response.text
+    assert "이미 그 날짜에" in response.text
     assert db_session.query(Score).count() == 1
     assert len(_songs(db_session)) == 1
 

@@ -43,13 +43,12 @@ from app.services.conti_import import (
     build_import_plan,
     import_conti_post,
 )
-from app.services.song import normalize_week_date
 
 # Rendered straight to the user, like the other routers' messages.
-CONTI_EMPTY_MESSAGE = "그 주차에 등록된 곡이 없습니다."
+CONTI_EMPTY_MESSAGE = "그 날짜에 등록된 곡이 없습니다."
 NICKNAME_REQUIRED_MESSAGE = "게시판에 글을 올리려면 먼저 닉네임을 정해 주세요."
 POST_NOT_FOUND_MESSAGE = "게시글을 찾을 수 없습니다."
-IMPORT_ORDER_MISMATCH_MESSAGE = "그 사이 주차가 바뀌었습니다. 다시 열어 주세요."
+IMPORT_ORDER_MISMATCH_MESSAGE = "그 사이 날짜가 바뀌었습니다. 다시 열어 주세요."
 OWN_POST_REPORT_MESSAGE = "내 글은 신고할 수 없습니다."
 ALREADY_REPORTED_MESSAGE = "이미 신고한 글입니다."
 
@@ -102,7 +101,6 @@ def read_import_plan(
     post = get_conti_post(session, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail=POST_NOT_FOUND_MESSAGE)
-    week_of = normalize_week_date(week_of)
     entries, planned = build_import_plan(
         session, team_id=caller.team_id, post=post, week_of=week_of
     )
@@ -128,7 +126,6 @@ def import_post(
     post = get_conti_post(session, post_id)
     if post is None:
         raise HTTPException(status_code=404, detail=POST_NOT_FOUND_MESSAGE)
-    week_of = normalize_week_date(payload.week_of)
     order = (
         None
         if payload.order is None
@@ -140,7 +137,7 @@ def import_post(
             team_id=caller.team_id,
             uploader_id=caller.user.id,
             post=post,
-            week_of=week_of,
+            week_of=payload.week_of,
             order=order,
         )
     except ImportOrderMismatch:
@@ -148,7 +145,7 @@ def import_post(
         raise HTTPException(status_code=409, detail=IMPORT_ORDER_MISMATCH_MESSAGE) from None
     session.commit()
     return ImportContiPostResponse(
-        week_of=week_of,
+        week_of=payload.week_of,
         imported=result.imported,
         skipped=result.skipped,
         blank=result.blank,

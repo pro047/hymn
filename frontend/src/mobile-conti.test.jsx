@@ -282,7 +282,7 @@ describe("곡 메뉴", () => {
     );
 
     pick("삭제");
-    expect(within(sheet()).getByText(/「곡B」.*이 주 콘티에서 삭제할까요\?/)).toBeTruthy();
+    expect(within(sheet()).getByText(/「곡B」.*이 날 콘티에서 삭제할까요\?/)).toBeTruthy();
     expect(writes()).toEqual([]);
     pick("취소");
     expect(sheet()).toBeNull();
@@ -574,22 +574,22 @@ describe("주차 줄", () => {
       (part) => part.getAttribute("aria-label") ?? part.textContent
     );
   };
-  const THIS = ["이전 주", "12월 27일 콘티", "다음 주"];
+  const THIS = ["이전 콘티", "12월 27일(일) 콘티", "다음 콘티"];
 
   it.each([
     ["인도자", LEADER],
     ["팀원", MEMBER],
   ])(
-    "AC-18 %s 화면에 이전 주 · 제목 · 다음 주가 한 줄이고 내년 주차에는 연도가 붙어야 한다",
+    "AC-18 %s 화면에 이전 콘티 · 제목 · 다음 콘티가 한 줄이고 내년 주차에는 연도가 붙어야 한다",
     async (_l, mine) => {
       await openConti({ teams: [mine], pages: FOUR });
       expect(line()).toEqual(THIS);
 
-      fireEvent.click(screen.getByRole("link", { name: "다음 주" }));
+      fireEvent.click(screen.getByRole("link", { name: "다음 콘티" }));
       await settle();
 
       expect(location()).toBe("/teams/t1/conti/2027-01-03");
-      expect(line()).toEqual(["이전 주", "2027년 1월 3일 콘티", "다음 주"]);
+      expect(line()).toEqual(["이전 콘티", "2027년 1월 3일(일) 콘티", "다음 콘티"]);
     }
   );
 
@@ -658,7 +658,7 @@ describe("넓은 화면", () => {
     setWidth(768);
     await openConti({ pages: [[song("A"), blank("B")], [breaks(song("C"))]] });
 
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(`${WEEK} 콘티`);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("12월 27일(일) 콘티");
     expect(
       main()
         .getAllByRole("button")

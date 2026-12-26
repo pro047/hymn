@@ -10,6 +10,8 @@ export type Team = {
   churchId: string;
   churchName: string;
   role: string;
+  /** Earliest day from today on that has a song. Only GET /teams answers it. */
+  nextContiDate?: string | null;
 };
 
 export type TeamMember = {
@@ -25,6 +27,7 @@ type ServerTeam = {
   church_id: string;
   church_name: string;
   role: string;
+  next_conti_date?: string | null;
 };
 
 type ServerMember = {
@@ -41,6 +44,7 @@ function toTeam(team: ServerTeam): Team {
     churchId: team.church_id,
     churchName: team.church_name,
     role: team.role,
+    nextContiDate: team.next_conti_date,
   };
 }
 

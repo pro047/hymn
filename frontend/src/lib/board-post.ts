@@ -1,12 +1,12 @@
-import { addDays, format, isValid, parseISO } from "date-fns";
+import { addDays, format, parseISO } from "date-fns";
 
 import type { CreateContiPostBody, Season } from "../api/board";
 import type { Team } from "../api/teams";
 import { worshipDayLabel } from "./board";
+import { isRealDate } from "./dates";
 
 export const POST_TITLE_MAX_LENGTH = 100;
 
-const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 const WEEKDAY_NAMES = ["주일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
 
 // parseISO reads a bare date as local midnight, so no time zone moves the day.
@@ -18,13 +18,12 @@ export function leaderTeams(teams: Team[]): Team[] {
 }
 
 /**
- * "YYYY-MM-DD" → the Sunday on or before it (the server's normalize_week_date
- * rule, not the app's "coming Sunday"), or null if it is not a real date.
+ * "YYYY-MM-DD" → the Sunday on or before it (not the "coming Sunday"), or null
+ * if it is not a real date.
  */
 export function sundayOnOrBefore(date: string): string | null {
-  if (!DATE_SHAPE.test(date)) return null;
+  if (!isRealDate(date)) return null;
   const parsed = parseISO(date);
-  if (!isValid(parsed)) return null;
   return toDateString(addDays(parsed, -parsed.getDay()));
 }
 

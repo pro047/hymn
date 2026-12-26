@@ -14,9 +14,9 @@ import JoinCodeDisplay from "../components/join-code-display";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
+import { useOpeningDay } from "../features/team/hooks/use-opening-day";
 import { getAccessToken } from "../lib/auth-storage";
 import { alertMessageOf, type ApiError } from "../lib/api-error";
-import { upcomingSundayOf } from "../lib/dates";
 import { GROUP_CLASS, GROUP_HEADING_CLASS, GROUP_ROW_CLASS } from "../lib/group-styles";
 import { joinedDateLabel, roleLabel, teamPaths, userIdFromAccessToken } from "../lib/teams";
 import { useIsNarrow } from "../lib/use-is-narrow";
@@ -30,7 +30,7 @@ const handoverConfirmMessage = (name: string) =>
 type TeamManagePageProps = {
   teamId: string;
   /** Null when the list of teams could not be read; the page still works. */
-  team: { name: string; churchName: string } | null;
+  team: { name: string; churchName: string; nextContiDate?: string | null } | null;
 };
 
 /**
@@ -52,6 +52,7 @@ export default function TeamManagePage({ teamId, team }: TeamManagePageProps) {
   const [handoverError, setHandoverError] = useState<ApiError | null>(null);
   const navigate = useNavigate();
   const isNarrow = useIsNarrow();
+  const openingDayFor = useOpeningDay();
 
   useEffect(() => {
     let active = true;
@@ -107,7 +108,7 @@ export default function TeamManagePage({ teamId, team }: TeamManagePageProps) {
     }
     // This page is the leader's. Leaving for the conti mounts that route's own
     // TeamLayout, which reads the roles again.
-    navigate(teamPaths.conti(teamId, upcomingSundayOf()), { replace: true });
+    navigate(teamPaths.conti(teamId, openingDayFor(team)), { replace: true });
   };
 
   // Display only: the signature is not checked, and nothing here decides what

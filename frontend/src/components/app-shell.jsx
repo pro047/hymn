@@ -12,6 +12,7 @@ import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 
 import { logout } from "../api/client";
+import { useOpeningDay } from "../features/team/hooks/use-opening-day";
 import { getSeenTeams, rememberedTeamId } from "../lib/last-team";
 import { pickTabTeam } from "../lib/mobile-nav";
 import { findTeam, roleLabel, teamPaths } from "../lib/teams";
@@ -45,12 +46,12 @@ function SideLink({ to, icon, children, end = false }) {
 
 // Only the team on screen is opened up. The others are one link each, to
 // their conti, so a menu item like [보관함] always means this team's.
-function TeamNav({ team, current, weekOf, role }) {
+function TeamNav({ team, current, contiDay, role }) {
   if (!current) {
     return (
       <li>
         <Link
-          to={teamPaths.conti(team.id, weekOf)}
+          to={teamPaths.conti(team.id, contiDay)}
           className="flex h-9 items-center gap-2 rounded-md px-2 text-body text-ink-2 hover:bg-hover hover:text-ink"
         >
           <TeamAvatar name={team.name} />
@@ -70,7 +71,7 @@ function TeamNav({ team, current, weekOf, role }) {
       <p className="truncate pl-9 text-meta text-muted">{team.churchName}</p>
       <ul className="space-y-0.5 pl-5">
         <li>
-          <SideLink to={teamPaths.conti(team.id, weekOf)} icon={<ListOrdered {...ICON} />}>
+          <SideLink to={teamPaths.conti(team.id, contiDay)} icon={<ListOrdered {...ICON} />}>
             콘티
           </SideLink>
         </li>
@@ -95,11 +96,11 @@ function TeamNav({ team, current, weekOf, role }) {
 
 // GET /teams failed: the team on screen is not known by name, so only its
 // menu is drawn — [팀 관리] stays hidden, the server decides the rest.
-function UnknownTeamNav({ teamId, weekOf }) {
+function UnknownTeamNav({ teamId, contiDay }) {
   return (
     <ul className="mt-4 space-y-0.5">
       <li>
-        <SideLink to={teamPaths.conti(teamId, weekOf)} icon={<ListOrdered {...ICON} />}>
+        <SideLink to={teamPaths.conti(teamId, contiDay)} icon={<ListOrdered {...ICON} />}>
           콘티
         </SideLink>
       </li>
@@ -112,7 +113,7 @@ function UnknownTeamNav({ teamId, weekOf }) {
   );
 }
 
-function Sidebar({ teams, currentTeam, teamId, role, weekOf }) {
+function Sidebar({ teams, currentTeam, teamId, role, openingDayFor }) {
   return (
     <header className="flex h-full min-h-0 flex-col gap-1 bg-bg px-2 py-3">
       <div className="flex h-8 items-center gap-2 px-2">
@@ -142,13 +143,15 @@ function Sidebar({ teams, currentTeam, teamId, role, weekOf }) {
                   team={team}
                   current={currentTeam?.id === team.id}
                   role={currentTeam?.id === team.id ? role : null}
-                  weekOf={weekOf}
+                  contiDay={openingDayFor(team)}
                 />
               ))}
             </ul>
           </>
         ) : null}
-        {currentTeam === null && teamId ? <UnknownTeamNav teamId={teamId} weekOf={weekOf} /> : null}
+        {currentTeam === null && teamId ? (
+          <UnknownTeamNav teamId={teamId} contiDay={openingDayFor(null)} />
+        ) : null}
       </nav>
 
       <div className="flex flex-col gap-0.5 border-t border-line pt-2">
@@ -169,7 +172,7 @@ function Sidebar({ teams, currentTeam, teamId, role, weekOf }) {
   );
 }
 
-function TopBar({ teams, team, weekOf, crumb, backToMy, back, slotRef }) {
+function TopBar({ teams, team, openingDayFor, crumb, backToMy, back, slotRef }) {
   return (
     <header className="flex h-[52px] shrink-0 items-center border-b border-line bg-panel px-2">
       {backToMy ? (
@@ -192,7 +195,7 @@ function TopBar({ teams, team, weekOf, crumb, backToMy, back, slotRef }) {
         </button>
       ) : null}
       {team ? (
-        <TeamSwitcher teams={teams} team={team} weekOf={weekOf} />
+        <TeamSwitcher teams={teams} team={team} openingDayFor={openingDayFor} />
       ) : (
         <div className="flex min-w-0 items-center gap-2 px-2 text-title">{crumb}</div>
       )}
@@ -221,7 +224,6 @@ export default function AppShell({
   currentTeam = null,
   teamId = null,
   role = null,
-  weekOf,
   crumb = null,
   actions = null,
   backToMy = false,
@@ -229,6 +231,7 @@ export default function AppShell({
   children,
 }) {
   const isNarrow = useIsNarrow();
+  const openingDayFor = useOpeningDay();
   const [topBarSlot, setTopBarSlot] = useState(null);
   const isLoading = teamsStatus === "loading";
 
@@ -253,7 +256,7 @@ export default function AppShell({
           currentTeam={currentTeam}
           teamId={isLoading ? null : teamId}
           role={role}
-          weekOf={weekOf}
+          openingDayFor={openingDayFor}
         />
       )}
 
@@ -262,7 +265,7 @@ export default function AppShell({
           <TopBar
             teams={knownTeams}
             team={shownTeam}
-            weekOf={weekOf}
+            openingDayFor={openingDayFor}
             crumb={crumb}
             backToMy={backToMy}
             back={back}
@@ -293,7 +296,7 @@ export default function AppShell({
         <TabBar
           teamId={unknownTeamId ?? tabTeam?.id ?? null}
           showLibrary={tabTeam?.role !== "member"}
-          weekOf={weekOf}
+          contiDay={openingDayFor(tabTeam)}
           onReselect={back?.onBack}
         />
       ) : null}

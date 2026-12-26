@@ -48,7 +48,7 @@ function TeamSheet({ teams, currentTeam, onPick, onClose }) {
 }
 
 /** The team on screen; with two teams or more, also the way to the others. */
-export default function TeamSwitcher({ teams, team, weekOf }) {
+export default function TeamSwitcher({ teams, team, openingDayFor }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef(null);
   const { pathname } = useLocation();
@@ -68,7 +68,9 @@ export default function TeamSwitcher({ teams, team, weekOf }) {
   };
   const handlePick = (picked) => {
     handleClose();
-    if (picked.id !== team.id) navigate(teamSwitchPath(pathname, picked, weekOf));
+    if (picked.id !== team.id) {
+      navigate(teamSwitchPath(pathname, picked, openingDayFor(picked)));
+    }
   };
 
   return (

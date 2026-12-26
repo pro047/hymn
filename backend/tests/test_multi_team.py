@@ -226,6 +226,7 @@ def test_listing_my_teams_should_name_every_membership_oldest_first_without_any_
             "church_id": world.church_a,
             "church_name": world.church_a_name,
             "role": "leader",
+            "next_conti_date": None,
         },
         {
             "id": world.t_a2,
@@ -233,6 +234,7 @@ def test_listing_my_teams_should_name_every_membership_oldest_first_without_any_
             "church_id": world.church_a,
             "church_name": world.church_a_name,
             "role": "member",
+            "next_conti_date": None,
         },
     ]
     assert all(code not in response.text for code in codes)

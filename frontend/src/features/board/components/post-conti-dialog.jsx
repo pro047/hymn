@@ -14,16 +14,18 @@ import {
   canSubmitPost,
   defaultPostTitle,
   followTitle,
-  shiftWeek,
-  sundayOnOrBefore,
   toCreatePostBody,
 } from "../../../lib/board-post";
+import { neighborDays } from "../../../lib/conti-days";
+import { isRealDate } from "../../../lib/dates";
 import { weekDayLabel } from "../../../lib/teams";
+import { useFiledDays } from "../../team/hooks/use-filed-days";
+import { useOpeningDay } from "../../team/hooks/use-opening-day";
 import { useWeekSongTitles } from "../hooks/use-week-song-titles";
 
 // The server's own sentence for the same refusal, shown before anything is typed.
 const NICKNAME_REQUIRED = "게시판에 글을 올리려면 먼저 닉네임을 정해 주세요.";
-const EMPTY_WEEK = "그 주차에 등록된 곡이 없습니다.";
+const EMPTY_WEEK = "그 날짜에 등록된 곡이 없습니다.";
 
 const SEASON_CHOICES = [{ key: null, label: "없음" }, ...SEASONS];
 
@@ -48,6 +50,9 @@ function PostForm({ teams, initialWeekOf, fixed, submitting, onSubmittingChange,
   const [season, setSeason] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
   const songs = useWeekSongTitles(teamId, weekOf);
+  const openingDayFor = useOpeningDay();
+  const filedDays = useFiledDays(fixed ? null : teamId, weekOf);
+  const neighbors = neighborDays(weekOf, filedDays);
   const team = teams.find((candidate) => candidate.id === teamId);
   const canSubmit = canSubmitPost({
     title,
@@ -59,19 +64,19 @@ function PostForm({ teams, initialWeekOf, fixed, submitting, onSubmittingChange,
 
   const handleChangeWorshipDate = (nextDate) => {
     setWorshipDate(nextDate);
-    if (sundayOnOrBefore(nextDate) === null) return;
+    if (!isRealDate(nextDate)) return;
     setTitle(followTitle(title, titleDate, nextDate));
     setTitleDate(nextDate);
   };
-  const handleStepWeek = (weeks) => {
-    const nextWeekOf = shiftWeek(weekOf, weeks);
+  const handlePickDay = (nextWeekOf) => {
     setPickedWeekOf(nextWeekOf);
     handleChangeWorshipDate(nextWeekOf);
     setErrorMessage("");
   };
   const handleSelectTeam = (event) => {
-    setPickedTeamId(event.target.value);
-    setErrorMessage("");
+    const nextTeam = teams.find((candidate) => candidate.id === event.target.value);
+    setPickedTeamId(nextTeam.id);
+    handlePickDay(openingDayFor(nextTeam));
   };
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -116,9 +121,9 @@ function PostForm({ teams, initialWeekOf, fixed, submitting, onSubmittingChange,
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="이전 주"
+            aria-label="이전 콘티"
             disabled={submitting}
-            onClick={() => handleStepWeek(-1)}
+            onClick={() => handlePickDay(neighbors.previous)}
           >
             <ChevronLeft strokeWidth={1.5} />
           </Button>
@@ -129,9 +134,9 @@ function PostForm({ teams, initialWeekOf, fixed, submitting, onSubmittingChange,
             type="button"
             variant="ghost"
             size="icon"
-            aria-label="다음 주"
+            aria-label="다음 콘티"
             disabled={submitting}
-            onClick={() => handleStepWeek(1)}
+            onClick={() => handlePickDay(neighbors.next)}
           >
             <ChevronRight strokeWidth={1.5} />
           </Button>

@@ -43,7 +43,7 @@ export type CreateContiPostBody = {
   title: string;
   /** "YYYY-MM-DD" */
   worship_date: string;
-  /** "YYYY-MM-DD", always a Sunday. */
+  /** "YYYY-MM-DD", the conti's own day. */
   week_of: string;
   /** Absent means no season. */
   season?: Season;

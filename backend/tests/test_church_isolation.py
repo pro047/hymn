@@ -307,7 +307,7 @@ def _week_pdf(world: World):
 
     # The answer an empty week gives: A's song is not on B's Sunday.
     assert response.status_code == 404, response.text
-    assert response.json() == {"detail": "그 주차에 등록된 곡이 없습니다."}
+    assert response.json() == {"detail": "그 날짜에 등록된 곡이 없습니다."}
 
 
 def _week_conti(world: World):

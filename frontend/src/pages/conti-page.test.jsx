@@ -631,11 +631,9 @@ describe("PDF 내려받기", () => {
     expect(saveBlobAsFile.mock.calls).toEqual([[PDF_BLOB, "conti-2026-09-13.pdf"]]);
   });
 
-  it("주소가 주중 날짜여도 파일명은 응답의 일요일이어야 한다", async () => {
-    // Arrange — the server normalizes 2026-09-09 (a Wednesday) to that week's
-    // Sunday and prints the Sunday's PDF. A filename built from the URL would
-    // label it with a day the file never mentions.
-    const calls = mockApi({ conti: { body: contiOf([[A, B], [C_WITH_FILE]], "2026-09-13") } });
+  it("주소가 평일이면 제목 · 요청 · 파일명이 모두 그 날이어야 한다", async () => {
+    // Arrange — 2026-09-09 is a Wednesday with a conti of its own.
+    const calls = mockApi({ conti: { body: contiOf([[A, B], [C_WITH_FILE]], "2026-09-09") } });
     renderConti("/teams/t1/conti/2026-09-09");
     await waitForLoaded();
 
@@ -644,11 +642,9 @@ describe("PDF 내려받기", () => {
 
     // Assert
     await waitFor(() => expect(saveBlobAsFile).toHaveBeenCalled());
-    expect(saveBlobAsFile.mock.calls[0][1]).toBe("conti-2026-09-13.pdf");
-    // The request itself still carries the URL's date — normalizing is the
-    // server's job and doing it twice would be a second source of truth.
+    expect(saveBlobAsFile.mock.calls[0][1]).toBe("conti-2026-09-09.pdf");
     expect(calls.find((call) => call.url.endsWith("/pdf")).url).toContain("/weeks/2026-09-09/pdf");
-    expect(screen.getByRole("heading", { name: "2026-09-13 콘티" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "9월 9일(수) 콘티" })).toBeTruthy();
   });
 
   it("만드는 동안 버튼이 잠기고 진행 중임을 알려야 한다", async () => {
@@ -1310,7 +1306,7 @@ describe("곡 삭제", () => {
 
     const dialog = await askToRemove();
 
-    expect(dialog.getByText(/「은혜」.*이 주 콘티에서 삭제할까요\?/)).toBeTruthy();
+    expect(dialog.getByText(/「은혜」.*이 날 콘티에서 삭제할까요\?/)).toBeTruthy();
     expect(deletes(calls)).toEqual([]);
   });
 

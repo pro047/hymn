@@ -296,7 +296,7 @@ def test_a_week_with_no_songs_should_return_404(client, reader):
 
     # Assert
     assert response.status_code == 404, response.text
-    assert response.json()["detail"] == "그 주차에 등록된 곡이 없습니다."
+    assert response.json()["detail"] == "그 날짜에 등록된 곡이 없습니다."
     assert reader.keys == []
 
 
@@ -881,45 +881,60 @@ def test_the_conti_routes_should_require_authentication(client):
 
 
 def _midweek(n: int) -> str:
-    """The Wednesday inside the n-th week from this one — a date a client can
-    plausibly send, but never a date a Score is filed under."""
+    """The Wednesday inside the n-th week from this one: a day with a conti of
+    its own, beside the Sunday's."""
     return (THIS_WEEK + timedelta(days=7 * n + 3)).isoformat()
 
 
-def test_a_midweek_date_should_resolve_to_that_weeks_sunday(client, reader):
-    """Every write path snaps week_of to the week's Sunday
-    (services/song.normalize_week_date), so a read that compares the raw date
-    asks about a week that cannot exist: the songs are there, under Sunday."""
-    # Arrange
+def test_a_midweek_date_should_answer_with_its_own_songs_only(client, reader):
+    # Arrange — three songs on Sunday, one on the Wednesday after it
     headers = _register(client)
-    _seed_week(client, reader, headers, _week(0), 3)
+    sunday = _seed_week(client, reader, headers, _week(0), 3)
+    midweek = _add_song(client, reader, headers, title="수요곡", week=_midweek(0), color=PALETTE[4])
 
     # Act
     conti = _get_conti(client, headers, _midweek(0))
     pdf = _get_pdf(client, headers, _midweek(0))
 
-    # Assert — same answer as the Sunday date, not an empty week
-    assert len(_conti_items(conti)) == 3, conti.text
-    assert conti.json()["week_of"] == _week(0)
+    # Assert
+    assert conti.json()["week_of"] == _midweek(0)
+    assert [item["score_id"] for item in _conti_items(conti)] == [midweek["score_id"]]
     assert pdf.status_code == 200, pdf.text
+    assert f'conti-{_midweek(0)}.pdf' in pdf.headers["content-disposition"]
+    _assert_song_order(pdf.content, [midweek])
+    _assert_song_order(_get_pdf(client, headers, _week(0)).content, sunday)
 
 
-def test_a_midweek_date_should_be_reorderable(client, reader):
-    """The PATCH is where an unnormalized date is worst: week_score_ids comes
-    back empty, so the set comparison can never match and every request 400s
-    no matter what the client sends."""
+def test_a_midweek_date_with_no_songs_should_be_empty_even_when_its_sunday_is_not(client, reader):
     # Arrange
     headers = _register(client)
-    _seed_week(client, reader, headers, _week(0), 3)
-    items = _conti_items(_get_conti(client, headers, _week(0)))
+    _seed_week(client, reader, headers, _week(0), 1)
 
-    # Act — reorder through the midweek date
-    payload = [{"score_id": i["score_id"], "starts_new_page": False} for i in items[::-1]]
+    # Act & Assert
+    assert _conti_items(_get_conti(client, headers, _midweek(0))) == []
+    assert _get_pdf(client, headers, _midweek(0)).status_code == 404
+
+
+def test_a_midweek_date_should_be_reorderable_without_touching_its_sunday(client, reader):
+    # Arrange — the same songs on both days
+    headers = _register(client)
+    _seed_week(client, reader, headers, _week(0), 3)
+    _seed_week(client, reader, headers, _midweek(0), 3)
+    sunday = [i["score_id"] for i in _conti_items(_get_conti(client, headers, _week(0)))]
+    items = _conti_items(_get_conti(client, headers, _midweek(0)))
+
+    # Act
+    payload = [{"score_id": i["score_id"], "starts_new_page": n == 1} for n, i in enumerate(items[::-1])]
     response = _patch_order(client, headers, _midweek(0), payload)
 
     # Assert
     assert response.status_code == 200, response.text
-    assert [i["score_id"] for i in _conti_items(response)] == [i["score_id"] for i in payload]
+    after = _conti_items(response)
+    assert [(i["score_id"], i["starts_new_page"]) for i in after] == [
+        (i["score_id"], i["starts_new_page"]) for i in payload
+    ]
+    kept = _conti_items(_get_conti(client, headers, _week(0)))
+    assert [(i["score_id"], i["starts_new_page"]) for i in kept] == [(i, False) for i in sunday]
 
 
 def test_an_image_over_the_pixel_cap_should_502(client, reader, monkeypatch):

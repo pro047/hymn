@@ -407,7 +407,7 @@ describe("createContiPost", () => {
 
   // AC-611
   it.each([
-    ["그 주차에 등록된 곡이 없습니다."],
+    ["그 날짜에 등록된 곡이 없습니다."],
     ["게시판에 글을 올리려면 먼저 닉네임을 정해 주세요."],
   ])("AC-611 409 면 서버 detail '%s' 가 formError 여야 한다", async (detail) => {
     respond(409, { detail });
@@ -759,7 +759,7 @@ describe("importContiPost", () => {
   // AC-27
   it.each([
     [404, "게시글을 찾을 수 없습니다."],
-    [409, "그 사이 주차가 바뀌었습니다. 다시 열어 주세요."],
+    [409, "그 사이 날짜가 바뀌었습니다. 다시 열어 주세요."],
     [403, "인도자만 할 수 있는 작업입니다."],
     [429, "요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요."],
   ])("AC-27 %s 면 status 와 서버 detail '%s' 가 formError 여야 한다", async (status, detail) => {

@@ -276,7 +276,7 @@ export function useScores({ teamId, canManage = true }) {
       return { ok: false };
     }
     const confirmed = window.confirm(
-      `「${title}」을 보관함에서 삭제할까요? 이미 배치된 주차에는 그대로 남습니다.`
+      `「${title}」을 보관함에서 삭제할까요? 이미 배치된 날짜에는 그대로 남습니다.`
     );
     if (!confirmed) return { ok: false, cancelled: true };
     try {
@@ -328,7 +328,7 @@ export function useScores({ teamId, canManage = true }) {
         // another week); the generic text hid it. Same reader as the upload.
         const apiError = await readApiError(
           response,
-          "보관함 악보를 주차에 반영하지 못했습니다.",
+          "보관함 악보를 날짜에 반영하지 못했습니다.",
           []
         );
         throw new Error(alertMessageOf(apiError));

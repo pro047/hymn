@@ -11,7 +11,7 @@ import WeekHeading from "./week-heading";
 // press. It reads the team's score list, the one list a member may read; the
 // per-week conti route is the leader's editor and answers a member 403.
 export default function MemberContiView({ teamId, weekOf }) {
-  const { status, scores, error } = useWeekScores(teamId, weekOf);
+  const { status, scores, error, filedDays } = useWeekScores(teamId, weekOf);
   const isNarrow = useIsNarrow();
 
   if (status === "notFound") return <TeamDenied />;
@@ -23,7 +23,7 @@ export default function MemberContiView({ teamId, weekOf }) {
         !isNarrow && "mx-auto max-w-6xl gap-4 px-4 py-8 sm:px-6 lg:px-8"
       )}
     >
-      <WeekHeading teamId={teamId} week={weekOf} weekOf={weekOf} />
+      <WeekHeading teamId={teamId} day={weekOf} filedDays={filedDays} />
 
       {status === "error" ? (
         <Alert variant="destructive" className={isNarrow ? "m-4 w-auto" : undefined}>

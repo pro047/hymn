@@ -16,7 +16,7 @@ vi.mock("../api/client", () => ({ apiFetch: vi.fn() }));
 vi.mock("../lib/auth-storage", () => ({ isAuthenticated: () => true }));
 
 const YEAR = new Date().getFullYear();
-const WEEKS_FAILED = "부른 주를 불러오지 못했습니다.";
+const WEEKS_FAILED = "부른 날을 불러오지 못했습니다.";
 
 const song = (id, title, weeks = [], file = `https://files.example.com/${id}.png`) => ({
   song_id: id,
@@ -187,7 +187,7 @@ it("AC-14 AC-15 곡을 누르면 부른 주 전체가 최근 것부터 연도별
 
   const viewer = await openSong("주만 바라볼찌라");
 
-  expect(viewer.getByRole("heading", { name: "부른 주" })).toBeTruthy();
+  expect(viewer.getByRole("heading", { name: "부른 날" })).toBeTruthy();
   expect(viewer.getByText("3회")).toBeTruthy();
   expect(viewer.getAllByRole("listitem").map((row) => row.textContent)).toEqual([
     "2월 1일",
