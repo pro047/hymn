@@ -225,6 +225,11 @@ async function openEditor(title = "은혜") {
   await waitFor(() => expect(screen.getByRole("button", { name: "저장" }).disabled).toBe(false), {
     timeout: EDITOR_READY_TIMEOUT_MS,
   });
+  // The buttons come on a moment before the effect that hands the canvas its
+  // tool. On a busy machine a test can get in between, before the tool is set.
+  await waitFor(() => expect(sheet().isDrawingMode).toBe(true), {
+    timeout: EDITOR_READY_TIMEOUT_MS,
+  });
 }
 
 /** A png's declared size, read out of its IHDR chunk.
