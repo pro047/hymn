@@ -2,13 +2,13 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { Button } from "../../../components/ui/button";
+import { neighborDays } from "../../../lib/conti-days";
 import { contiTitle } from "../../../lib/conti-title";
-import { shiftWeek, sundayOnOrBefore } from "../../../lib/board-post";
 import { teamPaths } from "../../../lib/teams";
 import { useIsNarrow } from "../../../lib/use-is-narrow";
 import { cn } from "../../../lib/utils";
 
-function WeekLink({ to, label, className, children }) {
+function DayLink({ to, label, className, children }) {
   return (
     <Button variant="ghost" size="icon" className={className} asChild>
       <Link to={to} aria-label={label}>
@@ -18,10 +18,9 @@ function WeekLink({ to, label, className, children }) {
   );
 }
 
-// `week` is the address's day and decides where the links go; `weekOf` is what
-// the title says. They differ until the server answers a mid-week address.
-export default function WeekHeading({ teamId, week, weekOf }) {
-  const sunday = sundayOnOrBefore(week);
+// `day` is the address's own text: one that is no real date gets no links.
+export default function WeekHeading({ teamId, day, filedDays }) {
+  const neighbors = neighborDays(day, filedDays);
   const isNarrow = useIsNarrow();
   const linkClass = isNarrow ? "size-11 shrink-0" : undefined;
 
@@ -32,14 +31,14 @@ export default function WeekHeading({ teamId, week, weekOf }) {
         isNarrow ? "sticky top-0 z-10 h-12 border-b border-line bg-panel px-1" : "gap-1"
       )}
     >
-      {sunday ? (
-        <WeekLink
-          to={teamPaths.conti(teamId, shiftWeek(sunday, -1))}
-          label="이전 주"
+      {neighbors ? (
+        <DayLink
+          to={teamPaths.conti(teamId, neighbors.previous)}
+          label="이전 콘티"
           className={linkClass}
         >
           <ChevronLeft strokeWidth={1.5} />
-        </WeekLink>
+        </DayLink>
       ) : null}
       <h1
         className={
@@ -48,16 +47,16 @@ export default function WeekHeading({ teamId, week, weekOf }) {
             : "text-base font-semibold tracking-tight text-ink"
         }
       >
-        {isNarrow ? contiTitle(weekOf) : `${weekOf} 콘티`}
+        {contiTitle(day)}
       </h1>
-      {sunday ? (
-        <WeekLink
-          to={teamPaths.conti(teamId, shiftWeek(sunday, 1))}
-          label="다음 주"
+      {neighbors ? (
+        <DayLink
+          to={teamPaths.conti(teamId, neighbors.next)}
+          label="다음 콘티"
           className={linkClass}
         >
           <ChevronRight strokeWidth={1.5} />
-        </WeekLink>
+        </DayLink>
       ) : null}
     </div>
   );

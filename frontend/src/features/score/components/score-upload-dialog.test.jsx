@@ -79,7 +79,7 @@ describe("교회 이름 입력칸", () => {
   });
 });
 
-const placeNowBox = () => screen.getByLabelText("업로드 후 바로 주차에 배치");
+const placeNowBox = () => screen.getByLabelText("업로드 후 바로 날짜에 배치");
 
 describe("제출 게이트", () => {
   it("제목과 파일만 있으면 주차 없이도 제출할 수 있어야 한다", () => {
@@ -201,7 +201,7 @@ describe("업로드 결과 처리", () => {
     expect(props.onUploadSubmit.mock.invocationCallOrder[0]).toBeLessThan(
       onApplySavedScore.mock.invocationCallOrder[0]
     );
-    expect(window.alert).toHaveBeenCalledWith("보관함에 올리고 주차에 배치했습니다.");
+    expect(window.alert).toHaveBeenCalledWith("보관함에 올리고 날짜에 배치했습니다.");
     expect(props.onClose).toHaveBeenCalled();
   });
 

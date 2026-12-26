@@ -32,7 +32,6 @@ from app.services.conti import list_filed_scores
 from app.services.score_edit import clear_edit, save_edit
 from app.services.song import (
     attach_usage,
-    normalize_week_date,
     rename_usage,
     replace_usage_file,
 )
@@ -362,9 +361,7 @@ def update_score(
     if payload.title is not None:
         rename_usage(score, payload.title)
     if payload.week_of is not None:
-        normalized_week_of = normalize_week_date(payload.week_of)
-        if normalized_week_of != score.week_of:
-            attach_usage(session, score, normalized_week_of)
+        attach_usage(session, score, payload.week_of)
     if payload.file_uri is not None:
         # object_url, not the key itself — the column holds a URL everywhere
         # else (the library upload does the same) and every client

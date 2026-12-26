@@ -22,7 +22,7 @@ class CreateContiPostRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: TrimmedStr = Field(..., min_length=1, max_length=CONTI_POST_TITLE_MAX_LENGTH)
-    # Not snapped to a Sunday: a service may fall on any day. week_of is.
+    # The date readers see; week_of names the conti copied. They may differ.
     worship_date: date
     season: ContiPostSeason | None = None
     week_of: date

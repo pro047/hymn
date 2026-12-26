@@ -43,5 +43,14 @@ export function useMyTeams() {
     );
   }, []);
 
-  return { status, teams: status === "ready" ? teams : [], error, addTeam };
+  // For a page that added or removed a song: the day a team's conti opens on may
+  // have moved. Quiet either way, a failure keeps the list already on screen.
+  const refresh = useCallback(async () => {
+    const outcome = await fetchMyTeams();
+    if (!outcome.ok) return;
+    noteSeenTeams(outcome.teams);
+    setTeams(outcome.teams);
+  }, []);
+
+  return { status, teams: status === "ready" ? teams : [], error, addTeam, refresh };
 }

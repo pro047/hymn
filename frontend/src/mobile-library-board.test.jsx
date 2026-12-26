@@ -276,7 +276,7 @@ describe("악보 보기 창", () => {
     const viewer = within(screen.getByRole("dialog", { name: "하늘 가는 길" }));
     expect(rows()).toEqual(["닫기", "수정", "콘티에 넣기"]);
     expect(viewer.getByRole("img", { name: "하늘 가는 길" })).toBeTruthy();
-    expect(viewer.getByRole("heading", { name: "부른 주" })).toBeTruthy();
+    expect(viewer.getByRole("heading", { name: "부른 날" })).toBeTruthy();
     expect(viewer.getByText("1월 4일")).toBeTruthy();
     expect(viewer.queryByText("악보 보기")).toBeNull();
   });
@@ -317,7 +317,7 @@ describe("악보 보기 창", () => {
 
     pick(name);
     await settle();
-    expect(screen.queryByRole("heading", { name: "부른 주" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "부른 날" })).toBeNull();
     next();
 
     await goBack();
@@ -360,7 +360,7 @@ describe("보관함 메뉴", () => {
     press("나의 주 메뉴");
     pick("콘티에 넣기");
     expect(screen.getByText("보관함에서 곡을 골라 콘티에 추가하세요")).toBeTruthy();
-    expect(screen.getByText(/최근 주차 2025-11-02/)).toBeTruthy();
+    expect(screen.getByText(/최근 날짜 2025-11-02/)).toBeTruthy();
     press("닫기");
 
     press("나의 주 메뉴");

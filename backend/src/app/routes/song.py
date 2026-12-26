@@ -1,6 +1,6 @@
 """The library: every song of the caller's team.
 
-Uploading files a song and nothing else; a Sunday gets a song only by placing
+Uploading files a song and nothing else; a conti gets a song only by placing
 one from here. The songs table already held one row per church and title with
 its canonical file, so the library is that table rather than a list kept
 beside it.
@@ -45,7 +45,6 @@ from app.services.song import (
     heal_song_file,
     is_blank_song,
     library_rows,
-    normalize_week_date,
     rename_song,
     sung_weeks,
 )
@@ -80,7 +79,7 @@ def list_songs(
     session: Session = Depends(get_session),
     caller: Caller = Depends(require_leader),
 ):
-    # "Used" means filed on a Sunday up to today, however it got there; see
+    # "Used" means filed on a day up to today, however it got there; see
     # library_rows.
     rows = library_rows(session, team_id=caller.team_id)
     return [_library_item(*row) for row in rows]
@@ -223,19 +222,18 @@ def place_song(
 ):
     song = _church_song_or_404(session, caller, song_id)
 
-    # One song, many Sundays: a new usage is filed and the Sundays the song is
+    # One song, many days: a new usage is filed and the days the song is
     # already on keep it.
-    week_of = normalize_week_date(payload.week_of)
     if has_usage_in_week(
-        session, song_id=song.id, team_id=caller.team_id, week_of=week_of
+        session, song_id=song.id, team_id=caller.team_id, week_of=payload.week_of
     ):
-        raise HTTPException(status_code=409, detail="이 곡은 이미 그 주차에 등록되어 있습니다.")
+        raise HTTPException(status_code=409, detail="이 곡은 이미 그 날짜에 등록되어 있습니다.")
     score = add_usage(
         session,
         song,
         team_id=caller.team_id,
         uploader_id=caller.user.id,
-        week_of=week_of,
+        week_of=payload.week_of,
     )
     session.commit()
 

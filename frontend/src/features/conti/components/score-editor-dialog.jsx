@@ -210,7 +210,7 @@ export default function ScoreEditorDialog({
                 악보 편집
               </p>
               <h2 className="mt-1 text-xl font-semibold text-ink">{title}</h2>
-              <p className="mt-1 text-xs text-muted">이 주차에만 적용됩니다.</p>
+              <p className="mt-1 text-xs text-muted">이 날짜에만 적용됩니다.</p>
             </div>
             {/* Disabled mid-save for the same reason the score dialog's is: the
               request lives in the page's hook and would finish regardless, so

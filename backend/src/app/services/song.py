@@ -79,18 +79,23 @@ def utc_now() -> dt.datetime:
 
 
 def church_today(session: Session, *, team_id: str) -> dt.date:
-    """Today where the team's church is.
-
-    Not date.today(): the server may run on UTC, where a Korean Sunday morning
-    is still Saturday. churches.timezone is free text, so a name that is not a
-    zone falls back to the column's default rather than failing the library.
-    """
+    """Today where the team's church is."""
     name = (
         session.query(Church.timezone)
         .join(Team, Team.church_id == Church.id)
         .filter(Team.id == team_id)
         .scalar()
     )
+    return today_in_timezone(name)
+
+
+def today_in_timezone(name: str | None) -> dt.date:
+    """Today in a church's timezone.
+
+    Not date.today(): the server may run on UTC, where a Korean Sunday morning
+    is still Saturday. churches.timezone is free text, so a name that is not a
+    zone falls back to the column's default rather than failing the request.
+    """
     try:
         zone = ZoneInfo(name or DEFAULT_TIMEZONE)
     except (ZoneInfoNotFoundError, ValueError, OSError):
@@ -99,13 +104,13 @@ def church_today(session: Session, *, team_id: str) -> dt.date:
 
 
 def _sung_clause(*, team_id: str, today: dt.date) -> ColumnElement[bool]:
-    """Which usages, joined to their conti, count as sung: the Sunday is today
-    or earlier. The one definition the counts and the week list both read."""
+    """Which usages, joined to their conti, count as sung: the conti's day is
+    today or earlier. The one definition the counts and the day list both read."""
     return and_(Score.team_id == team_id, Conti.week_of <= today)
 
 
 def sung_weeks(session: Session, *, team_id: str, song_id: str) -> list[dt.date]:
-    """Every Sunday the song was sung on, newest first, each once."""
+    """Every day the song was sung on, newest first, each once."""
     today = church_today(session, team_id=team_id)
     rows = (
         session.query(Conti.week_of)
@@ -126,9 +131,9 @@ def library_rows(
 ) -> list[tuple[Song, int, dt.date | None]]:
     """(song, use_count, last_week_of) for the team's songs, newest first.
 
-    A usage counts only when it is filed on a conti whose Sunday has come:
-    usages without a conti are legacy library-upload drafts, and a later Sunday
-    has not been sung yet. Two usages on one Sunday are one use. Shared by the
+    A usage counts only when it is filed on a conti whose day has come:
+    usages without a conti are legacy library-upload drafts, and a later day
+    has not been sung yet. Two usages on one day are one use. Shared by the
     list and the edit answer so the two cannot drift apart. song_id narrows to
     one song.
     """
@@ -318,20 +323,6 @@ def rename_song(session: Session, song: Song, new_title: str) -> None:
     song.title_key = new_key
 
 
-def normalize_week_date(week_of: dt.date | None) -> dt.date | None:
-    """Snap a date back to the Sunday that starts its week.
-
-    Every write path files a Score under the normalized date, so every read
-    path has to normalize too or it asks about a week that cannot exist in
-    the table. This lives here rather than in a router because three routers
-    now need it, and a private function imported sideways out of one of them
-    is the pattern deps.py already warns about.
-    """
-    if not week_of:
-        return week_of
-    return week_of - dt.timedelta(days=(week_of.weekday() + 1) % 7)
-
-
 def ensure_conti(session: Session, *, team_id: str, week_of: dt.date) -> Conti:
     conti = (
         session.query(Conti).filter(Conti.team_id == team_id, Conti.week_of == week_of).first()
@@ -358,8 +349,8 @@ def ensure_conti(session: Session, *, team_id: str, week_of: dt.date) -> Conti:
 def attach_usage(session: Session, score: Score, week_of: dt.date) -> None:
     """Files `score` on its team's conti for `week_of`, last in that conti.
 
-    Callers must already have normalized week_of (see normalize_week_date) —
-    this only handles the conti side.
+    week_of is the conti's own day, stored as given: a weekday service has a
+    conti of its own, beside the Sunday's.
     """
     current = session.get(Conti, score.conti_id) if score.conti_id else None
     if current is not None and current.week_of == week_of:
@@ -368,8 +359,8 @@ def attach_usage(session: Session, score: Score, week_of: dt.date) -> None:
 
     # The edited sheet does not travel either: it was drawn for the service
     # this row used to be filed under, and the markings on it ("3부", a repeat
-    # someone agreed on that morning) describe that Sunday. Left in place it
-    # would show up on a week nobody drew it for.
+    # someone agreed on that morning) describe that service. Left in place it
+    # would show up on a day nobody drew it for.
     clear_edit(score)
     conti = ensure_conti(session, team_id=score.team_id, week_of=week_of)
     # Counted before the assignment below: with autoflush the row would

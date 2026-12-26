@@ -368,7 +368,7 @@ it("보관함 적용 409의 서버 detail을 메시지로 올려야 한다", asy
     return {
       ok: false,
       status: 409,
-      json: async () => ({ detail: "이 곡은 이미 그 주차에 등록되어 있습니다." }),
+      json: async () => ({ detail: "이 곡은 이미 그 날짜에 등록되어 있습니다." }),
     };
   });
 
@@ -382,7 +382,7 @@ it("보관함 적용 409의 서버 detail을 메시지로 올려야 한다", asy
   });
 
   // Assert
-  expect(outcome).toEqual({ ok: false, message: "이 곡은 이미 그 주차에 등록되어 있습니다." });
+  expect(outcome).toEqual({ ok: false, message: "이 곡은 이미 그 날짜에 등록되어 있습니다." });
 });
 
 it("배치는 곡의 usages로 보내고 악보 목록과 보관함을 다시 불러야 한다", async () => {
@@ -430,7 +430,7 @@ const LISTED = [
   { id: "u1", song_id: "s1", title: "A", week_of: WEEK_OF },
   { id: "u2", song_id: "s2", title: "B", week_of: WEEK_OF },
 ];
-const MISMATCH = "그 주차의 곡 전체를 한 번씩 보내야 합니다.";
+const MISMATCH = "그 날짜의 곡 전체를 한 번씩 보내야 합니다.";
 const SAVED_NOT_REREAD = "순서는 저장했지만 목록을 다시 불러오지 못했습니다.";
 
 const isOrderPatch = (url, options = {}) =>
@@ -962,7 +962,7 @@ it("주차 악보 파일 교체는 곡 서명이 아니라 악보 서명 경로�
 
 // --- deleteSong: the library card's delete ---------------------------------
 
-const DELETE_CONFIRM = "「은혜」을 보관함에서 삭제할까요? 이미 배치된 주차에는 그대로 남습니다.";
+const DELETE_CONFIRM = "「은혜」을 보관함에서 삭제할까요? 이미 배치된 날짜에는 그대로 남습니다.";
 const KEPT_SONG = { song_id: "song-2", title: "평안", file_url: "f2", use_count: 0 };
 // The week the deleted song was on, as GET /scores answers once it is gone.
 const ORPHANED_WEEK = { id: "score-1", song_id: null, title: "은혜", week_of: "2026-11-22" };
@@ -1023,7 +1023,7 @@ it("곡 삭제 확인 문구에는 넘겨받은 제목이 들어가야 한다", 
 
   // Assert
   expect(confirm).toHaveBeenCalledWith(
-    "「주의 사랑」을 보관함에서 삭제할까요? 이미 배치된 주차에는 그대로 남습니다."
+    "「주의 사랑」을 보관함에서 삭제할까요? 이미 배치된 날짜에는 그대로 남습니다."
   );
 });
 

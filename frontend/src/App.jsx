@@ -3,7 +3,6 @@ import { Navigate, Outlet, Route, Routes, useLocation, useSearchParams } from "r
 import AppShell from "./components/app-shell";
 import SiteFooter from "./components/site-footer";
 import AccountScreen from "./features/account/account-screen";
-import { useUpcomingSunday } from "./features/home/hooks/use-upcoming-sunday";
 import { useMyTeams } from "./features/team/hooks/use-my-teams";
 import { isAuthenticated } from "./lib/auth-storage";
 import { afterAuthPath, inviteCodeFromSearch } from "./lib/invite";
@@ -51,12 +50,10 @@ function AccountShell() {
   const narrowTitle = tabFromSearch(searchParams) === "posts" ? "내 글" : "계정 설정";
   const title = useIsNarrow() ? narrowTitle : "마이페이지";
   const { status, teams } = useMyTeams();
-  const weekOf = useUpcomingSunday();
   return (
     <AppShell
       teams={teams}
       teamsStatus={status}
-      weekOf={weekOf}
       backToMy
       crumb={<span className="font-medium text-ink">{title}</span>}
     >
@@ -67,12 +64,10 @@ function AccountShell() {
 
 function CreateTeamShell() {
   const { status, teams } = useMyTeams();
-  const weekOf = useUpcomingSunday();
   return (
     <AppShell
       teams={teams}
       teamsStatus={status}
-      weekOf={weekOf}
       backToMy
       crumb={<span className="font-medium text-ink">팀 만들기</span>}
     >
@@ -97,12 +92,10 @@ function ProtectedCreateTeamPage() {
 
 function MyShell() {
   const { status, teams } = useMyTeams();
-  const weekOf = useUpcomingSunday();
   return (
     <AppShell
       teams={teams}
       teamsStatus={status}
-      weekOf={weekOf}
       crumb={<span className="font-medium text-ink">마이</span>}
     >
       <MyPage status={status} teams={teams} />

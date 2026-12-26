@@ -38,7 +38,7 @@ export default function ScoreUploadDialog({
   const [mode, setMode] = useState(getInitialMode(initialMode));
   const [title, setTitle] = useState(() => getInitialTitle(initialFile));
   const [weekOf, setWeekOf] = useState(null);
-  // Uploading files the song in the library only; this places it on a Sunday
+  // Uploading files the song in the library only; this places it on a day
   // in the same step, through the same placement the library uses.
   const [placeNow, setPlaceNow] = useState(false);
   const [file, setFile] = useState(initialFile ?? null);
@@ -94,7 +94,7 @@ export default function ScoreUploadDialog({
     let placeError = "";
     if (mode === "pc" && placeNow) {
       const placed = await onApplySavedScore({ songId: result.songId, weekOf: weekLabel });
-      placeError = placed?.ok ? "" : placed?.message || "주차에 배치하지 못했습니다.";
+      placeError = placed?.ok ? "" : placed?.message || "날짜에 배치하지 못했습니다.";
     }
 
     onClose();
@@ -109,7 +109,7 @@ export default function ScoreUploadDialog({
     // it failed: retrying the upload would only hit the same-title 409.
     if (placeError) {
       window.alert(
-        `보관함에는 올렸지만 주차에 배치하지 못했습니다: ${placeError} 보관함에서 골라 다시 배치해 주세요.`
+        `보관함에는 올렸지만 날짜에 배치하지 못했습니다: ${placeError} 보관함에서 골라 다시 배치해 주세요.`
       );
       return;
     }
@@ -118,7 +118,7 @@ export default function ScoreUploadDialog({
       mode === "library"
         ? "콘티에 추가했습니다."
         : placeNow
-          ? "보관함에 올리고 주차에 배치했습니다."
+          ? "보관함에 올리고 날짜에 배치했습니다."
           : "보관함에 업로드되었습니다."
     );
   };
@@ -163,13 +163,13 @@ export default function ScoreUploadDialog({
 
               {selectedSavedScore ? (
                 <div className="rounded-md border border-line bg-panel-2 p-3 text-sm text-ink-2">
-                  최근 주차 {getSavedScoreWeekLabel(selectedSavedScore)} · 사용{" "}
+                  최근 날짜 {getSavedScoreWeekLabel(selectedSavedScore)} · 사용{" "}
                   {selectedSavedScore.use_count}회
                 </div>
               ) : null}
 
               <div className="space-y-2">
-                <Label>주차 선택</Label>
+                <Label>날짜 선택</Label>
                 {/* The server refuses a Sunday already past (422). */}
                 <DatePicker
                   value={weekOf}
@@ -223,19 +223,17 @@ export default function ScoreUploadDialog({
                   checked={placeNow}
                   onChange={(event) => setPlaceNow(event.target.checked)}
                 />
-                업로드 후 바로 주차에 배치
+                업로드 후 바로 날짜에 배치
               </label>
 
               {placeNow ? (
                 <div className="space-y-2">
-                  <Label>주차 선택</Label>
+                  <Label>날짜 선택</Label>
                   {/* Past dates are always a mis-click here: in 140 production
                       uploads every score was filed 1-3 days before its Sunday
                       and none was ever backdated.
 
-                      This week stays reachable — the server files a score under
-                      the Sunday opening the week of whatever day is picked, so
-                      choosing today lands in the current week. */}
+                      The song goes on the very day picked. */}
                   <DatePicker
                     value={weekOf}
                     onChange={setWeekOf}

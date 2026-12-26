@@ -8,13 +8,13 @@ So every entry either makes it into the PDF or the whole request fails.
 """
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from io import BytesIO
 
 from PIL import Image, ImageOps, UnidentifiedImageError  # type: ignore[import-not-found]
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.deps import ObjectReader
@@ -101,8 +101,8 @@ def list_filed_scores(
 ) -> list[Score]:
     """This team's scores filed on a conti, in conti order within each week.
 
-    Weeks ascending first so the list stays grouped by Sunday; a Score with no
-    order_no goes last in its week, then created_at and id as the final
+    Days ascending first so the list stays grouped by conti; a Score with no
+    order_no goes last in its day, then created_at and id as the final
     tie-break so the answer never depends on the planner. include_blank=False
     leaves out slots with no file: the tablets draw every row as an image.
     """
@@ -126,10 +126,37 @@ def list_filed_scores(
     ).all()
 
 
+def next_conti_dates(
+    session: Session, *, today_by_team: Mapping[str, date]
+) -> dict[str, date]:
+    """Each team's earliest conti day, from its own today on, that has a song.
+
+    Joined to scores because a conti row outlives its last song. A slot with no
+    file counts: it is a song still waiting for its sheet. Teams without such a
+    day are absent.
+    """
+    if not today_by_team:
+        return {}
+    rows = session.execute(
+        select(Conti.team_id, func.min(Conti.week_of))
+        .join(Score, Score.conti_id == Conti.id)
+        .where(
+            or_(
+                *(
+                    and_(Conti.team_id == team_id, Conti.week_of >= today)
+                    for team_id, today in today_by_team.items()
+                )
+            )
+        )
+        .group_by(Conti.team_id)
+    ).all()
+    return {team_id: first_day for team_id, first_day in rows}
+
+
 def list_week_entries(session: Session, *, team_id: str, week_of: date) -> list[ContiEntry]:
     """This team's songs for this week, ordered for a stable set list."""
     # This week's edit first, then this week's own copy of the song's file: a
-    # Sunday already held must not change when the library is fixed later, so
+    # service already held must not change when the library is fixed later, so
     # neither title nor file is read off the song row.
     file_uri = func.coalesce(Score.edited_file_uri, Score.file_uri)
     rows = session.execute(

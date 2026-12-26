@@ -166,14 +166,14 @@ describe("importTargetFrom", () => {
   });
 
   // AC-26
-  it("AC-26 평일이면 그 주 일요일(그 날 또는 그 앞)로 바꿔야 한다", () => {
+  it("AC-26 평일이면 그 날 그대로여야 한다", () => {
     expect(importTargetFrom(new URLSearchParams("team=t2&week=2027-01-06"), LEADS)).toEqual({
       teamId: "t2",
-      weekOf: "2027-01-03",
+      weekOf: "2027-01-06",
     });
     expect(importTargetFrom(new URLSearchParams("team=t1&week=2027-01-09"), LEADS)).toEqual({
       teamId: "t1",
-      weekOf: "2027-01-03",
+      weekOf: "2027-01-09",
     });
   });
 

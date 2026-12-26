@@ -8,16 +8,15 @@ from app.utils.s3 import validate_upload_size
 
 # Raised through ValueError, so pydantic emits it as `Value error, <text>`.
 # The client strips that prefix and shows the rest, so it must be Korean.
-PAST_WEEK_MESSAGE = "지난 주차에는 악보를 등록할 수 없습니다."
+PAST_WEEK_MESSAGE = "지난 날짜에는 악보를 등록할 수 없습니다."
 
 
 def current_week_start(today: date | None = None) -> date:
     """The Sunday that opens the week containing `today`.
 
-    Matches _normalize_week_date in routes/score.py: a week is named by its
-    Sunday. That is why the floor is this week's Sunday and not today — on a
-    Thursday, the current week's own Sunday is already in the past by date,
-    and rejecting it would block the week the caller is actually working on.
+    The earliest day a song may be filed on. Not today: on a Thursday the
+    current week's own Sunday is already in the past by date, and rejecting it
+    would block the week the caller is actually working on.
     """
     today = today or date.today()
     return today - timedelta(days=(today.weekday() + 1) % 7)

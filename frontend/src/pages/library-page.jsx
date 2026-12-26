@@ -14,6 +14,7 @@ import ScoreUploadDialog from "../features/score/components/score-upload-dialog"
 import ScoreViewerDialog from "../features/score/components/score-viewer-dialog";
 import { useScores } from "../features/score/hooks/use-scores";
 import { useSongWeeks } from "../features/score/hooks/use-song-weeks";
+import { useRefreshTeams } from "../features/team/hooks/refresh-teams-context";
 import { useIsNarrow } from "../lib/use-is-narrow";
 import { cn } from "../lib/utils";
 
@@ -22,6 +23,7 @@ import { cn } from "../lib/utils";
 // tested without a session.
 export default function LibraryPage({ teamId }) {
   const isNarrow = useIsNarrow();
+  const refreshTeams = useRefreshTeams();
   const hasRouter = useInRouterContext();
   const fileInputRef = useRef(null);
   const [uploadDialogState, setUploadDialogState] = useState({
@@ -91,6 +93,13 @@ export default function LibraryPage({ teamId }) {
   };
 
   const handleViewerClose = useCallback(() => setViewingSong(null), []);
+
+  // Placing a song may move the day this team's conti opens on.
+  const handlePlaceSong = async (placement) => {
+    const result = await placeSongOnWeek(placement);
+    if (result?.ok) refreshTeams();
+    return result;
+  };
 
   const handlePlaceRequest = (song) => openUploadDialog({ mode: "library", savedScore: song });
   const handleAddToConti = () => openUploadDialog({ mode: "library" });
@@ -200,7 +209,7 @@ export default function LibraryPage({ teamId }) {
         open={uploadDialogState.open}
         onClose={closeUploadDialog}
         onUploadSubmit={uploadSong}
-        onApplySavedScore={placeSongOnWeek}
+        onApplySavedScore={handlePlaceSong}
         savedScores={librarySongs}
         uploadLoading={isUploading}
         applyLoading={isPlacingSong}

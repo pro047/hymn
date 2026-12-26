@@ -1,5 +1,4 @@
 import type { Team } from "../api/teams";
-import { sundayOnOrBefore } from "./board-post";
 import { findTeam, teamPaths } from "./teams";
 
 // Pure rules of the narrow frame: which tab is lit, which team the tabs mean,
@@ -30,15 +29,12 @@ export function pickTabTeam(
 }
 
 /**
- * The same kind of screen in another team: the same week of its conti, or this
- * week's when the screen is one a member of that team may not see.
+ * The same kind of screen in another team. A conti opens on that team's own
+ * nearest service (`contiDay`), and so does a screen its members may not see.
  */
-export function teamSwitchPath(pathname: string, team: Team, thisWeek: string): string {
-  const [, screen, week] = pathname.match(TEAM_SCREEN) ?? [];
-  if (screen === "conti") {
-    return teamPaths.conti(team.id, sundayOnOrBefore(week ?? "") ?? thisWeek);
-  }
+export function teamSwitchPath(pathname: string, team: Team, contiDay: string): string {
+  const screen = pathname.match(TEAM_SCREEN)?.[1];
   if (team.role === "leader" && screen === "library") return teamPaths.library(team.id);
   if (team.role === "leader" && screen === "manage") return teamPaths.manage(team.id);
-  return teamPaths.conti(team.id, thisWeek);
+  return teamPaths.conti(team.id, contiDay);
 }

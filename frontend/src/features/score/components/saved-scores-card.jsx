@@ -64,7 +64,7 @@ export default function SavedScoresCard({
           <div>
             <CardTitle>악보 보관함</CardTitle>
             <p className="mt-1 text-xs text-muted">
-              교회의 모든 곡이 여기 있습니다. 골라서 주차에 반영하거나 새 악보를 추가합니다.
+              교회의 모든 곡이 여기 있습니다. 골라서 날짜에 반영하거나 새 악보를 추가합니다.
             </p>
           </div>
           <div className="flex items-center gap-2">

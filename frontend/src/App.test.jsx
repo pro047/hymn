@@ -110,7 +110,7 @@ describe("라우팅", () => {
 
     // The week comes from the URL parameter, so this also pins that the route
     // is parameterised.
-    expect(await screen.findByRole("heading", { name: "2026-09-13 콘티" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "9월 13일(일) 콘티" })).toBeTruthy();
   });
 
   // AC-409
@@ -297,7 +297,7 @@ describe("없는 주소", () => {
       // Not a redirect in disguise: still here once effects have run.
       await settle();
       expect(screen.getByText(/없는 주소입니다/)).toBeTruthy();
-      expect(screen.queryByRole("heading", { name: "2026-09-13 콘티" })).toBeNull();
+      expect(screen.queryByRole("heading", { name: "9월 13일(일) 콘티" })).toBeNull();
       expect(calledUrls(fetchMock).filter((url) => /\/weeks\/|\/scores|\/songs/.test(url))).toEqual(
         []
       );
@@ -401,7 +401,7 @@ describe("팀원 화면", () => {
 
     renderAt("/teams/t1/conti/2026-09-13");
 
-    expect(await screen.findByRole("heading", { name: "2026-09-13 콘티" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "9월 13일(일) 콘티" })).toBeTruthy();
     await vi.waitFor(() =>
       expect(
         calledUrls(fetchMock).some((url) => /\/teams\/t1\/weeks\/2026-09-13\/conti$/.test(url))

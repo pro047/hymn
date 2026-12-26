@@ -167,12 +167,15 @@ async function rowsShown(titles) {
 const changeValue = (element, value) => fireEvent.change(element, { target: { value } });
 
 beforeEach(() => {
+  // A Wednesday: the coming Sunday is 2026-12-20.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 16, 12) });
   localStorage.setItem("hymn_access_token", "token");
 });
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   localStorage.clear();
 });
 
@@ -194,7 +197,7 @@ describe("입구 ① — 팀과 주차를 고른다", () => {
   });
 
   // AC-30
-  it("AC-30 [다음 주] 를 누르면 다음 주로 미리보기를 다시 요청하고 그 주차의 곡을 보여야 한다", async () => {
+  it("AC-30 [다음 콘티] 를 누르면 다음 주로 미리보기를 다시 요청하고 그 주차의 곡을 보여야 한다", async () => {
     const fetchMock = importServer({
       plan: (_t, _p, weekOf) =>
         reply(
@@ -207,26 +210,26 @@ describe("입구 ① — 팀과 주차를 고른다", () => {
     renderDialog({ initialWeekOf: "2026-12-20" });
     await rowsShown(["기존 하나", "기존 둘", "새 은혜", "새 평안"]);
 
-    fireEvent.click(inDialog().getByRole("button", { name: "다음 주" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "다음 콘티" }));
 
     await rowsShown(["새 은혜", "새 평안"]);
     expect(planRequests(fetchMock)).toEqual(["t1|p1|2026-12-20", "t1|p1|2026-12-27"]);
   });
 
   // AC-30
-  it("AC-30 [이전 주] 를 누르면 지난 주로 미리보기를 다시 요청해야 한다", async () => {
+  it("AC-30 [이전 콘티] 를 누르면 지난 주로 미리보기를 다시 요청해야 한다", async () => {
     const fetchMock = importServer();
     renderDialog({ initialWeekOf: "2026-12-20" });
     await rowsShown(["기존 하나", "기존 둘", "새 은혜", "새 평안"]);
 
-    fireEvent.click(inDialog().getByRole("button", { name: "이전 주" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "이전 콘티" }));
 
     await vi.waitFor(() => expect(planRequests(fetchMock).at(-1)).toBe("t1|p1|2026-12-13"));
     expect(planRequests(fetchMock)).toEqual(["t1|p1|2026-12-20", "t1|p1|2026-12-13"]);
   });
 
   // AC-30
-  it("AC-30 팀을 바꾸면 그 팀의 같은 주차로 미리보기를 다시 요청해야 한다", async () => {
+  it("AC-30 팀을 바꾸면 그 팀의 가장 가까운 예배로 미리보기를 다시 요청해야 한다", async () => {
     const fetchMock = importServer();
     renderDialog({ teams: [team("A"), team("B")] });
     await rowsShown(["기존 하나", "기존 둘", "새 은혜", "새 평안"]);
@@ -252,6 +255,68 @@ describe("입구 ① — 팀과 주차를 고른다", () => {
   });
 });
 
+// weekday-conti AC-16, D:4
+describe("평일 고르기", () => {
+  const openCalendar = (label) => {
+    // The popover measures itself, which jsdom cannot.
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    fireEvent.click(inDialog().getByRole("button", { name: label }));
+  };
+  // The open calendar is a dialog too.
+  const importForm = () => within(screen.getByRole("dialog", { name: "콘티 가져오기" }));
+  const day = (name) => screen.getByRole("button", { name });
+
+  it("콘티가 없는 평일을 달력에서 골라 그 날로 가져올 수 있고 오늘 전은 막혀야 한다", async () => {
+    const fetchMock = importServer();
+    const { onImported } = renderDialog({ initialWeekOf: "2026-12-20" });
+    await rowsShown(["기존 하나", "기존 둘", "새 은혜", "새 평안"]);
+
+    openCalendar("December 20th, 2026");
+    expect(day(/December 15th/).disabled).toBe(true);
+    expect(day(/December 16th/).disabled).toBe(false);
+    fireEvent.click(day(/December 23rd/));
+
+    await vi.waitFor(() => expect(planRequests(fetchMock).at(-1)).toBe("t1|p1|2026-12-23"));
+    const submit = () => importForm().getByRole("button", { name: "가져오기" });
+    await vi.waitFor(() => expect(submit().disabled).toBe(false));
+    fireEvent.click(submit());
+    await vi.waitFor(() => expect(onImported).toHaveBeenCalledTimes(1));
+    expect(importRequests(fetchMock)[0].body.week_of).toBe("2026-12-23");
+    expect(onImported.mock.calls[0][0].weekOf).toBe("2026-12-23");
+  });
+
+  it("고른 날을 다시 눌러도 날짜가 비지 않고, Esc 는 달력만 닫아야 한다", async () => {
+    const fetchMock = importServer();
+    const { onClose } = renderDialog({ initialWeekOf: "2026-12-20" });
+    await rowsShown(["기존 하나", "기존 둘", "새 은혜", "새 평안"]);
+
+    openCalendar("December 20th, 2026");
+    fireEvent.click(day(/December 20th, 2026, selected/));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+    expect(screen.queryByRole("grid")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(planRequests(fetchMock)).toEqual(["t1|p1|2026-12-20"]);
+  });
+
+  it("팀을 바꾸면 그 팀의 곡 있는 평일로 미리보기를 요청해야 한다", async () => {
+    const fetchMock = importServer();
+    renderDialog({ teams: [team("A"), { ...team("B"), nextContiDate: "2026-12-18" }] });
+    await rowsShown(["기존 하나", "기존 둘", "새 은혜", "새 평안"]);
+
+    changeValue(inDialog().getByRole("combobox", { name: "팀" }), "B");
+
+    await vi.waitFor(() => expect(planRequests(fetchMock).at(-1)).toBe("B|p1|2026-12-18"));
+  });
+});
+
 describe("입구 ② — 고정", () => {
   // AC-31
   it("AC-31 fixed 로 열면 팀 선택칸·주차 이동 버튼이 없고 미리보기·가져오기가 고정 팀·주차로 나가야 한다", async () => {
@@ -264,8 +329,8 @@ describe("입구 ② — 고정", () => {
     await rowsShown(["기존 하나", "기존 둘", "새 은혜", "새 평안"]);
 
     expect(inDialog().queryByRole("combobox", { name: "팀" })).toBeNull();
-    expect(inDialog().queryByRole("button", { name: "이전 주" })).toBeNull();
-    expect(inDialog().queryByRole("button", { name: "다음 주" })).toBeNull();
+    expect(inDialog().queryByRole("button", { name: "이전 콘티" })).toBeNull();
+    expect(inDialog().queryByRole("button", { name: "다음 콘티" })).toBeNull();
 
     fireEvent.click(importButton());
 
@@ -442,7 +507,7 @@ describe("가져오기 결과", () => {
 
   // AC-33
   it.each([
-    [409, "그 사이 주차가 바뀌었습니다. 다시 열어 주세요."],
+    [409, "그 사이 날짜가 바뀌었습니다. 다시 열어 주세요."],
     [404, "게시글을 찾을 수 없습니다."],
     [429, "요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요."],
   ])(

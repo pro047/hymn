@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 
 import { Button } from "../../../components/ui/button";
 import { teamPaths } from "../../../lib/teams";
-import { useUpcomingSunday } from "../../home/hooks/use-upcoming-sunday";
+import { useOpeningDay } from "../hooks/use-opening-day";
 
 // Same words for "not your team" and "no such team": the server answers both
 // with one 404, and the screen must not tell them apart either.
@@ -21,13 +21,13 @@ export function TeamDenied() {
 
 // For a member on a leader's screen: said in words, with the way back to the
 // one screen they may use, instead of a silent redirect.
-export function LeaderOnlyNotice({ message, teamId }) {
-  const weekOf = useUpcomingSunday();
+export function LeaderOnlyNotice({ message, team }) {
+  const openingDayFor = useOpeningDay();
   return (
     <div className="mx-auto max-w-md space-y-3 px-4 py-12 text-center">
       <p className="text-sm text-ink-2">{message}</p>
       <Button type="button" variant="outline" size="sm" asChild>
-        <Link to={teamPaths.conti(teamId, weekOf)}>이 팀 콘티로</Link>
+        <Link to={teamPaths.conti(team.id, openingDayFor(team))}>이 팀 콘티로</Link>
       </Button>
     </div>
   );

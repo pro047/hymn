@@ -15,7 +15,7 @@ import { MemoryRouter } from "react-router-dom";
 import PostContiDialog from "./post-conti-dialog";
 
 const NO_NICKNAME = "게시판에 글을 올리려면 먼저 닉네임을 정해 주세요.";
-const EMPTY_WEEK = "그 주차에 등록된 곡이 없습니다.";
+const EMPTY_WEEK = "그 날짜에 등록된 곡이 없습니다.";
 
 const reply = (status, body) =>
   Promise.resolve({
@@ -76,11 +76,18 @@ function dialogServer({
   nickname = () => reply(200, { nickname: "찬양" }),
   conti = (_teamId, weekOf) => reply(200, contiBody(weekOf, [["은혜", "평안"], ["소망"]])),
   post = () => reply(201, createdBody()),
+  filed = [],
 } = {}) {
   const fetchMock = vi.fn((input, init) => {
     const url = new URL(String(input), "http://test");
     const method = (init?.method ?? "GET").toUpperCase();
     if (url.pathname.endsWith("/auth/nickname")) return nickname();
+    if (url.pathname.endsWith("/scores")) {
+      return reply(
+        200,
+        filed.map((week_of) => ({ week_of }))
+      );
+    }
     const week = url.pathname.match(/\/teams\/([^/]+)\/weeks\/([^/]+)\/conti$/);
     if (week && method === "GET") {
       return conti(decodeURIComponent(week[1]), decodeURIComponent(week[2]));
@@ -157,12 +164,15 @@ async function songsShown(titles) {
 const changeValue = (element, value) => fireEvent.change(element, { target: { value } });
 
 beforeEach(() => {
+  // A Wednesday: the coming Sunday is 2026-12-20.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 16, 12) });
   localStorage.setItem("hymn_access_token", "token");
 });
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   localStorage.clear();
 });
 
@@ -254,7 +264,7 @@ describe("주차와 곡 미리보기", () => {
   });
 
   // AC-614
-  it("AC-614 [다음 주]·[이전 주] 로 주차가 바뀌면 그 주차를 다시 요청해 곡을 바꿔야 한다", async () => {
+  it("AC-614 [다음 콘티]·[이전 콘티] 로 주차가 바뀌면 그 주차를 다시 요청해 곡을 바꿔야 한다", async () => {
     const fetchMock = dialogServer({
       conti: (_t, weekOf) => reply(200, contiBody(weekOf, [[`${weekOf} 곡`]])),
     });
@@ -262,10 +272,10 @@ describe("주차와 곡 미리보기", () => {
     await formReady();
     await songsShown(["2026-12-27 곡"]);
 
-    fireEvent.click(inDialog().getByRole("button", { name: "다음 주" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "다음 콘티" }));
     await songsShown(["2027-01-03 곡"]);
-    fireEvent.click(inDialog().getByRole("button", { name: "이전 주" }));
-    fireEvent.click(inDialog().getByRole("button", { name: "이전 주" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "이전 콘티" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "이전 콘티" }));
     await songsShown(["2026-12-20 곡"]);
 
     expect(contiRequests(fetchMock).at(0)).toBe("t1|2026-12-27");
@@ -275,7 +285,7 @@ describe("주차와 곡 미리보기", () => {
   });
 
   // AC-614
-  it("AC-614 팀을 바꾸면 그 팀의 같은 주차를 다시 요청해 곡을 바꿔야 한다", async () => {
+  it("AC-614 팀을 바꾸면 그 팀의 가장 가까운 예배를 다시 요청해 곡을 바꿔야 한다", async () => {
     const fetchMock = dialogServer({
       conti: (teamId, weekOf) => reply(200, contiBody(weekOf, [[`${teamId} 곡`]])),
     });
@@ -293,6 +303,39 @@ describe("주차와 곡 미리보기", () => {
     expect(contiRequests(fetchMock)).toEqual(["A|2026-12-20", "B|2026-12-20"]);
   });
 
+  // weekday-conti AC-17
+  it("앞뒤 이동은 곡이 있는 평일에도 멈춰야 한다", async () => {
+    const fetchMock = dialogServer({ filed: ["2026-12-23", "2026-12-23", "2026-12-20"] });
+    renderDialog({ initialWeekOf: "2026-12-20" });
+    await formReady();
+    await settle();
+
+    fireEvent.click(inDialog().getByRole("button", { name: "다음 콘티" }));
+    await vi.waitFor(() => expect(dateInput().value).toBe("2026-12-23"));
+    fireEvent.click(inDialog().getByRole("button", { name: "다음 콘티" }));
+    await vi.waitFor(() => expect(dateInput().value).toBe("2026-12-27"));
+    fireEvent.click(inDialog().getByRole("button", { name: "이전 콘티" }));
+
+    await vi.waitFor(() => expect(contiRequests(fetchMock).at(-1)).toBe("t1|2026-12-23"));
+    expect(titleInput().value).toBe("12월 23일 수요일 콘티");
+  });
+
+  // weekday-conti D:4
+  it("팀을 바꾸면 그 팀의 곡 있는 평일로 옮기고 예배일도 따라가야 한다", async () => {
+    const fetchMock = dialogServer();
+    renderDialog({
+      teams: [team("A"), { ...team("B"), nextContiDate: "2026-12-18" }],
+      initialWeekOf: "2026-12-27",
+    });
+    await formReady();
+    changeValue(dateInput(), "2026-12-25");
+
+    changeValue(inDialog().getByRole("combobox", { name: "팀" }), "B");
+
+    await vi.waitFor(() => expect(contiRequests(fetchMock).at(-1)).toBe("B|2026-12-18"));
+    expect(dateInput().value).toBe("2026-12-18");
+  });
+
   // AC-614 — an answer that arrives after the week moved on is dropped.
   it("AC-614 늦게 온 이전 주차의 응답은 무시해야 한다", async () => {
     const slow = deferred(200, contiBody("2026-12-20", [["옛 곡"]]));
@@ -303,7 +346,7 @@ describe("주차와 곡 미리보기", () => {
     renderDialog({ initialWeekOf: "2026-12-20" });
     await formReady();
 
-    fireEvent.click(inDialog().getByRole("button", { name: "다음 주" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "다음 콘티" }));
     await songsShown(["새 곡"]);
     await act(async () => slow.release());
     await settle();
@@ -333,11 +376,11 @@ describe("예배일", () => {
     await formReady();
     changeValue(dateInput(), "2026-12-24");
 
-    fireEvent.click(inDialog().getByRole("button", { name: "다음 주" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "다음 콘티" }));
 
     await vi.waitFor(() => expect(dateInput().value).toBe("2026-12-27"));
-    fireEvent.click(inDialog().getByRole("button", { name: "이전 주" }));
-    fireEvent.click(inDialog().getByRole("button", { name: "이전 주" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "이전 콘티" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "이전 콘티" }));
     await vi.waitFor(() => expect(dateInput().value).toBe("2026-12-13"));
   });
 });
@@ -352,7 +395,7 @@ describe("제목", () => {
     expect(titleInput().value).toBe("12월 20일 주일 콘티");
     changeValue(dateInput(), "2026-12-24");
     expect(titleInput().value).toBe("12월 24일 목요일 콘티");
-    fireEvent.click(inDialog().getByRole("button", { name: "다음 주" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "다음 콘티" }));
     await vi.waitFor(() => expect(titleInput().value).toBe("12월 27일 주일 콘티"));
   });
 
@@ -365,7 +408,7 @@ describe("제목", () => {
     changeValue(titleInput(), "성탄 감사 예배");
     changeValue(dateInput(), "2026-12-25");
     expect(titleInput().value).toBe("성탄 감사 예배");
-    fireEvent.click(inDialog().getByRole("button", { name: "다음 주" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "다음 콘티" }));
     await vi.waitFor(() => expect(dateInput().value).toBe("2026-12-27"));
 
     expect(titleInput().value).toBe("성탄 감사 예배");
@@ -412,6 +455,8 @@ describe("절기", () => {
 describe("올리기", () => {
   // AC-618
   it("AC-618 고른 팀·주차·예배일·제목(공백 제거)·절기로 POST 를 정확히 한 번 보내야 한다", async () => {
+    // Changing the team opens on its coming Sunday, the 13th; the arrow then moves on.
+    vi.setSystemTime(new Date(2026, 11, 9, 12));
     const pending = deferred(201, createdBody());
     const fetchMock = dialogServer({ post: () => pending.promise });
     renderDialog({ teams: [team("A"), team("B")], initialWeekOf: "2026-12-13" });
@@ -421,7 +466,7 @@ describe("올리기", () => {
       .getAllByRole("option")
       .find((option) => option.textContent.startsWith("B 찬양팀"));
     changeValue(select, optionB.value);
-    fireEvent.click(inDialog().getByRole("button", { name: "다음 주" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "다음 콘티" }));
     await vi.waitFor(() => expect(contiRequests(fetchMock).at(-1)).toBe("B|2026-12-20"));
     await songsShown(["은혜", "평안", "소망"]);
     changeValue(dateInput(), "2026-12-24");
@@ -525,7 +570,7 @@ describe("올릴 수 없는 주차", () => {
     await formReady();
     await inDialog().findByText(EMPTY_WEEK);
 
-    fireEvent.click(inDialog().getByRole("button", { name: "다음 주" }));
+    fireEvent.click(inDialog().getByRole("button", { name: "다음 콘티" }));
 
     await songsShown(["은혜"]);
     expect(inDialog().queryByText(EMPTY_WEEK)).toBeNull();
@@ -546,7 +591,7 @@ describe("올릴 수 없는 주차", () => {
 describe("서버가 거절하면", () => {
   // AC-620
   it.each([
-    [409, "그 주차에 등록된 곡이 없습니다."],
+    [409, "그 날짜에 등록된 곡이 없습니다."],
     [409, "게시판에 글을 올리려면 먼저 닉네임을 정해 주세요."],
     [403, "인도자만 할 수 있는 작업입니다."],
     [429, "요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요."],
@@ -588,8 +633,8 @@ describe("고정 입구", () => {
     await songsShown(["은혜", "평안", "소망"]);
 
     expect(inDialog().queryByRole("combobox", { name: "팀" })).toBeNull();
-    expect(inDialog().queryByRole("button", { name: "이전 주" })).toBeNull();
-    expect(inDialog().queryByRole("button", { name: "다음 주" })).toBeNull();
+    expect(inDialog().queryByRole("button", { name: "이전 콘티" })).toBeNull();
+    expect(inDialog().queryByRole("button", { name: "다음 콘티" })).toBeNull();
     expect(dialog().textContent).toContain("12월 13일");
     expect(dateInput().value).toBe("2026-12-13");
     expect(titleInput().value).toBe("12월 13일 주일 콘티");
