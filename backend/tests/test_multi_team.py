@@ -39,7 +39,7 @@ EXPIRED_BODY = {"detail": "로그인이 만료되었습니다. 다시 로그인�
 TEAM_NOT_FOUND_BODY = {"detail": "팀을 찾을 수 없습니다."}
 TEAM_CHOICE_BODY = {"detail": "팀을 골라야 합니다."}
 LEADER_ONLY_BODY = {"detail": "인도자만 할 수 있는 작업입니다."}
-ALREADY_MEMBER_BODY = {"detail": "이미 속한 팀입니다."}
+ALREADY_MEMBER_MESSAGE = "이미 속한 팀입니다."
 INVALID_JOIN_CODE_BODY = {"detail": "초대 코드가 올바르지 않습니다. 교회 리더에게 확인해 주세요."}
 CHURCH_MISSING_BODY = {"detail": "계정에 연결된 교회를 찾을 수 없습니다. 관리자에게 문의해 주세요."}
 SCORE_NOT_FOUND_BODY = {"detail": "악보를 찾을 수 없습니다."}
@@ -508,7 +508,10 @@ def test_joining_a_team_already_belonged_to_should_return_409_and_add_nothing_AC
     response = client.post("/teams/join", json={"join_code": code}, headers=world.a_headers)
 
     # Assert
-    assert (response.status_code, response.json()) == (409, ALREADY_MEMBER_BODY)
+    assert (response.status_code, response.json()) == (
+        409,
+        {"detail": ALREADY_MEMBER_MESSAGE, "team_id": str(world.t_a)},
+    )
     assert _membership_count(db_session) == before
     assert _membership_count(db_session, world.a_id) == 1
 
@@ -525,14 +528,39 @@ def test_joining_the_same_team_twice_should_leave_one_membership_AC_9(client, db
 
     # Assert
     assert first.status_code == 201, first.text
-    assert (second.status_code, second.json()) == (409, ALREADY_MEMBER_BODY)
+    assert (second.status_code, second.json()) == (
+        409,
+        {"detail": ALREADY_MEMBER_MESSAGE, "team_id": str(world.t_a2)},
+    )
     assert _membership_count(db_session, world.b_id) == 2
+
+
+# AC-9 — two joins at once: the loser passes the membership check and is stopped by the
+# unique constraint instead, and that 409 has to name the team as well.
+def test_losing_a_concurrent_join_should_return_the_same_409_with_the_team_id_AC_9(
+    client, db_session, monkeypatch
+):
+    # Arrange
+    world = TwoTeams(client, db_session)
+    code = _team_code(db_session, world.t_a)
+    before = _membership_count(db_session)
+    monkeypatch.setattr("app.services.team.membership_in", lambda *_args, **_kwargs: None)
+
+    # Act
+    response = client.post("/teams/join", json={"join_code": code}, headers=world.a_headers)
+
+    # Assert
+    assert (response.status_code, response.json()) == (
+        409,
+        {"detail": ALREADY_MEMBER_MESSAGE, "team_id": str(world.t_a)},
+    )
+    assert _membership_count(db_session) == before
 
 
 # AC-11 (F-3c) — the invite link's landing page re-sends the code of a team the caller
 # already belongs to (as a member, in another church). The 409 body is pinned whole:
-# the destination decision kept it as is, so no team id and never the code itself.
-def test_rejoining_a_team_held_as_member_by_its_code_should_return_the_bare_409_AC_11(client, db_session):
+# the message and which team it is, so the page can open it, and never the code itself.
+def test_rejoining_a_team_held_as_member_by_its_code_should_return_409_with_the_team_id_AC_11(client, db_session):
     # Arrange
     world = TwoTeams(client, db_session)
     code = _team_code(db_session, world.t_a2)
@@ -544,7 +572,10 @@ def test_rejoining_a_team_held_as_member_by_its_code_should_return_the_bare_409_
     response = client.post("/teams/join", json={"join_code": f" {code.upper()} "}, headers=world.b_headers)
 
     # Assert
-    assert (response.status_code, response.json()) == (409, {"detail": "이미 속한 팀입니다."})
+    assert (response.status_code, response.json()) == (
+        409,
+        {"detail": ALREADY_MEMBER_MESSAGE, "team_id": str(world.t_a2)},
+    )
     assert code not in response.text
     assert _membership_count(db_session) == before_all
     assert _membership_count(db_session, world.b_id) == before_b == 2

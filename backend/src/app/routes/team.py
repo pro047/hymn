@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_session
@@ -85,8 +86,12 @@ def join_team(
         membership, team, church = join_team_by_code(session, user=user, join_code=payload.join_code)
     except InvalidJoinCodeError:
         raise HTTPException(status_code=403, detail=INVALID_JOIN_CODE_MESSAGE) from None
-    except AlreadyMemberError:
-        raise HTTPException(status_code=409, detail=ALREADY_MEMBER_MESSAGE) from None
+    except AlreadyMemberError as exc:
+        # detail stays a plain string, which clients render as is; the id sits beside it.
+        return JSONResponse(
+            status_code=409,
+            content={"detail": ALREADY_MEMBER_MESSAGE, "team_id": str(exc.team_id)},
+        )
     # Read before the commit: commit() expires every loaded attribute.
     summary = TeamSummary(
         id=team.id,

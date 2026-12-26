@@ -31,6 +31,10 @@ class InvalidJoinCodeError(Exception):
 class AlreadyMemberError(Exception):
     """The account already holds a membership in the team it tried to join."""
 
+    def __init__(self, team_id: str):
+        super().__init__(team_id)
+        self.team_id = team_id
+
 
 class ChurchNotFoundError(Exception):
     """`existing` named a church the caller has no team in (or no such church)."""
@@ -209,19 +213,21 @@ def join_team_by_code(
     team = session.query(Team).filter(Team.join_code == join_code).first()
     if team is None:
         raise InvalidJoinCodeError
-    if membership_in(session, user_id=user.id, team_id=team.id) is not None:
-        raise AlreadyMemberError
+    # Read before the savepoint, whose rollback may expire the row.
+    team_id = team.id
+    if membership_in(session, user_id=user.id, team_id=team_id) is not None:
+        raise AlreadyMemberError(team_id)
 
     # team= as well as team_id=: the session does not autoflush, so a pending
     # row built from the id alone has team None until the commit.
-    membership = Membership(user_id=user.id, team_id=team.id, team=team, role="member")
+    membership = Membership(user_id=user.id, team_id=team_id, team=team, role="member")
     try:
         # A savepoint, so two concurrent joins cost one INSERT and not the
         # whole transaction.
         with session.begin_nested():
             session.add(membership)
     except IntegrityError as exc:
-        raise AlreadyMemberError from exc
+        raise AlreadyMemberError(team_id) from exc
     return membership, team, team.church
 
 
