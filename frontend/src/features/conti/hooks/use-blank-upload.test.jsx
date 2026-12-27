@@ -200,7 +200,10 @@ describe("실패", () => {
     const { outcome } = await uploadWith(SONG_BLANK, pngFile());
 
     // Assert
-    expect(outcome).toEqual({ ok: false, message: "S3 업로드에 실패했습니다." });
+    expect(outcome).toEqual({
+      ok: false,
+      message: "파일을 올리지 못했습니다. 다시 시도해 주세요.",
+    });
     expect(calls.map((call) => call.method)).toEqual(["POST", "PUT"]);
   });
 

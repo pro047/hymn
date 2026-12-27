@@ -152,3 +152,31 @@ describe("apiFetch 세션 종료 경합", () => {
     expect(localStorage.getItem("hymn_access_token")).toBe("A1");
   });
 });
+
+describe("만료된 세션으로 연 주소", () => {
+  // Only an invite survives the trip to /login; no other address is carried.
+  it.each([
+    ["/join/abcd2345", "/login?join=abcd2345"],
+    ["/join/ABCD2345", "/login?join=abcd2345"],
+    ["/join/abc%20d", "/login"],
+    ["/join/https:%2F%2Fevil.test", "/login"],
+    ["/join/abcd2345/more", "/login"],
+    ["/teams/t1/library", "/login"],
+  ])("%s 에서 만료되면 %s 로 가야 한다", async (pathname, destination) => {
+    Object.defineProperty(window, "location", {
+      value: { replace: replaceSpy, pathname },
+      writable: true,
+    });
+    // An expired pair with nothing to refresh it with.
+    localStorage.removeItem("hymn_refresh_token");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(jsonResponse(401, {})))
+    );
+
+    void apiFetch(APP_URL);
+    await flush();
+
+    expect(replaceSpy.mock.calls).toEqual([[destination]]);
+  });
+});

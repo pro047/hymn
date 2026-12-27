@@ -208,10 +208,11 @@ export default function BoardPage() {
           </>
         ) : null}
         {isNarrow ? null : <div className="border-b border-line px-3 py-2">{seasonChips}</div>}
+        {/* Short of room, the post gives way first: the list keeps its 280px. */}
         <div
           className={cn(
             "grid min-h-0 flex-1",
-            isNarrow ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_minmax(0,420px)]"
+            isNarrow ? "grid-cols-1" : "grid-cols-[minmax(280px,1fr)_minmax(0,420px)]"
           )}
         >
           {isReading ? null : (

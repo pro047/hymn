@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 
 import DatePicker from "../../../components/DatePicker";
@@ -6,6 +6,7 @@ import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { startOfToday } from "../../../lib/dates";
+import { useDialogFocus } from "../../../lib/use-dialog-focus";
 import SavedScorePicker from "./saved-score-picker";
 
 function getInitialMode(initialMode) {
@@ -29,6 +30,7 @@ export default function ScoreUploadDialog({
   onUploadSubmit,
   onApplySavedScore,
   savedScores,
+  savedScoresStatus,
   uploadLoading,
   applyLoading,
   initialMode,
@@ -44,6 +46,12 @@ export default function ScoreUploadDialog({
   const [file, setFile] = useState(initialFile ?? null);
   const [selectedSongId, setSelectedSongId] = useState(initialSavedScore?.song_id ?? "");
   const [submitError, setSubmitError] = useState("");
+  // Its own flag besides the page's two: between the upload and the placement
+  // that follows it, both of those are off.
+  const [submitting, setSubmitting] = useState(false);
+  const isSubmitting = submitting || uploadLoading || applyLoading;
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef, { open });
   const previewUrl = useMemo(() => {
     if (!file) return "";
     return URL.createObjectURL(file);
@@ -62,24 +70,47 @@ export default function ScoreUploadDialog({
     };
   }, [previewUrl]);
 
+  // Closing mid-submit would not stop it, only hide how it ended.
+  useEffect(() => {
+    if (!open) return undefined;
+    const handleKeyDown = (event) => {
+      // The calendar takes its own Escape first.
+      if (event.key === "Escape" && !event.defaultPrevented && !isSubmitting) onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, isSubmitting, onClose]);
+
   if (!open) return null;
 
   const selectedSavedScore = savedScores.find((score) => score.song_id === selectedSongId) ?? null;
-  const isSubmitting = uploadLoading || applyLoading;
+  const hasTitle = title.trim() !== "";
   const needsWeek = mode === "library" || placeNow;
+  const canSubmit =
+    !isSubmitting &&
+    (mode === "library" ? Boolean(selectedSongId) : hasTitle && Boolean(file)) &&
+    (!needsWeek || Boolean(weekLabel));
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (!canSubmit) return;
+    setSubmitting(true);
+    try {
+      await submit();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const submit = async () => {
     let result = null;
 
     if (mode === "library") {
-      if (!selectedSongId || !weekLabel) return;
       result = await onApplySavedScore({
         songId: selectedSongId,
         weekOf: weekLabel,
       });
     } else {
-      if (!title || !file || (placeNow && !weekLabel)) return;
       result = await onUploadSubmit({ title, file });
     }
 
@@ -124,11 +155,21 @@ export default function ScoreUploadDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 px-4 py-10 backdrop-blur-sm">
-      <div className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-panel p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 px-4 py-10 backdrop-blur-sm">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="score-upload-title"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-panel p-6 shadow-xl outline-none"
+      >
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted">
+            <p
+              id="score-upload-title"
+              className="text-xs font-medium uppercase tracking-[0.12em] text-muted"
+            >
               {mode === "library" ? "콘티에 곡 추가" : "보관함에 업로드"}
             </p>
             <h2 className="mt-1 text-xl font-semibold text-ink">
@@ -137,7 +178,7 @@ export default function ScoreUploadDialog({
                 : "보관함에 새 악보를 추가하세요"}
             </h2>
           </div>
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={onClose}>
             닫기
           </Button>
         </div>
@@ -149,6 +190,7 @@ export default function ScoreUploadDialog({
                 <Label>보관함 악보</Label>
                 <SavedScorePicker
                   scores={savedScores}
+                  status={savedScoresStatus}
                   selectedId={selectedSongId}
                   onSelect={setSelectedSongId}
                   onUploadNew={(query) => {
@@ -251,22 +293,15 @@ export default function ScoreUploadDialog({
           ) : null}
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" disabled={isSubmitting} onClick={onClose}>
               취소
             </Button>
-            <Button
-              type="submit"
-              disabled={
-                isSubmitting ||
-                (mode === "library" ? !selectedSongId : !title || !file) ||
-                (needsWeek && !weekLabel)
-              }
-            >
+            <Button type="submit" disabled={!canSubmit}>
               {mode === "library"
-                ? applyLoading
+                ? isSubmitting
                   ? "추가 중..."
                   : "콘티에 추가"
-                : uploadLoading
+                : isSubmitting
                   ? "업로드 중..."
                   : "업로드"}
             </Button>

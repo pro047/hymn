@@ -56,7 +56,7 @@ export default function ContiPreview({
   onEdit,
   onUpload,
   onRemove,
-  uploadingId,
+  uploadingIds,
 }) {
   const dragFromRef = useRef(null);
 
@@ -150,7 +150,7 @@ export default function ContiPreview({
                           : undefined
                       }
                       onRemove={() => onRemove(item)}
-                      isUploading={Boolean(item) && uploadingId === item.score_id}
+                      isUploading={Boolean(item) && uploadingIds.includes(item.score_id)}
                       onDragStart={handleDragStart(position)}
                       onDragOver={handleDragOver}
                       onDragEnd={handleDragEnd}

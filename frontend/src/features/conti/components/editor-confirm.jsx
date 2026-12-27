@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 
 import BottomSheet from "../../../components/bottom-sheet";
 import { Button } from "../../../components/ui/button";
+import { useDialogFocus, useReturnFocus } from "../../../lib/use-dialog-focus";
 import { cn } from "../../../lib/utils";
 
 const ROW_CLASS =
@@ -20,6 +21,8 @@ export default function EditorConfirm({
   onConfirm,
   onCancel,
 }) {
+  // The sheet leaves giving the focus back to its opener; the wide one does it itself.
+  useReturnFocus(isNarrow);
   if (isNarrow) {
     return (
       <BottomSheet label={label} onClose={onCancel}>
@@ -57,12 +60,10 @@ export default function EditorConfirm({
 }
 
 function WideConfirm({ label, message, confirmLabel, cancelLabel, disabled, onConfirm, onCancel }) {
+  const dialogRef = useRef(null);
   const cancelRef = useRef(null);
-
   // On the harmless answer: a second Enter must not throw the drawing away.
-  useEffect(() => {
-    cancelRef.current?.focus();
-  }, []);
+  useDialogFocus(dialogRef, { initialRef: cancelRef });
 
   useEffect(() => {
     const handleKeyDown = (event) => {
@@ -77,10 +78,12 @@ function WideConfirm({ label, message, confirmLabel, cancelLabel, disabled, onCo
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={label}
-        className="w-full max-w-sm rounded-lg border border-line bg-panel p-6 shadow-xl"
+        tabIndex={-1}
+        className="w-full max-w-sm rounded-lg border border-line bg-panel p-6 shadow-xl outline-none"
       >
         <p className="text-title font-medium text-ink">{message}</p>
         <div className="mt-6 flex justify-end gap-2">

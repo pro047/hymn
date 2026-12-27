@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "../../../components/ui/button";
 import { isBlankSlot } from "../../../lib/blank-score";
+import { useDialogFocus } from "../../../lib/use-dialog-focus";
 import { useIsNarrow } from "../../../lib/use-is-narrow";
 import SongWeeks from "./song-weeks";
 
@@ -22,6 +23,8 @@ export default function ScoreViewerDialog({
   const [imageFailed, setImageFailed] = useState(false);
   const pressedOnBackdropRef = useRef(false);
   const isShown = Boolean(open && song);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef, { open: isShown });
 
   useEffect(() => {
     if (!isShown) return undefined;
@@ -53,10 +56,12 @@ export default function ScoreViewerDialog({
   if (isNarrow) {
     return (
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="score-viewer-title"
-        className="fixed inset-0 z-50 flex flex-col bg-panel pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
+        tabIndex={-1}
+        className="fixed inset-0 z-50 flex flex-col bg-panel outline-none pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"
       >
         <div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-line pr-1 pl-4">
           <h2
@@ -114,10 +119,12 @@ export default function ScoreViewerDialog({
       onClick={handleBackdropClick}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="score-viewer-title"
-        className="mx-auto w-full max-w-4xl rounded-2xl border border-line bg-panel p-6 shadow-xl"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-4xl rounded-2xl border border-line bg-panel p-6 shadow-xl outline-none"
       >
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>

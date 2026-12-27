@@ -185,6 +185,14 @@ export function useConti(teamId, weekOfParam, { onSongRemoved } = {}) {
     }
   }, [teamId, weekOfParam, weekKey, applyConti]);
 
+  /** `refresh` after a change that is already saved: only the re-read can fail. */
+  const refreshAfterSave = useCallback(async () => {
+    setError("");
+    const refreshed = await refresh();
+    if (refreshed || currentWeekRef.current !== weekKey) return;
+    setError("저장했지만 화면을 새로 불러오지 못했습니다.");
+  }, [refresh, weekKey]);
+
   /** Takes one song off this week. The library keeps its own copy.
    *
    * Locks the week like a save does: a reorder sent beside it would name a song
@@ -258,6 +266,6 @@ export function useConti(teamId, weekOfParam, { onSongRemoved } = {}) {
     splitPage,
     removeSong,
     downloadPdf,
-    refresh,
+    refreshAfterSave,
   };
 }

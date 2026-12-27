@@ -115,6 +115,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
@@ -674,6 +675,8 @@ describe("W10 다른 교회 콘티 가져오기", () => {
 
   // AC-34 — the day carried is the one in the address.
   it("AC-34 주소의 주차가 평일이면 그 날을 실어 이동해야 한다", async () => {
+    // Held in that day's own week: a past day cannot be imported into.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 23, 12) });
     fakeServer({ teams: [team("t1", "leader")] });
     renderW10("/teams/t1/conti/2026-12-23");
 
@@ -707,5 +710,24 @@ describe("W10 다른 교회 콘티 가져오기", () => {
     await settle();
 
     expect(button.disabled).toBe(true);
+  });
+});
+
+describe("지난 날짜의 다른 교회 콘티 가져오기", () => {
+  // A Wednesday: this week opened on Sunday 2026-12-20.
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 23, 12) }));
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["2026-12-19", true],
+    ["2026-12-20", false],
+  ])("%s 이면 비활성이 %s 이고 게시판에 올리기는 그대로여야 한다", async (day, disabled) => {
+    fakeServer({ teams: [team("t1", "leader")] });
+    renderRoutes(`/teams/t1/conti/${day}`);
+
+    const post = await screen.findByRole("button", { name: "게시판에 올리기" });
+    await vi.waitFor(() => expect(post.disabled).toBe(false));
+
+    expect(screen.getByRole("button", { name: "다른 교회 콘티 가져오기" }).disabled).toBe(disabled);
   });
 });

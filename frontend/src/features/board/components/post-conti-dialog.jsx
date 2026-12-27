@@ -19,6 +19,7 @@ import {
 import { neighborDays } from "../../../lib/conti-days";
 import { isRealDate } from "../../../lib/dates";
 import { weekDayLabel } from "../../../lib/teams";
+import { useDialogFocus } from "../../../lib/use-dialog-focus";
 import { useFiledDays } from "../../team/hooks/use-filed-days";
 import { useOpeningDay } from "../../team/hooks/use-opening-day";
 import { useWeekSongTitles } from "../hooks/use-week-song-titles";
@@ -205,6 +206,8 @@ export default function PostContiDialog({ teams, initialWeekOf, fixed, onClose, 
   const [nickname, setNickname] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const pressedOnBackdropRef = useRef(false);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
 
   useEffect(() => {
     let active = true;
@@ -270,10 +273,12 @@ export default function PostContiDialog({ teams, initialWeekOf, fixed, onClose, 
       onClick={handleBackdropClick}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="post-conti-title"
-        className="mx-auto w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-xl"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-xl outline-none"
       >
         <div className="mb-4 flex items-center justify-between gap-4">
           <h2 id="post-conti-title" className="text-xl font-semibold text-ink">

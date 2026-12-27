@@ -9,7 +9,13 @@ import { sortSongs } from "../../../lib/song-recall";
 
 // Picking songs for a Sunday favors the ones sung most, so the most used lead.
 // The library keeps its own order; this re-sorts the list it already fetched.
-export default function SavedScorePicker({ scores, selectedId, onSelect, onUploadNew }) {
+export default function SavedScorePicker({
+  scores,
+  status = "ready",
+  selectedId,
+  onSelect,
+  onUploadNew,
+}) {
   const [query, setQuery] = useState("");
 
   const visible = useMemo(() => {
@@ -26,6 +32,14 @@ export default function SavedScorePicker({ scores, selectedId, onSelect, onUploa
       보관함에 새 악보 올리기
     </Button>
   ) : null;
+
+  if (scores.length === 0 && status !== "ready") {
+    return (
+      <p className="text-sm text-muted">
+        {status === "loading" ? "불러오는 중…" : "보관함 목록을 불러오지 못했습니다."}
+      </p>
+    );
+  }
 
   if (scores.length === 0) {
     return (

@@ -497,6 +497,17 @@ describe("콘티 메뉴", () => {
     expect(location()).toBe(`/board?team=t1&week=${WEEK}`);
   });
 
+  it("지난 날짜면 가져오기 항목이 없어야 한다", async () => {
+    fakeServer({ pages: FOUR });
+    renderAt("/teams/t1/conti/2026-12-19");
+    await screen.findByRole("heading", { level: 1 });
+    await settle();
+
+    fireEvent.click(contiMenu());
+
+    expect(rows()).toEqual([PDF, POST]);
+  });
+
   it("AC-15 파일 없는 곡이 있으면 PDF 항목 대신 주차 줄 아래에 안내가 보여야 한다", async () => {
     await openConti({ pages: [[song("A"), noFile("B")]] });
 

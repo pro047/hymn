@@ -19,6 +19,7 @@ import {
 import { neighborDays } from "../../../lib/conti-days";
 import { startOfToday, todayOf } from "../../../lib/dates";
 import { weekDayLabel } from "../../../lib/teams";
+import { useDialogFocus } from "../../../lib/use-dialog-focus";
 import { useFiledDays } from "../../team/hooks/use-filed-days";
 import { useOpeningDay } from "../../team/hooks/use-opening-day";
 import { useImportPlan } from "../hooks/use-import-plan";
@@ -62,6 +63,8 @@ export default function ImportContiDialog({
   const submittingRef = useRef(false);
   const dragFromRef = useRef(null);
   const pressedOnBackdropRef = useRef(false);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
 
   // While the import is in flight nothing closes the dialog: its answer would
   // have nowhere to show.
@@ -93,10 +96,7 @@ export default function ImportContiDialog({
     setPickedWeekOf(nextWeekOf);
     setErrorMessage("");
   };
-  const handlePickDate = (date) => {
-    // Clicking the chosen day again reads as "none"; the dialog always has one.
-    if (date) handlePickDay(todayOf(date));
-  };
+  const handlePickDate = (date) => handlePickDay(todayOf(date));
   const handleMove = (from, to) => {
     const next = moveImportRow(rows, from, to);
     if (next !== rows) setArranged({ plan, rows: next });
@@ -144,10 +144,12 @@ export default function ImportContiDialog({
       onClick={handleBackdropClick}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="import-conti-title"
-        className="mx-auto w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-xl"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-xl outline-none"
       >
         <div className="mb-4 flex items-center justify-between gap-4">
           <h2 id="import-conti-title" className="text-xl font-semibold text-ink">
@@ -190,7 +192,19 @@ export default function ImportContiDialog({
                 <ChevronLeft strokeWidth={1.5} />
               </Button>
             )}
-            <span className="text-ink">{weekDayLabel(weekOf)}</span>
+            {fixed ? (
+              <span className="text-ink">{weekDayLabel(weekOf)}</span>
+            ) : (
+              // The arrows stop only where there is a conti or a Sunday.
+              <div className="min-w-0 flex-1">
+                <DatePicker
+                  value={parseISO(weekOf)}
+                  onChange={handlePickDate}
+                  disabled={{ before: startOfToday() }}
+                  locked={submitting}
+                />
+              </div>
+            )}
             {fixed ? null : (
               <Button
                 type="button"
@@ -204,14 +218,6 @@ export default function ImportContiDialog({
               </Button>
             )}
           </div>
-          {/* The arrows stop only where there is a conti or a Sunday. */}
-          {fixed || submitting ? null : (
-            <DatePicker
-              value={parseISO(weekOf)}
-              onChange={handlePickDate}
-              disabled={{ before: startOfToday() }}
-            />
-          )}
 
           <div className="rounded-md border border-line bg-panel-2 px-3 py-2">
             {status === "loading" ? <p className="text-muted">불러오는 중…</p> : null}

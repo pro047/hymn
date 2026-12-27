@@ -18,8 +18,11 @@ import ScoreThumbnail from "./score-thumbnail";
 //
 // `onPlaceRequest` and `notice` are for the narrow screen only: placing is a
 // menu item there, and a failure is pinned with the search line.
+//
+// `status` is how reading `scores` went; the page tells a failure in its own alert.
 export default function SavedScoresCard({
   scores,
+  status = "ready",
   onViewRequest,
   onQuickUpload,
   onEditRequest,
@@ -31,6 +34,7 @@ export default function SavedScoresCard({
   const fileInputRef = useRef(null);
   // One menu open at a time, closed again once 수정 hands the song over.
   const [menuFor, setMenuFor] = useState(null);
+  const menuTriggerRef = useRef(null);
   // Kept here and nowhere else, so leaving the library forgets both.
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState(DEFAULT_SONG_SORT);
@@ -124,7 +128,11 @@ export default function SavedScoresCard({
             {isNarrow ? notice : null}
           </div>
         ) : null}
-        {scores.length === 0 ? (
+        {scores.length === 0 && status !== "ready" ? (
+          status === "loading" ? (
+            <p className={cn("text-body text-muted", isNarrow && "p-4")}>불러오는 중…</p>
+          ) : null
+        ) : scores.length === 0 ? (
           <div
             className={cn(
               "rounded-md border border-dashed border-line-2 p-4 text-sm text-muted",
@@ -177,6 +185,7 @@ export default function SavedScoresCard({
                   >
                     <PopoverTrigger asChild>
                       <button
+                        ref={menuFor === score.song_id ? menuTriggerRef : undefined}
                         type="button"
                         aria-label={`${score.title} 메뉴`}
                         className="absolute right-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-md bg-panel/90 text-ink-2 opacity-0 shadow-sm transition hover:bg-panel hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
@@ -191,6 +200,9 @@ export default function SavedScoresCard({
                           aria-label={`${score.title} 수정`}
                           className="w-full rounded px-3 py-2 text-left text-sm text-ink-2 hover:bg-hover"
                           onClick={() => {
+                            // As ActionMenu does: the dialog gives the focus back
+                            // to what had it, and this item is about to go.
+                            menuTriggerRef.current?.focus();
                             setMenuFor(null);
                             onEditRequest(score);
                           }}

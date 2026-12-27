@@ -2,7 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { apiFetch } from "../../../api/client";
 import { API_PATHS } from "../../../api/paths";
-import { alertMessageOf, readApiError, toFormError } from "../../../lib/api-error";
+import {
+  alertMessageOf,
+  messageOfThrown,
+  readApiError,
+  toFormError,
+  UPLOAD_ERROR_MESSAGE,
+} from "../../../lib/api-error";
 import { uploadSizeError } from "../../../lib/upload-size";
 
 const NETWORK_ERROR_MESSAGE = "네트워크 오류로 요청에 실패했습니다.";
@@ -135,7 +141,7 @@ export function useScoreEdit(teamId, scoreId) {
           body: blob,
         });
         if (!uploaded.ok) {
-          throw new Error("S3 업로드에 실패했습니다.");
+          throw new Error(UPLOAD_ERROR_MESSAGE);
         }
 
         const saved = await apiFetch(API_PATHS.teamScoreEdit(teamId, scoreId), {
@@ -153,7 +159,7 @@ export function useScoreEdit(teamId, scoreId) {
         return { ok: true };
       } catch (err) {
         if (currentScoreIdRef.current !== scoreId) return { ok: false };
-        const message = err?.message || alertMessageOf(toFormError(NETWORK_ERROR_MESSAGE));
+        const message = messageOfThrown(err);
         setError(message);
         return { ok: false, message };
       } finally {

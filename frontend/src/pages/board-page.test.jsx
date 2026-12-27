@@ -343,6 +343,18 @@ describe("절기 칩", () => {
     expect(chip(/^성탄절/).getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("0 인 칩은 점만 흐리고 글자는 흐리지 않아야 한다", async () => {
+    boardServer();
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+
+    const empty = chip(/^부활절/);
+    expect(empty.className).not.toMatch(/opacity-/);
+    expect(empty.className).toContain("text-muted");
+    expect(empty.querySelector("[aria-hidden]").className).toContain("opacity-45");
+    expect(chip(/^성탄절/).querySelector("[aria-hidden]").className).not.toMatch(/opacity-/);
+  });
+
   // AC-513
   it("AC-513 '성탄절' 을 누르면 season=christmas 로 요청하고 그 칩이 눌린 상태여야 한다", async () => {
     const fetchMock = boardServer();

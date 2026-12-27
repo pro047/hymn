@@ -33,6 +33,14 @@ export function upcomingSundayOf(now: Date = new Date()): string {
   return format(addDays(startOfWeek(now, { weekStartsOn: 1 }), 6), "yyyy-MM-dd");
 }
 
+/**
+ * Whether the server refuses to file a song on `day` ("yyyy-MM-dd"): it takes any
+ * day from the Sunday that opened this week on (current_week_start, schemas/score.py).
+ */
+export function isBeforeThisWeek(day: string | null | undefined, now: Date = new Date()): boolean {
+  return isRealDate(day) && day < format(startOfWeek(now, { weekStartsOn: 0 }), "yyyy-MM-dd");
+}
+
 /** Milliseconds from `now` until the next midnight. */
 export function msUntilTomorrow(now: Date = new Date()): number {
   return addDays(startOfToday(now), 1).getTime() - now.getTime();

@@ -502,6 +502,19 @@ describe("저장", () => {
     await waitFor(() => expect(callsTo(calls, "/conti", "GET").length).toBe(contiReadsBefore + 1));
   });
 
+  it("저장했는데 콘티를 다시 읽지 못하면 편집기를 닫고 알려야 한다", async () => {
+    const conti = { body: CONTI };
+    mockApi({ conti });
+    renderConti();
+    await openEditor();
+    conti.status = 500;
+
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+
+    expect(await screen.findByText("저장했지만 화면을 새로 불러오지 못했습니다.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "저장" })).toBeNull();
+  });
+
   it("저장에 실패하면 편집기를 닫지 않아야 한다", async () => {
     // Closing on failure would throw the drawing away with nothing saved.
     mockApi({ save: { status: 500, body: { detail: "저장 실패" } } });
@@ -542,6 +555,28 @@ describe("원본으로 되돌리기", () => {
     fireEvent.click(screen.getByRole("button", { name: "모두 지우기" }));
 
     await waitFor(() => expect(callsTo(calls, "/scores/a/edit", "DELETE")).toHaveLength(1));
+  });
+
+  it("되돌렸는데 콘티를 다시 읽지 못하면 알려야 한다", async () => {
+    const conti = { body: CONTI };
+    mockApi({
+      conti,
+      edit: {
+        body: {
+          edited_file_uri: "scores/church-1/old.png",
+          edit_doc: SEEDED_DOC,
+          source_image_url: SHEET_PNG,
+        },
+      },
+    });
+    renderConti();
+    await openEditor();
+    conti.status = 500;
+
+    fireEvent.click(screen.getByRole("button", { name: "원본으로 되돌리기" }));
+    fireEvent.click(screen.getByRole("button", { name: "모두 지우기" }));
+
+    expect(await screen.findByText("저장했지만 화면을 새로 불러오지 못했습니다.")).toBeTruthy();
   });
 });
 

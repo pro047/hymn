@@ -227,7 +227,7 @@ describe("곡이 바뀐 뒤", () => {
     fireEvent.click(screen.getByRole("button", { name: "콘티에 곡 추가" }));
     fireEvent.click(await screen.findByRole("button", { name: /은혜.*사용/ }));
     fireEvent.click(screen.getByRole("button", { name: "날짜 선택" }));
-    fireEvent.click(screen.getByRole("button", { name: /December 30th/ }));
+    fireEvent.click(screen.getByRole("button", { name: /12월 30일/ }));
     fireEvent.click(screen.getByRole("button", { name: "콘티에 추가", hidden: true }));
 
     await vi.waitFor(() => expect(hrefOf("콘티")).toBe("/teams/C/conti/2026-12-30"));

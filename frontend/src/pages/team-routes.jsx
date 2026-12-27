@@ -9,7 +9,7 @@ import FirstUseGuide from "../features/team/components/first-use-guide";
 import { LeaderOnlyNotice } from "../features/team/components/team-notice";
 import TeamLayout from "../features/team/components/team-layout";
 import { isAuthenticated } from "../lib/auth-storage";
-import { isRealDate } from "../lib/dates";
+import { isBeforeThisWeek, isRealDate } from "../lib/dates";
 import { useIsNarrow } from "../lib/use-is-narrow";
 import ContiPage from "./conti-page";
 import LibraryPage from "./library-page";
@@ -60,6 +60,8 @@ export function TeamContiRoute() {
   // crossing 768px must not close a dialog that is being filled in.
   const [posting, setPosting] = useState(false);
   const canUseBoard = (role) => role === "leader" && weekOf !== null;
+  // The import would be refused at its last step: nothing can be filed on a past day.
+  const canImport = (role) => canUseBoard(role) && !isBeforeThisWeek(weekOf);
   const handleOpenPost = () => setPosting(true);
   const handleClosePost = () => setPosting(false);
   const handlePosted = (post) => navigate("/board", { state: { posted: post } });
@@ -67,12 +69,7 @@ export function TeamContiRoute() {
     navigate(`/board?team=${encodeURIComponent(teamId)}&week=${weekOf}`);
   const renderActions = ({ role }) => (
     <>
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={!canUseBoard(role)}
-        onClick={handleImportFromBoard}
-      >
+      <Button variant="ghost" size="sm" disabled={!canImport(role)} onClick={handleImportFromBoard}>
         <Download strokeWidth={1.5} />
         다른 교회 콘티 가져오기
       </Button>
@@ -86,7 +83,10 @@ export function TeamContiRoute() {
     canUseBoard(role)
       ? [
           { label: "게시판에 올리기", onSelect: handleOpenPost },
-          { label: "다른 교회 콘티 가져오기", onSelect: handleImportFromBoard },
+          {
+            label: "다른 교회 콘티 가져오기",
+            onSelect: canImport(role) ? handleImportFromBoard : null,
+          },
         ]
       : [];
   return (

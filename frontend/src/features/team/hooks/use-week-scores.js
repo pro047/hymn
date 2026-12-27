@@ -45,6 +45,7 @@ export function useWeekScores(teamId, weekOf) {
       .catch(() => {
         if (active) {
           setState({
+            key,
             status: "error",
             scores: [],
             error: alertMessageOf(toFormError(NETWORK_ERROR_MESSAGE)),

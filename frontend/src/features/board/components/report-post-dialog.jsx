@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "../../../components/ui/alert";
 import { Button } from "../../../components/ui/button";
 import { alertMessageOf } from "../../../lib/api-error";
 import { REPORT_REASONS } from "../../../lib/board";
+import { useDialogFocus } from "../../../lib/use-dialog-focus";
 
 // The parent mounts it per opening, so every opening starts with no reason picked.
 export default function ReportPostDialog({ postId, onClose, onReported }) {
@@ -13,6 +14,8 @@ export default function ReportPostDialog({ postId, onClose, onReported }) {
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const pressedOnBackdropRef = useRef(false);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
 
   // While the report is in flight nothing closes the dialog: its answer would
   // have nowhere to show.
@@ -56,10 +59,12 @@ export default function ReportPostDialog({ postId, onClose, onReported }) {
       onClick={handleBackdropClick}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="report-post-title"
-        className="mx-auto w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-xl"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-xl outline-none"
       >
         <div className="mb-4 flex items-center justify-between gap-4">
           <h2 id="report-post-title" className="text-xl font-semibold text-ink">
@@ -70,9 +75,13 @@ export default function ReportPostDialog({ postId, onClose, onReported }) {
           </Button>
         </div>
         <form className="flex flex-col gap-3" onSubmit={handleSubmit}>
-          <div role="radiogroup" aria-label="신고 사유" className="flex flex-col gap-2">
+          <div
+            role="radiogroup"
+            aria-label="신고 사유"
+            className="flex flex-col gap-2 max-md:gap-0"
+          >
             {REPORT_REASONS.map((choice) => (
-              <label key={choice.key} className="flex items-center gap-1.5 text-ink">
+              <label key={choice.key} className="flex items-center gap-1.5 text-ink max-md:h-11">
                 <input
                   type="radio"
                   name="report-reason"

@@ -39,6 +39,7 @@ export default function LibraryPage({ teamId }) {
   const {
     totalSongs,
     librarySongs,
+    libraryStatus,
     error,
     clearError,
     isUploading,
@@ -51,8 +52,11 @@ export default function LibraryPage({ teamId }) {
   } = useScores({ teamId });
   const songWeeks = useSongWeeks({ teamId, songId: viewingSong?.song_id ?? null });
 
+  // A re-read that failed leaves the songs, and their number, on screen.
+  const isLibraryKnown = totalSongs > 0 || libraryStatus === "ready";
+
   // The viewer never shares the screen with another dialog. Its backdrop does not
-  // keep the keyboard out of the page behind it, so every opener closes it first.
+  // keep a screen reader out of the page behind it, so every opener closes it first.
   const openUploadDialog = ({ mode = null, file = null, savedScore = null } = {}) => {
     setViewingSong(null);
     setUploadDialogState({
@@ -129,7 +133,7 @@ export default function LibraryPage({ teamId }) {
           />
         </TopBarPortal>
       ) : (
-        <HeroSection totalSongs={totalSongs} onUpload={handleAddToConti} />
+        <HeroSection totalSongs={isLibraryKnown ? totalSongs : null} onUpload={handleAddToConti} />
       )}
 
       {error && !isNarrow ? (
@@ -143,6 +147,7 @@ export default function LibraryPage({ teamId }) {
       <SavedScoresCard
         key={teamId}
         scores={librarySongs}
+        status={libraryStatus}
         onViewRequest={handleViewRequest}
         onEditRequest={handleEditRequest}
         onDeleteRequest={handleDeleteRequest}
@@ -211,6 +216,7 @@ export default function LibraryPage({ teamId }) {
         onUploadSubmit={uploadSong}
         onApplySavedScore={handlePlaceSong}
         savedScores={librarySongs}
+        savedScoresStatus={libraryStatus}
         uploadLoading={isUploading}
         applyLoading={isPlacingSong}
         initialMode={uploadDialogState.mode}

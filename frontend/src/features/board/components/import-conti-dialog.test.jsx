@@ -278,10 +278,10 @@ describe("평일 고르기", () => {
     const { onImported } = renderDialog({ initialWeekOf: "2026-12-20" });
     await rowsShown(["기존 하나", "기존 둘", "새 은혜", "새 평안"]);
 
-    openCalendar("December 20th, 2026");
-    expect(day(/December 15th/).disabled).toBe(true);
-    expect(day(/December 16th/).disabled).toBe(false);
-    fireEvent.click(day(/December 23rd/));
+    openCalendar("2026년 12월 20일(일)");
+    expect(day(/12월 15일/).disabled).toBe(true);
+    expect(day(/12월 16일/).disabled).toBe(false);
+    fireEvent.click(day(/12월 23일/));
 
     await vi.waitFor(() => expect(planRequests(fetchMock).at(-1)).toBe("t1|p1|2026-12-23"));
     const submit = () => importForm().getByRole("button", { name: "가져오기" });
@@ -297,8 +297,10 @@ describe("평일 고르기", () => {
     const { onClose } = renderDialog({ initialWeekOf: "2026-12-20" });
     await rowsShown(["기존 하나", "기존 둘", "새 은혜", "새 평안"]);
 
-    openCalendar("December 20th, 2026");
-    fireEvent.click(day(/December 20th, 2026, selected/));
+    openCalendar("2026년 12월 20일(일)");
+    fireEvent.click(day(/12월 20일.*선택됨/));
+    expect(screen.queryByRole("grid")).toBeNull();
+    openCalendar("2026년 12월 20일(일)");
     fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
 
     expect(screen.queryByRole("grid")).toBeNull();

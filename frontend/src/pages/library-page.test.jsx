@@ -13,7 +13,7 @@
  */
 
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 
 import { useScores } from "../features/score/hooks/use-scores";
@@ -481,4 +481,43 @@ it("보는 창이 열린 채 배경 메뉴의 삭제를 누르면 deleteSong 을
   expect(queryViewerOf(LIBRARY_SONG.title)).toBeNull();
   expect(screen.queryByLabelText("악보 제목")).toBeNull();
   expect(screen.queryByText(UPLOAD_HEADING)).toBeNull();
+});
+
+describe("보관함 목록의 상태", () => {
+  const EMPTY = "아직 올린 악보가 없습니다.";
+
+  it("읽는 중이면 불러오는 중만 보이고 빈 문구와 총 곡 수가 없어야 한다", () => {
+    Object.assign(hookValue, { librarySongs: [], totalSongs: 0, libraryStatus: "loading" });
+
+    renderLibrary();
+
+    expect(screen.getByText("불러오는 중…")).toBeTruthy();
+    expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(screen.queryByText("총 곡 수")).toBeNull();
+  });
+
+  it("읽지 못하면 오류만 보여야 한다", () => {
+    Object.assign(hookValue, {
+      librarySongs: [],
+      totalSongs: 0,
+      libraryStatus: "error",
+      error: "보관함 목록을 불러오지 못했습니다.",
+    });
+
+    renderLibrary();
+
+    expect(screen.getByRole("alert").textContent).toContain("보관함 목록을 불러오지 못했습니다.");
+    expect(screen.queryByText("불러오는 중…")).toBeNull();
+    expect(screen.queryByText(EMPTY)).toBeNull();
+    expect(screen.queryByText("총 곡 수")).toBeNull();
+  });
+
+  it("읽었는데 비었으면 빈 문구와 총 곡 수 0 이어야 한다", () => {
+    Object.assign(hookValue, { librarySongs: [], totalSongs: 0, libraryStatus: "ready" });
+
+    renderLibrary();
+
+    expect(screen.getByText(EMPTY)).toBeTruthy();
+    expect(screen.getByText("0")).toBeTruthy();
+  });
 });

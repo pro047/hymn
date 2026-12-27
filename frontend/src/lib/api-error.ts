@@ -169,6 +169,17 @@ export async function readApiError(
   return normalizeApiError(payload, response.status, fallback, renderedFields);
 }
 
+export const NETWORK_ERROR_MESSAGE = "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
+export const UPLOAD_ERROR_MESSAGE = "파일을 올리지 못했습니다. 다시 시도해 주세요.";
+
+/**
+ * What to show for a caught error. This app throws plain Errors that carry their
+ * own sentence; anything else is the browser's ("Failed to fetch") and is not.
+ */
+export function messageOfThrown(error: unknown): string {
+  return error instanceof Error && error.name === "Error" ? error.message : NETWORK_ERROR_MESSAGE;
+}
+
 /** For failures that never reached the server (network down, malformed body). */
 export function toFormError(message: string): ApiError {
   return { status: 0, formError: message, fieldErrors: {} };

@@ -2,7 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 
 import { apiFetch } from "../../../api/client";
 import { API_PATHS } from "../../../api/paths";
-import { alertMessageOf, readApiError } from "../../../lib/api-error";
+import {
+  alertMessageOf,
+  messageOfThrown,
+  readApiError,
+  UPLOAD_ERROR_MESSAGE,
+} from "../../../lib/api-error";
 import { isAuthenticated } from "../../../lib/auth-storage";
 import { toStageOrderPayload } from "../../../lib/stage-order";
 import { uploadSizeError } from "../../../lib/upload-size";
@@ -12,6 +17,8 @@ import { uploadSizeError } from "../../../lib/upload-size";
 export function useScores({ teamId, canManage = true }) {
   const [scores, setScores] = useState([]);
   const [librarySongs, setLibrarySongs] = useState([]);
+  // Whether an empty `librarySongs` means an empty library: only when "ready".
+  const [libraryStatus, setLibraryStatus] = useState("loading");
   const [error, setError] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
@@ -39,7 +46,7 @@ export function useScores({ teamId, canManage = true }) {
         if (!keepError) setError("");
         return true;
       } catch (err) {
-        setError(err.message);
+        setError(messageOfThrown(err));
         return false;
       }
     },
@@ -51,6 +58,7 @@ export function useScores({ teamId, canManage = true }) {
     // asking anyway would put "요청 실패" on a screen where nothing failed.
     if (!isAuthenticated() || !canManage) {
       setLibrarySongs([]);
+      setLibraryStatus("ready");
       return;
     }
     try {
@@ -60,9 +68,11 @@ export function useScores({ teamId, canManage = true }) {
       }
       const data = await response.json();
       setLibrarySongs(data);
+      setLibraryStatus("ready");
       setError("");
     } catch (err) {
-      setError(err.message);
+      setLibraryStatus("error");
+      setError(messageOfThrown(err));
     }
   }, [teamId, canManage]);
 
@@ -127,14 +137,15 @@ export function useScores({ teamId, canManage = true }) {
       });
 
       if (!uploadResponse.ok) {
-        throw new Error("S3 업로드에 실패했습니다.");
+        throw new Error(UPLOAD_ERROR_MESSAGE);
       }
 
       await fetchLibrary();
       return { ok: true, songId: data.song_id };
     } catch (err) {
-      setError(err.message);
-      return { ok: false, message: err.message };
+      const message = messageOfThrown(err);
+      setError(message);
+      return { ok: false, message };
     } finally {
       setIsUploading(false);
     }
@@ -165,7 +176,7 @@ export function useScores({ teamId, canManage = true }) {
       body: file,
     });
     if (!uploaded.ok) {
-      throw new Error("S3 업로드에 실패했습니다.");
+      throw new Error(UPLOAD_ERROR_MESSAGE);
     }
     return s3Key;
   };
@@ -211,8 +222,9 @@ export function useScores({ teamId, canManage = true }) {
       // Returned as well as pushed to `error`, because the page's alert renders
       // behind the dialog's own fixed backdrop — the caller has to show this
       // itself or the user sees the button stop spinning and nothing else.
-      setError(err.message);
-      return { ok: false, message: err.message };
+      const message = messageOfThrown(err);
+      setError(message);
+      return { ok: false, message };
     } finally {
       setIsUpdating(false);
     }
@@ -261,8 +273,9 @@ export function useScores({ teamId, canManage = true }) {
       await fetchLibrary();
       return { ok: true };
     } catch (err) {
-      setError(err.message);
-      return { ok: false, message: err.message };
+      const message = messageOfThrown(err);
+      setError(message);
+      return { ok: false, message };
     } finally {
       setIsUpdating(false);
     }
@@ -288,8 +301,9 @@ export function useScores({ teamId, canManage = true }) {
       await Promise.all([fetchLibrary(), fetchScores({ keepError: true })]);
       return { ok: true };
     } catch (err) {
-      setError(err.message);
-      return { ok: false, message: err.message };
+      const message = messageOfThrown(err);
+      setError(message);
+      return { ok: false, message };
     }
   };
 
@@ -305,7 +319,7 @@ export function useScores({ teamId, canManage = true }) {
       }
       await fetchScores();
     } catch (err) {
-      setError(err.message);
+      setError(messageOfThrown(err));
     }
   };
 
@@ -336,8 +350,9 @@ export function useScores({ teamId, canManage = true }) {
       await Promise.all([fetchScores({ keepError: true }), fetchLibrary()]);
       return { ok: true };
     } catch (err) {
-      setError(err.message);
-      return { ok: false, message: err.message };
+      const message = messageOfThrown(err);
+      setError(message);
+      return { ok: false, message };
     } finally {
       setIsPlacingSong(false);
     }
@@ -388,6 +403,7 @@ export function useScores({ teamId, canManage = true }) {
     scores,
     totalSongs,
     librarySongs,
+    libraryStatus,
     error,
     clearError,
     isUploading,

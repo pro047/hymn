@@ -184,9 +184,11 @@ it("S3 업로드가 실패하면 악보를 새 파일로 옮기지 않아야 한
 
   // Assert — the message rides back on the result as well as landing in
   // `error`, because the dialog's backdrop covers the page's alert.
-  expect(outcome).toEqual({ ok: false, message: "S3 업로드에 실패했습니다." });
+  expect(outcome).toEqual({ ok: false, message: "파일을 올리지 못했습니다. 다시 시도해 주세요." });
   expect(calls.some((call) => call.startsWith("PATCH"))).toBe(false);
-  await waitFor(() => expect(result.current.error).toBe("S3 업로드에 실패했습니다."));
+  await waitFor(() =>
+    expect(result.current.error).toBe("파일을 올리지 못했습니다. 다시 시도해 주세요.")
+  );
 });
 
 it("서명 발급이 실패하면 업로드를 시도하지 않아야 한다", async () => {
@@ -746,9 +748,11 @@ it("곡 파일의 S3 업로드가 실패하면 곡 PATCH 를 보내지 않고 �
   });
 
   // Assert
-  expect(outcome).toEqual({ ok: false, message: "S3 업로드에 실패했습니다." });
+  expect(outcome).toEqual({ ok: false, message: "파일을 올리지 못했습니다. 다시 시도해 주세요." });
   expect(calls).toEqual(["POST /songs/song-1/file", `PUT ${SIGNED.upload_url}`]);
-  await waitFor(() => expect(result.current.error).toBe("S3 업로드에 실패했습니다."));
+  await waitFor(() =>
+    expect(result.current.error).toBe("파일을 올리지 못했습니다. 다시 시도해 주세요.")
+  );
   expect(result.current.isUpdating).toBe(false);
 });
 
@@ -1260,4 +1264,45 @@ it("빈 파일로 새 곡을 올리면 요청 없이 빈 파일 문구로 실패
   expect(outcome).toEqual({ ok: false, message: "빈 파일은 올릴 수 없습니다." });
   expect(apiFetch).not.toHaveBeenCalled();
   expect(globalThis.fetch).not.toHaveBeenCalled();
+});
+
+const NETWORK_MESSAGE = "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
+const isLibraryRequest = (url, options = {}) =>
+  String(url).endsWith("/songs") && (options.method ?? "GET") === "GET";
+
+it("보관함 목록은 읽는 동안 loading, 읽고 나면 ready 여야 한다", async () => {
+  const { result } = renderHook(() => useScores({ teamId: "t1" }));
+
+  expect(result.current.libraryStatus).toBe("loading");
+  await waitFor(() => expect(result.current.libraryStatus).toBe("ready"));
+});
+
+it("보관함 목록이 네트워크에서 끊기면 error 와 공용 문구여야 한다", async () => {
+  const listing = apiFetchListing([]);
+  apiFetch.mockImplementation(async (url, options) => {
+    if (isLibraryRequest(url, options)) throw new TypeError("Failed to fetch");
+    return listing(url, options);
+  });
+
+  const { result } = renderHook(() => useScores({ teamId: "t1" }));
+
+  await waitFor(() => expect(result.current.libraryStatus).toBe("error"));
+  expect(result.current.error).toBe(NETWORK_MESSAGE);
+});
+
+it.each([
+  ["올리기", (hook) => hook.uploadSong({ title: "은혜", file: IMAGE() })],
+  ["곡 수정", (hook) => hook.updateSong({ songId: "g1", title: "은혜" })],
+  ["배치", (hook) => hook.placeSongOnWeek({ songId: "g1", weekOf: "2026-12-27" })],
+])("%s 요청이 네트워크에서 끊기면 공용 문구를 돌려줘야 한다", async (_name, request) => {
+  const result = await mountedHook();
+  apiFetch.mockRejectedValue(new TypeError("Failed to fetch"));
+
+  let outcome;
+  await act(async () => {
+    outcome = await request(result.current);
+  });
+
+  expect(outcome).toEqual({ ok: false, message: NETWORK_MESSAGE });
+  expect(result.current.error).toBe(NETWORK_MESSAGE);
 });

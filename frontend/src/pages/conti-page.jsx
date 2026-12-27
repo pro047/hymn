@@ -16,6 +16,7 @@ import { useConti } from "../features/conti/hooks/use-conti";
 import { useScoreEdit } from "../features/conti/hooks/use-score-edit";
 import { TeamDenied } from "../features/team/components/team-notice";
 import { useRefreshTeams } from "../features/team/hooks/refresh-teams-context";
+import { isBeforeThisWeek } from "../lib/dates";
 import { useBackToClose } from "../lib/use-back-to-close";
 import { useIsHandheld, useIsNarrow } from "../lib/use-is-narrow";
 import { cn } from "../lib/utils";
@@ -47,7 +48,7 @@ export default function ContiPage({ guide = null, menuItems = [], filedDays = NO
     splitPage,
     removeSong,
     downloadPdf,
-    refresh,
+    refreshAfterSave,
   } = useConti(teamId, week, { onSongRemoved: refreshTeams });
 
   // The whole conti item, not just its id: the dialog needs the title too,
@@ -82,7 +83,7 @@ export default function ContiPage({ guide = null, menuItems = [], filedDays = NO
   const handleUpload = async (item, file) => {
     setUploadError(null);
     const result = await blank.upload(item, file);
-    if (result.ok) await refresh();
+    if (result.ok) await refreshAfterSave();
     else if (currentWeekKeyRef.current === weekKey) setUploadError(result.message);
   };
 
@@ -107,7 +108,7 @@ export default function ContiPage({ guide = null, menuItems = [], filedDays = NO
   // server has been told about the new sheet.
   const handleSaveEdit = async (sheet) => {
     const result = await edit.save(sheet);
-    if (result?.ok) await refresh();
+    if (result?.ok) await refreshAfterSave();
     return result;
   };
 
@@ -119,7 +120,7 @@ export default function ContiPage({ guide = null, menuItems = [], filedDays = NO
 
   const handleClearEdit = async () => {
     const result = await edit.clear();
-    if (result?.ok) await refresh();
+    if (result?.ok) await refreshAfterSave();
     return result;
   };
 
@@ -256,7 +257,7 @@ export default function ContiPage({ guide = null, menuItems = [], filedDays = NO
             onEdit={handleEdit}
             onUpload={handleUpload}
             onRemove={setRemoving}
-            uploadingId={blank.uploadingId}
+            uploadingIds={blank.uploadingIds}
           />
         )}
       </div>
@@ -265,7 +266,9 @@ export default function ContiPage({ guide = null, menuItems = [], filedDays = NO
         <EditorConfirm
           isNarrow={isNarrow}
           label="콘티에서 삭제"
-          message={`「${removing.title}」 곡을 이 날 콘티에서 삭제할까요? 이 날에 그린 표시도 함께 지워집니다.`}
+          message={`「${removing.title}」 곡을 이 날 콘티에서 삭제할까요? 이 날에 그린 표시도 함께 지워집니다.${
+            isBeforeThisWeek(week) ? " 지난 날짜라 다시 넣을 수 없습니다." : ""
+          }`}
           confirmLabel="삭제"
           cancelLabel="취소"
           onConfirm={handleRemove}
