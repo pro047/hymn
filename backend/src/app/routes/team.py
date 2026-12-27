@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.db import get_session
@@ -17,9 +18,12 @@ from app.schemas.team import (
     CreateTeamRequest,
     JoinTeamRequest,
     LeaderHandoverRequest,
+    MyTeamSummary,
     TeamMember,
     TeamSummary,
 )
+from app.services.conti import next_conti_dates
+from app.services.song import today_in_timezone
 from app.services.team import (
     AlreadyMemberError,
     CannotHandOverToSelfError,
@@ -55,20 +59,26 @@ router = APIRouter(prefix="/teams", tags=["teams"])
 team_router = APIRouter(tags=["teams"])
 
 
-@router.get("", response_model=list[TeamSummary])
+@router.get("", response_model=list[MyTeamSummary])
 def list_my_teams(
     user: User = Depends(get_signed_in_user),
     session: Session = Depends(get_session),
 ):
+    rows = my_teams(session, user_id=user.id)
+    next_dates = next_conti_dates(
+        session,
+        today_by_team={team.id: today_in_timezone(church.timezone) for _, team, church in rows},
+    )
     return [
-        TeamSummary(
+        MyTeamSummary(
             id=team.id,
             name=team.name,
             church_id=church.id,
             church_name=team_church_label(team, church),
             role=membership.role,
+            next_conti_date=next_dates.get(team.id),
         )
-        for membership, team, church in my_teams(session, user_id=user.id)
+        for membership, team, church in rows
     ]
 
 
@@ -85,8 +95,12 @@ def join_team(
         membership, team, church = join_team_by_code(session, user=user, join_code=payload.join_code)
     except InvalidJoinCodeError:
         raise HTTPException(status_code=403, detail=INVALID_JOIN_CODE_MESSAGE) from None
-    except AlreadyMemberError:
-        raise HTTPException(status_code=409, detail=ALREADY_MEMBER_MESSAGE) from None
+    except AlreadyMemberError as exc:
+        # detail stays a plain string, which clients render as is; the id sits beside it.
+        return JSONResponse(
+            status_code=409,
+            content={"detail": ALREADY_MEMBER_MESSAGE, "team_id": str(exc.team_id)},
+        )
     # Read before the commit: commit() expires every loaded attribute.
     summary = TeamSummary(
         id=team.id,

@@ -14,6 +14,7 @@ import ScoreUploadDialog from "../features/score/components/score-upload-dialog"
 import ScoreViewerDialog from "../features/score/components/score-viewer-dialog";
 import { useScores } from "../features/score/hooks/use-scores";
 import { useSongWeeks } from "../features/score/hooks/use-song-weeks";
+import { useRefreshTeams } from "../features/team/hooks/refresh-teams-context";
 import { useIsNarrow } from "../lib/use-is-narrow";
 import { cn } from "../lib/utils";
 
@@ -22,6 +23,7 @@ import { cn } from "../lib/utils";
 // tested without a session.
 export default function LibraryPage({ teamId }) {
   const isNarrow = useIsNarrow();
+  const refreshTeams = useRefreshTeams();
   const hasRouter = useInRouterContext();
   const fileInputRef = useRef(null);
   const [uploadDialogState, setUploadDialogState] = useState({
@@ -37,6 +39,7 @@ export default function LibraryPage({ teamId }) {
   const {
     totalSongs,
     librarySongs,
+    libraryStatus,
     error,
     clearError,
     isUploading,
@@ -49,8 +52,11 @@ export default function LibraryPage({ teamId }) {
   } = useScores({ teamId });
   const songWeeks = useSongWeeks({ teamId, songId: viewingSong?.song_id ?? null });
 
+  // A re-read that failed leaves the songs, and their number, on screen.
+  const isLibraryKnown = totalSongs > 0 || libraryStatus === "ready";
+
   // The viewer never shares the screen with another dialog. Its backdrop does not
-  // keep the keyboard out of the page behind it, so every opener closes it first.
+  // keep a screen reader out of the page behind it, so every opener closes it first.
   const openUploadDialog = ({ mode = null, file = null, savedScore = null } = {}) => {
     setViewingSong(null);
     setUploadDialogState({
@@ -92,6 +98,13 @@ export default function LibraryPage({ teamId }) {
 
   const handleViewerClose = useCallback(() => setViewingSong(null), []);
 
+  // Placing a song may move the day this team's conti opens on.
+  const handlePlaceSong = async (placement) => {
+    const result = await placeSongOnWeek(placement);
+    if (result?.ok) refreshTeams();
+    return result;
+  };
+
   const handlePlaceRequest = (song) => openUploadDialog({ mode: "library", savedScore: song });
   const handleAddToConti = () => openUploadDialog({ mode: "library" });
   const handleUploadFile = (file) => openUploadDialog({ mode: "pc", file });
@@ -120,7 +133,7 @@ export default function LibraryPage({ teamId }) {
           />
         </TopBarPortal>
       ) : (
-        <HeroSection totalSongs={totalSongs} onUpload={handleAddToConti} />
+        <HeroSection totalSongs={isLibraryKnown ? totalSongs : null} onUpload={handleAddToConti} />
       )}
 
       {error && !isNarrow ? (
@@ -134,6 +147,7 @@ export default function LibraryPage({ teamId }) {
       <SavedScoresCard
         key={teamId}
         scores={librarySongs}
+        status={libraryStatus}
         onViewRequest={handleViewRequest}
         onEditRequest={handleEditRequest}
         onDeleteRequest={handleDeleteRequest}
@@ -200,8 +214,9 @@ export default function LibraryPage({ teamId }) {
         open={uploadDialogState.open}
         onClose={closeUploadDialog}
         onUploadSubmit={uploadSong}
-        onApplySavedScore={placeSongOnWeek}
+        onApplySavedScore={handlePlaceSong}
         savedScores={librarySongs}
+        savedScoresStatus={libraryStatus}
         uploadLoading={isUploading}
         applyLoading={isPlacingSong}
         initialMode={uploadDialogState.mode}

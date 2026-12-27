@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { format } from "date-fns";
 
 import DatePicker from "../../../components/DatePicker";
@@ -6,6 +6,7 @@ import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { startOfToday } from "../../../lib/dates";
+import { useDialogFocus } from "../../../lib/use-dialog-focus";
 import SavedScorePicker from "./saved-score-picker";
 
 function getInitialMode(initialMode) {
@@ -29,6 +30,7 @@ export default function ScoreUploadDialog({
   onUploadSubmit,
   onApplySavedScore,
   savedScores,
+  savedScoresStatus,
   uploadLoading,
   applyLoading,
   initialMode,
@@ -38,12 +40,18 @@ export default function ScoreUploadDialog({
   const [mode, setMode] = useState(getInitialMode(initialMode));
   const [title, setTitle] = useState(() => getInitialTitle(initialFile));
   const [weekOf, setWeekOf] = useState(null);
-  // Uploading files the song in the library only; this places it on a Sunday
+  // Uploading files the song in the library only; this places it on a day
   // in the same step, through the same placement the library uses.
   const [placeNow, setPlaceNow] = useState(false);
   const [file, setFile] = useState(initialFile ?? null);
   const [selectedSongId, setSelectedSongId] = useState(initialSavedScore?.song_id ?? "");
   const [submitError, setSubmitError] = useState("");
+  // Its own flag besides the page's two: between the upload and the placement
+  // that follows it, both of those are off.
+  const [submitting, setSubmitting] = useState(false);
+  const isSubmitting = submitting || uploadLoading || applyLoading;
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef, { open });
   const previewUrl = useMemo(() => {
     if (!file) return "";
     return URL.createObjectURL(file);
@@ -62,24 +70,47 @@ export default function ScoreUploadDialog({
     };
   }, [previewUrl]);
 
+  // Closing mid-submit would not stop it, only hide how it ended.
+  useEffect(() => {
+    if (!open) return undefined;
+    const handleKeyDown = (event) => {
+      // The calendar takes its own Escape first.
+      if (event.key === "Escape" && !event.defaultPrevented && !isSubmitting) onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open, isSubmitting, onClose]);
+
   if (!open) return null;
 
   const selectedSavedScore = savedScores.find((score) => score.song_id === selectedSongId) ?? null;
-  const isSubmitting = uploadLoading || applyLoading;
+  const hasTitle = title.trim() !== "";
   const needsWeek = mode === "library" || placeNow;
+  const canSubmit =
+    !isSubmitting &&
+    (mode === "library" ? Boolean(selectedSongId) : hasTitle && Boolean(file)) &&
+    (!needsWeek || Boolean(weekLabel));
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (!canSubmit) return;
+    setSubmitting(true);
+    try {
+      await submit();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const submit = async () => {
     let result = null;
 
     if (mode === "library") {
-      if (!selectedSongId || !weekLabel) return;
       result = await onApplySavedScore({
         songId: selectedSongId,
         weekOf: weekLabel,
       });
     } else {
-      if (!title || !file || (placeNow && !weekLabel)) return;
       result = await onUploadSubmit({ title, file });
     }
 
@@ -94,7 +125,7 @@ export default function ScoreUploadDialog({
     let placeError = "";
     if (mode === "pc" && placeNow) {
       const placed = await onApplySavedScore({ songId: result.songId, weekOf: weekLabel });
-      placeError = placed?.ok ? "" : placed?.message || "주차에 배치하지 못했습니다.";
+      placeError = placed?.ok ? "" : placed?.message || "날짜에 배치하지 못했습니다.";
     }
 
     onClose();
@@ -109,7 +140,7 @@ export default function ScoreUploadDialog({
     // it failed: retrying the upload would only hit the same-title 409.
     if (placeError) {
       window.alert(
-        `보관함에는 올렸지만 주차에 배치하지 못했습니다: ${placeError} 보관함에서 골라 다시 배치해 주세요.`
+        `보관함에는 올렸지만 날짜에 배치하지 못했습니다: ${placeError} 보관함에서 골라 다시 배치해 주세요.`
       );
       return;
     }
@@ -118,17 +149,27 @@ export default function ScoreUploadDialog({
       mode === "library"
         ? "콘티에 추가했습니다."
         : placeNow
-          ? "보관함에 올리고 주차에 배치했습니다."
+          ? "보관함에 올리고 날짜에 배치했습니다."
           : "보관함에 업로드되었습니다."
     );
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 px-4 py-10 backdrop-blur-sm">
-      <div className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-panel p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 px-4 py-10 backdrop-blur-sm">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="score-upload-title"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-panel p-6 shadow-xl outline-none"
+      >
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted">
+            <p
+              id="score-upload-title"
+              className="text-xs font-medium uppercase tracking-[0.12em] text-muted"
+            >
               {mode === "library" ? "콘티에 곡 추가" : "보관함에 업로드"}
             </p>
             <h2 className="mt-1 text-xl font-semibold text-ink">
@@ -137,7 +178,7 @@ export default function ScoreUploadDialog({
                 : "보관함에 새 악보를 추가하세요"}
             </h2>
           </div>
-          <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          <Button type="button" variant="ghost" size="sm" disabled={isSubmitting} onClick={onClose}>
             닫기
           </Button>
         </div>
@@ -149,6 +190,7 @@ export default function ScoreUploadDialog({
                 <Label>보관함 악보</Label>
                 <SavedScorePicker
                   scores={savedScores}
+                  status={savedScoresStatus}
                   selectedId={selectedSongId}
                   onSelect={setSelectedSongId}
                   onUploadNew={(query) => {
@@ -163,13 +205,13 @@ export default function ScoreUploadDialog({
 
               {selectedSavedScore ? (
                 <div className="rounded-md border border-line bg-panel-2 p-3 text-sm text-ink-2">
-                  최근 주차 {getSavedScoreWeekLabel(selectedSavedScore)} · 사용{" "}
+                  최근 날짜 {getSavedScoreWeekLabel(selectedSavedScore)} · 사용{" "}
                   {selectedSavedScore.use_count}회
                 </div>
               ) : null}
 
               <div className="space-y-2">
-                <Label>주차 선택</Label>
+                <Label>날짜 선택</Label>
                 {/* The server refuses a Sunday already past (422). */}
                 <DatePicker
                   value={weekOf}
@@ -223,19 +265,17 @@ export default function ScoreUploadDialog({
                   checked={placeNow}
                   onChange={(event) => setPlaceNow(event.target.checked)}
                 />
-                업로드 후 바로 주차에 배치
+                업로드 후 바로 날짜에 배치
               </label>
 
               {placeNow ? (
                 <div className="space-y-2">
-                  <Label>주차 선택</Label>
+                  <Label>날짜 선택</Label>
                   {/* Past dates are always a mis-click here: in 140 production
                       uploads every score was filed 1-3 days before its Sunday
                       and none was ever backdated.
 
-                      This week stays reachable — the server files a score under
-                      the Sunday opening the week of whatever day is picked, so
-                      choosing today lands in the current week. */}
+                      The song goes on the very day picked. */}
                   <DatePicker
                     value={weekOf}
                     onChange={setWeekOf}
@@ -253,22 +293,15 @@ export default function ScoreUploadDialog({
           ) : null}
 
           <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="outline" disabled={isSubmitting} onClick={onClose}>
               취소
             </Button>
-            <Button
-              type="submit"
-              disabled={
-                isSubmitting ||
-                (mode === "library" ? !selectedSongId : !title || !file) ||
-                (needsWeek && !weekLabel)
-              }
-            >
+            <Button type="submit" disabled={!canSubmit}>
               {mode === "library"
-                ? applyLoading
+                ? isSubmitting
                   ? "추가 중..."
                   : "콘티에 추가"
-                : uploadLoading
+                : isSubmitting
                   ? "업로드 중..."
                   : "업로드"}
             </Button>

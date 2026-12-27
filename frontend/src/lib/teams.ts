@@ -1,3 +1,5 @@
+import { parseISO } from "date-fns";
+
 // Pure helpers for the team screens: nothing here reads the clock, the network
 // or storage, so each one can be pinned by a plain input/output test.
 
@@ -25,10 +27,17 @@ export function scoresOfWeek<S extends { week_of?: string | null }>(
 }
 
 // Read off the string, not through Date: a Date would shift the day by the
-// viewer's time zone and the label must say the Sunday that was asked for.
+// viewer's time zone and the label must say the day that was asked for.
 export function weekDayLabel(weekOf: string): string {
   const [, month, day] = weekOf.split("-");
   return `${Number(month)}월 ${Number(day)}일`;
+}
+
+const WEEKDAY_LETTERS = ["일", "월", "화", "수", "목", "금", "토"];
+
+/** "2026-12-30" → "12월 30일(수)". The date must be real. */
+export function dayLabel(date: string): string {
+  return `${weekDayLabel(date)}(${WEEKDAY_LETTERS[parseISO(date).getDay()]})`;
 }
 
 // joined_at is stored as UTC without an offset: shown as written.

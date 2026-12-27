@@ -35,7 +35,7 @@ const FIELD_LABELS: Record<string, string> = {
   filename: "파일 이름",
   content_type: "파일 형식",
   file_uri: "파일 주소",
-  week_of: "주차",
+  week_of: "날짜",
   size: "파일 크기",
 };
 
@@ -167,6 +167,17 @@ export async function readApiError(
 ): Promise<ApiError> {
   const payload: unknown = await response.json().catch(() => null);
   return normalizeApiError(payload, response.status, fallback, renderedFields);
+}
+
+export const NETWORK_ERROR_MESSAGE = "네트워크 연결을 확인한 뒤 다시 시도해 주세요.";
+export const UPLOAD_ERROR_MESSAGE = "파일을 올리지 못했습니다. 다시 시도해 주세요.";
+
+/**
+ * What to show for a caught error. This app throws plain Errors that carry their
+ * own sentence; anything else is the browser's ("Failed to fetch") and is not.
+ */
+export function messageOfThrown(error: unknown): string {
+  return error instanceof Error && error.name === "Error" ? error.message : NETWORK_ERROR_MESSAGE;
 }
 
 /** For failures that never reached the server (network down, malformed body). */

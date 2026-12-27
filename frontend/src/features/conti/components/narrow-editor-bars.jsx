@@ -38,7 +38,7 @@ export function EditorTopBar({
       </button>
       <div className="min-w-0 flex-1 px-1">
         <h2 className="truncate text-title font-medium text-ink">{title}</h2>
-        <p className="truncate text-meta text-muted">이 주차에만 적용됩니다.</p>
+        <p className="truncate text-meta text-muted">이 날짜에만 적용됩니다.</p>
       </div>
       <ActionMenu label="편집 메뉴" items={menuItems} disabled={isBusy} />
       <Button type="button" disabled={!canSave} onClick={onSave}>

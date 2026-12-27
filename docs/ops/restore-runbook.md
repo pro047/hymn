@@ -38,6 +38,7 @@ aws rds describe-events --region $R --source-type db-instance --source-identifie
 
 - 같은 서브넷 그룹·보안 그룹이라 운영 EC2(백엔드 컨테이너)에서 바로 닿는다. 로컬에서는 안 닿는다(비공개)
 - 마스터 비밀번호·사용자는 원본과 같다 → 접속 문자열은 운영 `DATABASE_URL` 의 호스트만 바꾼다
+  - 단, 2026-12-27 06:53Z(비밀번호 교체) 이전 시점·스냅샷으로 복원하면 옛 비밀번호일 수 있다 → 접속이 거부되면 임시 인스턴스의 마스터 비밀번호를 `aws rds modify-db-instance` 로 새로 정한다
 
 ### 확인 — 행 수 비교 (읽기 전용)
 

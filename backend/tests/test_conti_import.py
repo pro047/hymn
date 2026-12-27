@@ -28,8 +28,8 @@ from app.services.auth import issue_token_bundle
 from app.services.song import normalize_title
 
 POST_NOT_FOUND = {"detail": "게시글을 찾을 수 없습니다."}
-ORDER_CHANGED = {"detail": "그 사이 주차가 바뀌었습니다. 다시 열어 주세요."}
-PAST_WEEK = "지난 주차에는 악보를 등록할 수 없습니다."
+ORDER_CHANGED = {"detail": "그 사이 날짜가 바뀌었습니다. 다시 열어 주세요."}
+PAST_WEEK = "지난 날짜에는 악보를 등록할 수 없습니다."
 
 _nicknames = (f"ci_{n}" for n in itertools.count())
 
@@ -315,15 +315,16 @@ def test_plan_for_an_empty_week_should_answer_200_with_no_existing_songs(leader,
     }
 
 
-# AC-16: a weekday is read as its Sunday; existing songs come in conti order.
-def test_plan_for_a_weekday_should_answer_for_its_sunday_with_existing_songs_in_order(leader, author):
+# A weekday has a conti of its own; existing songs come in conti order.
+def test_plan_for_a_weekday_should_answer_for_that_day_with_existing_songs_in_order(leader, author):
     # Arrange
+    wednesday = _week(2) + timedelta(days=3)
     a = leader.song("평안")
     b = leader.song("은혜")
-    first = leader.place(b["song_id"], _week(2))
-    second = leader.place(a["song_id"], _week(2))
+    first = leader.place(b["song_id"], wednesday)
+    second = leader.place(a["song_id"], wednesday)
+    leader.place(leader.song("새 노래")["song_id"], _week(2))
     post_id = leader.world.post(author, ["평안", "새 노래", "새노래"])
-    wednesday = _week(2) + timedelta(days=3)
 
     # Act
     response = leader.plan(post_id, wednesday)
@@ -331,14 +332,14 @@ def test_plan_for_a_weekday_should_answer_for_its_sunday_with_existing_songs_in_
     # Assert
     assert response.status_code == 200, response.text
     assert response.json() == {
-        "week_of": _week(2).isoformat(),
+        "week_of": wednesday.isoformat(),
         "existing": [
             {"score_id": first, "title": "은혜", "is_blank": False},
             {"score_id": second, "title": "평안", "is_blank": False},
         ],
         "songs": [
             {"order_no": 1, "title": "평안", "status": "skip"},
-            {"order_no": 2, "title": "새 노래", "status": "blank"},
+            {"order_no": 2, "title": "새 노래", "status": "library"},
             {"order_no": 3, "title": "새노래", "status": "skip"},
         ],
     }
@@ -759,3 +760,19 @@ def test_the_import_routes_should_not_exist_without_a_team_prefix(leader, author
     assert imported.status_code in (404, 405)
     with_team = leader.import_(post_id, _week(2))
     assert with_team.status_code == 200, with_team.text
+
+
+def test_importing_into_a_weekday_should_fill_that_day_and_not_its_sunday(leader, author):
+    # Arrange
+    leader.place(leader.song("주일곡")["song_id"], _week(2))
+    post_id = leader.world.post(author, ["평안", "은혜"])
+    wednesday = _week(2) + timedelta(days=3)
+
+    # Act
+    response = leader.import_(post_id, wednesday)
+
+    # Assert
+    assert response.status_code == 200, response.text
+    assert response.json()["week_of"] == wednesday.isoformat()
+    assert [item["title"] for item in leader.conti_items(wednesday)] == ["평안", "은혜"]
+    assert [item["title"] for item in leader.conti_items(_week(2))] == ["주일곡"]

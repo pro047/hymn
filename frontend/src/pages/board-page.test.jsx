@@ -343,6 +343,18 @@ describe("절기 칩", () => {
     expect(chip(/^성탄절/).getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("0 인 칩은 점만 흐리고 글자는 흐리지 않아야 한다", async () => {
+    boardServer();
+    renderBoard();
+    await vi.waitFor(() => expect(rows()).toHaveLength(2));
+
+    const empty = chip(/^부활절/);
+    expect(empty.className).not.toMatch(/opacity-/);
+    expect(empty.className).toContain("text-muted");
+    expect(empty.querySelector("[aria-hidden]").className).toContain("opacity-45");
+    expect(chip(/^성탄절/).querySelector("[aria-hidden]").className).not.toMatch(/opacity-/);
+  });
+
   // AC-513
   it("AC-513 '성탄절' 을 누르면 season=christmas 로 요청하고 그 칩이 눌린 상태여야 한다", async () => {
     const fetchMock = boardServer();
@@ -977,6 +989,23 @@ describe("내 콘티 올리기 입구", () => {
     }
   );
 
+  // weekday-conti AC-18
+  it("올리기 창의 처음 날은 첫 인도자 팀의 곡 있는 평일이어야 한다", async () => {
+    postingServer({
+      teams: [
+        { ...leaderTeam("m1", "member"), next_conti_date: "2026-12-17" },
+        { ...leaderTeam("t1"), next_conti_date: "2026-12-18" },
+      ],
+    });
+    renderBoard();
+    await vi.waitFor(() => expect(postButton().disabled).toBe(false));
+
+    fireEvent.click(postButton());
+
+    const dialog = await screen.findByRole("dialog", { name: "콘티 올리기" });
+    expect((await within(dialog).findByLabelText("예배일")).value).toBe("2026-12-18");
+  });
+
   // AC-624 — the first week offered is this week's Sunday (2026-12-16 → 2026-12-20).
   it("AC-624 대화상자의 처음 주차는 이번 주 일요일이어야 한다", async () => {
     const fetchMock = postingServer();
@@ -1066,7 +1095,7 @@ describe("올린 뒤 게시판", () => {
   // AC-625 — a refused post leaves the board where it was.
   it("AC-625 올리기가 거절되면 대화상자가 열린 채 게시판 요청이 늘지 않아야 한다", async () => {
     const fetchMock = postingServer({
-      created: () => reply(409, { detail: "그 주차에 등록된 곡이 없습니다." }),
+      created: () => reply(409, { detail: "그 날짜에 등록된 곡이 없습니다." }),
     });
     renderBoard();
     await vi.waitFor(() => expect(rows()).toHaveLength(2));
@@ -1076,7 +1105,7 @@ describe("올린 뒤 게시판", () => {
     await postFromBoard();
 
     expect((await within(postDialog()).findByRole("alert")).textContent).toContain(
-      "그 주차에 등록된 곡이 없습니다."
+      "그 날짜에 등록된 곡이 없습니다."
     );
     await settle();
     expect(listQueries(fetchMock)).toHaveLength(before);
@@ -1397,17 +1426,17 @@ describe("우리 팀 콘티로 가져오기 입구", () => {
     expect(planRequests(fetchMock)).toEqual([]);
   });
 
-  // AC-31 — a weekday in the address is read as that week's Sunday (2027-01-06 → 2027-01-03).
-  it("AC-31 /board?team=t2&week=<평일> 로 열면 팀 선택칸·주차 이동 없이 t2 · 그 주 일요일로 고정돼야 한다", async () => {
+  // AC-31 — a weekday in the address is that very day.
+  it("AC-31 /board?team=t2&week=<평일> 로 열면 팀 선택칸·주차 이동 없이 t2 · 그 날로 고정돼야 한다", async () => {
     const fetchMock = importingServer({ teams: [leaderTeam("t1"), leaderTeam("t2")] });
     renderBoardRoutes("/board?team=t2&week=2027-01-06");
 
     const dialog = await openImport();
 
     expect(within(dialog).queryByRole("combobox", { name: "팀" })).toBeNull();
-    expect(within(dialog).queryByRole("button", { name: "이전 주" })).toBeNull();
-    expect(within(dialog).queryByRole("button", { name: "다음 주" })).toBeNull();
-    expect(planRequests(fetchMock)).toEqual(["t2|p1|2027-01-03"]);
+    expect(within(dialog).queryByRole("button", { name: "이전 콘티" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "다음 콘티" })).toBeNull();
+    expect(planRequests(fetchMock)).toEqual(["t2|p1|2027-01-06"]);
   });
 
   // AC-31 — a team the account does not lead fixes nothing: entrance ①.
@@ -1425,12 +1454,24 @@ describe("우리 팀 콘티로 가져오기 입구", () => {
         .getAllByRole("option")
         .map((option) => option.textContent)
     ).toEqual(["t1 찬양팀 · 작은샘골사랑의교회", "t2 찬양팀 · 작은샘골사랑의교회"]);
-    expect(within(dialog).getByRole("button", { name: "다음 주" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "다음 콘티" })).toBeTruthy();
     expect(planRequests(fetchMock)).toEqual(["t1|p1|2026-12-20"]);
   });
 });
 
 describe("가져온 뒤", () => {
+  // weekday-conti AC-18
+  it("가져오기 창의 처음 날은 첫 인도자 팀의 곡 있는 평일이어야 한다", async () => {
+    const fetchMock = importingServer({
+      teams: [{ ...leaderTeam("t1"), next_conti_date: "2026-12-18" }],
+    });
+    renderBoardRoutes("/board");
+
+    await openImport();
+
+    expect(planRequests(fetchMock)).toEqual(["t1|p1|2026-12-18"]);
+  });
+
   // AC-33 — 확정 C.
   it("AC-33 가져오기에 성공하면 /teams/<팀>/conti/<주차> 로 이동해야 한다", async () => {
     const fetchMock = importingServer();
@@ -1459,13 +1500,13 @@ describe("가져온 뒤", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "가져오기" }));
 
-    expect(await screen.findByText("위치 /teams/t2/conti/2027-01-03")).toBeTruthy();
+    expect(await screen.findByText("위치 /teams/t2/conti/2027-01-06")).toBeTruthy();
   });
 
   // AC-33
   it("AC-33 가져오기가 거절되면 게시판에 남고 대화상자 안에 서버 문구가 보여야 한다", async () => {
     importingServer({
-      imported: () => reply(409, { detail: "그 사이 주차가 바뀌었습니다. 다시 열어 주세요." }),
+      imported: () => reply(409, { detail: "그 사이 날짜가 바뀌었습니다. 다시 열어 주세요." }),
     });
     renderBoardRoutes("/board");
     const dialog = await openImport();
@@ -1473,7 +1514,7 @@ describe("가져온 뒤", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "가져오기" }));
 
     expect((await within(dialog).findByRole("alert")).textContent).toContain(
-      "그 사이 주차가 바뀌었습니다. 다시 열어 주세요."
+      "그 사이 날짜가 바뀌었습니다. 다시 열어 주세요."
     );
     await settle();
     expect(screen.getByRole("dialog")).toBe(dialog);

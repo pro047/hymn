@@ -14,12 +14,13 @@ import PostList from "../features/board/components/post-list";
 import SeasonChips from "../features/board/components/season-chips";
 import { useBoardMonth } from "../features/board/hooks/use-board-month";
 import { useBoardPost } from "../features/board/hooks/use-board-post";
-import { useUpcomingSunday } from "../features/home/hooks/use-upcoming-sunday";
 import { useMyTeams } from "../features/team/hooks/use-my-teams";
+import { useOpeningDay } from "../features/team/hooks/use-opening-day";
 import { alertMessageOf } from "../lib/api-error";
 import { boardMonthLimit, yearMonthOf } from "../lib/board";
 import { importTargetFrom } from "../lib/board-import";
-import { leaderTeams, sundayOnOrBefore, yearMonthOfDate } from "../lib/board-post";
+import { leaderTeams, yearMonthOfDate } from "../lib/board-post";
+import { isRealDate } from "../lib/dates";
 import { useBackToClose } from "../lib/use-back-to-close";
 import { useIsNarrow } from "../lib/use-is-narrow";
 import { cn } from "../lib/utils";
@@ -28,13 +29,13 @@ import { cn } from "../lib/utils";
 function postedFrom(state) {
   const { id, worshipDate } = state?.posted ?? {};
   if (typeof id !== "string" || typeof worshipDate !== "string") return null;
-  return sundayOnOrBefore(worshipDate) === null ? null : { id, worshipDate };
+  return isRealDate(worshipDate) ? { id, worshipDate } : null;
 }
 
 export default function BoardPage() {
   const isNarrow = useIsNarrow();
   const { status: teamsStatus, teams } = useMyTeams();
-  const weekOf = useUpcomingSunday();
+  const openingDayFor = useOpeningDay();
   const [today] = useState(() => yearMonthOf(new Date()));
   const location = useLocation();
   const navigate = useNavigate();
@@ -118,7 +119,7 @@ export default function BoardPage() {
   const canPost = postableTeams.length > 0;
   const handleOpenPost = () => setPosting(true);
   const handleClosePost = () => setPosting(false);
-  // Entrance ② arrives with a team and week in the address; anything that does
+  // Entrance ② arrives with a team and day in the address; anything that does
   // not name a team this account leads is ignored, leaving entrance ①.
   const importFixed = importTargetFrom(
     searchParams,
@@ -183,7 +184,6 @@ export default function BoardPage() {
     <AppShell
       teams={teams}
       teamsStatus={teamsStatus}
-      weekOf={weekOf}
       crumb={isNarrow ? <span className="font-medium text-ink">게시판</span> : wideCrumb}
       actions={isNarrow ? null : wideActions}
       back={isReading ? { label: "목록으로 돌아가기", onBack: handleBackToList } : null}
@@ -208,10 +208,11 @@ export default function BoardPage() {
           </>
         ) : null}
         {isNarrow ? null : <div className="border-b border-line px-3 py-2">{seasonChips}</div>}
+        {/* Short of room, the post gives way first: the list keeps its 280px. */}
         <div
           className={cn(
             "grid min-h-0 flex-1",
-            isNarrow ? "grid-cols-1" : "grid-cols-[minmax(0,1fr)_minmax(0,420px)]"
+            isNarrow ? "grid-cols-1" : "grid-cols-[minmax(280px,1fr)_minmax(0,420px)]"
           )}
         >
           {isReading ? null : (
@@ -254,7 +255,7 @@ export default function BoardPage() {
               <PostDetail
                 {...detail}
                 importTeams={importTeams}
-                importWeekOf={importFixed?.weekOf ?? weekOf}
+                importWeekOf={importFixed?.weekOf ?? openingDayFor(importTeams[0])}
                 importFixed={importFixed}
                 onImported={handleImported}
                 onAct={handleActOnPost}
@@ -266,7 +267,7 @@ export default function BoardPage() {
       {posting && canPost ? (
         <PostContiDialog
           teams={postableTeams}
-          initialWeekOf={weekOf}
+          initialWeekOf={openingDayFor(postableTeams[0])}
           fixed={null}
           onClose={handleClosePost}
           onPosted={handlePosted}

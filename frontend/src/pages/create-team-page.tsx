@@ -54,6 +54,8 @@ export default function CreateTeamPage() {
 
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState<SearchState>({ status: "idle" });
+  // Counts [다시 검색]: the same query is asked again.
+  const [searchTry, setSearchTry] = useState(0);
 
   const [manualName, setManualName] = useState("");
   const [manualAddress, setManualAddress] = useState("");
@@ -86,7 +88,7 @@ export default function CreateTeamPage() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, searchTry]);
 
   const fieldErrors = apiError?.fieldErrors ?? {};
   const alertMessage = alertMessageOf(apiError);
@@ -96,6 +98,17 @@ export default function CreateTeamPage() {
     setChurchName(initialChurchName(picked));
     setApiError(null);
     setStep("details");
+  };
+
+  const handleSearchAgain = () => {
+    setSearch({ status: "idle" });
+    setSearchTry((count) => count + 1);
+  };
+
+  // Back to where the church was picked, with what was typed there.
+  const handlePickAgain = () => {
+    setApiError(null);
+    setStep("pick");
   };
 
   const handlePickExisting = () => {
@@ -205,7 +218,12 @@ export default function CreateTeamPage() {
                   검색 중...
                 </p>
               ) : null}
-              {search.status === "ready" ? (
+              {search.status === "ready" && search.results.length === 0 ? (
+                <p className="text-meta text-muted" role="status">
+                  검색 결과가 없습니다.
+                </p>
+              ) : null}
+              {search.status === "ready" && search.results.length > 0 ? (
                 <ul className="max-h-80 space-y-2 overflow-y-auto">
                   {search.results.map((candidate) => (
                     <li key={candidate.placeId}>
@@ -235,9 +253,19 @@ export default function CreateTeamPage() {
           {(showsSearch && unavailable) || step === "manual" ? (
             <form className="space-y-4" onSubmit={handleManualSubmit} noValidate>
               {unavailable && step !== "manual" ? (
-                <p className="text-sm text-ink-2" role="status">
-                  {UNAVAILABLE_MESSAGE}
-                </p>
+                <div className="space-y-2">
+                  <p className="text-sm text-ink-2" role="status">
+                    {UNAVAILABLE_MESSAGE}
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={handleSearchAgain}
+                  >
+                    다시 검색
+                  </Button>
+                </div>
               ) : null}
               <div className="space-y-2">
                 <Label htmlFor="manual-church-name" className="text-sm text-ink-2">
@@ -339,6 +367,15 @@ export default function CreateTeamPage() {
               ) : null}
               <Button type="submit" className="w-full" disabled={isSubmitting}>
                 {isSubmitting ? "만드는 중..." : "팀 만들기"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                disabled={isSubmitting}
+                onClick={handlePickAgain}
+              >
+                교회 다시 고르기
               </Button>
             </form>
           ) : null}

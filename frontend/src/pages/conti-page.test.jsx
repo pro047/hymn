@@ -182,6 +182,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   localStorage.clear();
@@ -631,11 +632,11 @@ describe("PDF 내려받기", () => {
     expect(saveBlobAsFile.mock.calls).toEqual([[PDF_BLOB, "conti-2026-09-13.pdf"]]);
   });
 
-  it("주소가 주중 날짜여도 파일명은 응답의 일요일이어야 한다", async () => {
-    // Arrange — the server normalizes 2026-09-09 (a Wednesday) to that week's
-    // Sunday and prints the Sunday's PDF. A filename built from the URL would
-    // label it with a day the file never mentions.
-    const calls = mockApi({ conti: { body: contiOf([[A, B], [C_WITH_FILE]], "2026-09-13") } });
+  it("주소가 평일이면 제목 · 요청 · 파일명이 모두 그 날이어야 한다", async () => {
+    // Arrange — 2026-09-09 is a Wednesday with a conti of its own. The clock is
+    // pinned because the title names the year once it is not this year.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 8, 9, 12) });
+    const calls = mockApi({ conti: { body: contiOf([[A, B], [C_WITH_FILE]], "2026-09-09") } });
     renderConti("/teams/t1/conti/2026-09-09");
     await waitForLoaded();
 
@@ -644,11 +645,9 @@ describe("PDF 내려받기", () => {
 
     // Assert
     await waitFor(() => expect(saveBlobAsFile).toHaveBeenCalled());
-    expect(saveBlobAsFile.mock.calls[0][1]).toBe("conti-2026-09-13.pdf");
-    // The request itself still carries the URL's date — normalizing is the
-    // server's job and doing it twice would be a second source of truth.
+    expect(saveBlobAsFile.mock.calls[0][1]).toBe("conti-2026-09-09.pdf");
     expect(calls.find((call) => call.url.endsWith("/pdf")).url).toContain("/weeks/2026-09-09/pdf");
-    expect(screen.getByRole("heading", { name: "2026-09-13 콘티" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "9월 9일(수) 콘티" })).toBeTruthy();
   });
 
   it("만드는 동안 버튼이 잠기고 진행 중임을 알려야 한다", async () => {
@@ -1248,7 +1247,7 @@ describe("빈 자리 악보 올리기", () => {
 
     // Assert
     const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toContain("S3 업로드에 실패했습니다.");
+    expect(alert.textContent).toContain("파일을 올리지 못했습니다. 다시 시도해 주세요.");
     expect(requestLine(calls)).toEqual([
       ["GET", API_PATHS.teamWeekConti("t1", WEEK)],
       ["POST", API_PATHS.teamSongFile("t1", "g1")],
@@ -1310,7 +1309,7 @@ describe("곡 삭제", () => {
 
     const dialog = await askToRemove();
 
-    expect(dialog.getByText(/「은혜」.*이 주 콘티에서 삭제할까요\?/)).toBeTruthy();
+    expect(dialog.getByText(/「은혜」.*이 날 콘티에서 삭제할까요\?/)).toBeTruthy();
     expect(deletes(calls)).toEqual([]);
   });
 
@@ -1388,5 +1387,60 @@ describe("곡 삭제", () => {
     fireEvent.click(screen.getByRole("button", { name: "주차이동" }));
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+});
+
+describe("저장한 뒤 콘티를 다시 읽지 못하면", () => {
+  it("악보는 올렸지만 화면을 새로 불러오지 못했다고 알려야 한다", async () => {
+    mockUploadApi({ conti: [{ body: contiOf([[A_LINKED, BLANK_G]]) }, { status: 500 }] });
+    renderConti();
+    await waitForLoaded();
+
+    fireEvent.change(fileInputOf("주의 은혜라"), { target: { files: [pngFile()] } });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("저장했지만 화면을 새로 불러오지 못했습니다.");
+    expect(alert.textContent).not.toContain("올리지 못했습니다");
+  });
+});
+
+it("빈 칸 두 개를 함께 올리면 두 칸의 올리기 버튼이 모두 잠겨야 한다", async () => {
+  mockUploadApi({
+    conti: [{ body: contiOf([[A_LINKED, BLANK_G], [ORPHAN_BLANK]]) }],
+    sign: { pending: true },
+  });
+  renderConti();
+  await waitForLoaded();
+
+  fireEvent.change(fileInputOf("주의 은혜라"), { target: { files: [pngFile()] } });
+  fireEvent.change(fileInputOf("나의 하나님"), { target: { files: [pngFile()] } });
+
+  await waitFor(() => expect(uploadButton("나의 하나님").disabled).toBe(true));
+  expect(uploadButton("주의 은혜라").disabled).toBe(true);
+});
+
+describe("지난 날짜의 곡 삭제 확인", () => {
+  const PAST = "지난 날짜라 다시 넣을 수 없습니다.";
+  // A Wednesday: this week opened on Sunday 2026-12-20.
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 23, 12) }));
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["2026-12-19", true],
+    ["2026-12-20", false],
+    ["2026-12-22", false],
+    ["2026-12-27", false],
+  ])("%s 이면 다시 넣을 수 없다는 말이 %s 여야 한다", async (day, warned) => {
+    mockApi();
+    renderConti(`/teams/t1/conti/${day}`);
+    await waitForLoaded();
+
+    fireEvent.click(screen.getByRole("button", { name: "은혜 삭제" }));
+
+    const question =
+      "「은혜」 곡을 이 날 콘티에서 삭제할까요? 이 날에 그린 표시도 함께 지워집니다.";
+    expect(screen.getByRole("dialog").querySelector("p").textContent).toBe(
+      warned ? `${question} ${PAST}` : question
+    );
   });
 });

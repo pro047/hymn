@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { apiFetch } from "../../../api/client";
 import { API_PATHS } from "../../../api/paths";
-import { alertMessageOf, readApiError } from "../../../lib/api-error";
+import { alertMessageOf, readApiError, UPLOAD_ERROR_MESSAGE } from "../../../lib/api-error";
 import { blankUploadTarget } from "../../../lib/blank-score";
 import { uploadSizeError } from "../../../lib/upload-size";
 
@@ -49,7 +49,7 @@ export function useBlankUpload(teamId) {
         headers: { "Content-Type": file.type || "application/octet-stream" },
         body: file,
       });
-      if (!uploaded.ok) return { ok: false, message: "S3 업로드에 실패했습니다." };
+      if (!uploaded.ok) return { ok: false, message: UPLOAD_ERROR_MESSAGE };
 
       const patched = await apiFetch(patchPath, {
         method: "PATCH",

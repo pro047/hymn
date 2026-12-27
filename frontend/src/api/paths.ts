@@ -24,14 +24,14 @@ export const API_PATHS = {
   // the week moves onto the new sheet only when the PUT above follows.
   teamScoreEditedFile: (teamId: string, scoreId: string) =>
     `${teamBase(teamId)}/scores/${scoreId}/edited-file`,
-  // The library: every song of the team. POST files a song with no Sunday; a
-  // Sunday gets one only through teamSongUsages.
+  // The library: every song of the team. POST files a song with no day; a
+  // conti gets one only through teamSongUsages.
   teamSongs: (teamId: string) => `${teamBase(teamId)}/songs`,
   // PATCH target for a library song: renames it and/or moves it onto a new file.
   teamSong: (teamId: string, songId: string) => `${teamBase(teamId)}/songs/${songId}`,
   // Signs a PUT for a song's replacement file. Writes nothing, like teamScoreFile.
   teamSongFile: (teamId: string, songId: string) => `${teamBase(teamId)}/songs/${songId}/file`,
-  // POST places the song on a Sunday; GET answers the Sundays it was sung on.
+  // POST places the song on a day; GET answers the days it was sung on.
   teamSongUsages: (teamId: string, songId: string) => `${teamBase(teamId)}/songs/${songId}/usages`,
   // The address goes in the query string, so it must be escaped: `+` and `&` are
   // legal in a local part and would otherwise be read as syntax.

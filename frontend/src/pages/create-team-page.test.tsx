@@ -262,3 +262,45 @@ describe("팀 만들기 — 팀이 있는 계정", () => {
     expect(await screen.findByLabelText("교회 이름 검색")).toBeTruthy();
   });
 });
+
+describe("팀 만들기 — 되돌아가기", () => {
+  it("검색이 한 번 실패해도 [다시 검색] 으로 검색창에 돌아가 같은 말로 다시 찾아야 한다", async () => {
+    searchReply = { status: 500, body: {} };
+    mockServer();
+    renderCreateTeam();
+    await searchFor("사랑");
+    const again = await screen.findByRole("button", { name: "다시 검색" }, { timeout: 2000 });
+    searchReply = { status: 200, body: { available: true, results: [KAKAO_RESULT] } };
+
+    fireEvent.click(again);
+
+    expect((screen.getByLabelText("교회 이름 검색") as HTMLInputElement).value).toBe("사랑");
+    expect(
+      await screen.findByRole("button", { name: /사랑의교회/ }, { timeout: 2000 })
+    ).toBeTruthy();
+    expect(searchQueries).toEqual(["사랑", "사랑"]);
+  });
+
+  it("검색 결과가 0건이면 없다고 알려야 한다", async () => {
+    mockServer();
+    renderCreateTeam();
+
+    await searchFor("없는교회");
+
+    expect(await screen.findByText("검색 결과가 없습니다.", {}, { timeout: 2000 })).toBeTruthy();
+  });
+
+  it("이름 입력 단계에서 [교회 다시 고르기] 를 누르면 검색 결과로 돌아가야 한다", async () => {
+    searchReply = { status: 200, body: { available: true, results: [KAKAO_RESULT] } };
+    mockServer();
+    renderCreateTeam();
+    await searchFor("사랑");
+    fireEvent.click(await screen.findByRole("button", { name: /사랑의교회/ }, { timeout: 2000 }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "교회 다시 고르기" }));
+
+    expect(screen.getByLabelText("교회 이름 검색")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /사랑의교회/ })).toBeTruthy();
+    expect(screen.queryByLabelText("팀 이름")).toBeNull();
+  });
+});

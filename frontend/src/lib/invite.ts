@@ -15,6 +15,11 @@ export function inviteCodeFromSearch(search: string): string | null {
   return parseInviteCode(new URLSearchParams(search).get(INVITE_QUERY_KEY));
 }
 
+/** The code of an invite link's own path (/join/<code>), or null anywhere else. */
+export function inviteCodeFromPath(pathname: string): string | null {
+  return parseInviteCode(/^\/join\/([^/]+)\/?$/i.exec(pathname)?.[1]);
+}
+
 export function withInvite(path: "/login" | "/signup", code: string | null): string {
   return code ? `${path}?${INVITE_QUERY_KEY}=${code}` : path;
 }

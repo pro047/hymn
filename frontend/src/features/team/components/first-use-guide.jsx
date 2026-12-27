@@ -5,10 +5,10 @@ import { teamPaths } from "../../../lib/teams";
 import { useTeamUsageCount } from "../hooks/use-team-usage-count";
 
 // W09. Shown from the team's data alone, so there is nothing to dismiss or
-// remember: the first song put on a Sunday retires it. Who sees it is the
+// remember: the first song put on a day retires it. Who sees it is the
 // route's business.
-export default function FirstUseGuide({ teamId }) {
-  const { status, count } = useTeamUsageCount(teamId);
+export default function FirstUseGuide({ teamId, day, onFiledDays }) {
+  const { status, count } = useTeamUsageCount(teamId, { day, onFiledDays });
 
   if (status !== "ready" || count !== 0) return null;
 

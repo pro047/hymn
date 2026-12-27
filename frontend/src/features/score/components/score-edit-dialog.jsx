@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
+import { useDialogFocus } from "../../../lib/use-dialog-focus";
 
 export default function ScoreEditDialog({ open, score, onClose, onSubmit, loading }) {
   // Seeded once per mount, and the page keys this dialog on the score id — with
@@ -14,6 +15,20 @@ export default function ScoreEditDialog({ open, score, onClose, onSubmit, loadin
   // The page's own alert sits in normal flow, behind this dialog's fixed
   // backdrop, so a failure has to be told here or it is never read.
   const [previewFailed, setPreviewFailed] = useState(false);
+
+  const isShown = Boolean(open && score);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef, { open: isShown });
+
+  // Not mid-save, like the two buttons below.
+  useEffect(() => {
+    if (!isShown) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape" && !loading) onClose();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isShown, loading, onClose]);
 
   const objectUrl = useMemo(() => {
     if (!file) return "";
@@ -28,7 +43,7 @@ export default function ScoreEditDialog({ open, score, onClose, onSubmit, loadin
     };
   }, [objectUrl]);
 
-  if (!open || !score) return null;
+  if (!isShown) return null;
 
   // A presigned GET when the score has an s3 key, and the stored URL otherwise
   // — old rows predate the key scheme and resolve to download_url=null.
@@ -58,11 +73,23 @@ export default function ScoreEditDialog({ open, score, onClose, onSubmit, loadin
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 px-4 py-10 backdrop-blur-sm">
-      <div className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-panel p-6 shadow-xl">
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/40 px-4 py-10 backdrop-blur-sm">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="score-edit-title"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-xl rounded-2xl border border-line bg-panel p-6 shadow-xl outline-none"
+      >
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium uppercase tracking-[0.12em] text-muted">악보 수정</p>
+            <p
+              id="score-edit-title"
+              className="text-xs font-medium uppercase tracking-[0.12em] text-muted"
+            >
+              악보 수정
+            </p>
             <h2 className="mt-1 text-xl font-semibold text-ink">제목과 악보 이미지를 바꿉니다</h2>
           </div>
           {/* Disabled mid-save, like 취소 below. Closing only unmounts this

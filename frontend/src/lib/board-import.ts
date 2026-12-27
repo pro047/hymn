@@ -1,5 +1,5 @@
 import type { ImportPlan } from "../api/board";
-import { sundayOnOrBefore } from "./board-post";
+import { isRealDate } from "./dates";
 
 export type ImportRow =
   | { kind: "existing"; scoreId: string; title: string }
@@ -61,7 +61,7 @@ export function canImport(state: {
   return state.planStatus === "ready" && state.importableCount > 0 && !state.submitting;
 }
 
-/** The team and week the board's address fixes, or null when it names none this account leads. */
+/** The team and day the board's address fixes, or null when it names none this account leads. */
 export function importTargetFrom(
   search: URLSearchParams,
   leaderTeamIds: string[]
@@ -69,6 +69,5 @@ export function importTargetFrom(
   const teamId = search.get("team");
   const week = search.get("week");
   if (!teamId || !week || !leaderTeamIds.includes(teamId)) return null;
-  const weekOf = sundayOnOrBefore(week);
-  return weekOf === null ? null : { teamId, weekOf };
+  return isRealDate(week) ? { teamId, weekOf: week } : null;
 }

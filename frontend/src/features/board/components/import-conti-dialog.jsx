@@ -1,8 +1,10 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { parseISO } from "date-fns";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { importContiPost } from "../../../api/board";
+import DatePicker from "../../../components/DatePicker";
 import { Alert, AlertDescription } from "../../../components/ui/alert";
 import { Button } from "../../../components/ui/button";
 import { alertMessageOf } from "../../../lib/api-error";
@@ -14,8 +16,12 @@ import {
   skippedCount,
   toImportBody,
 } from "../../../lib/board-import";
-import { shiftWeek } from "../../../lib/board-post";
+import { neighborDays } from "../../../lib/conti-days";
+import { startOfToday, todayOf } from "../../../lib/dates";
 import { weekDayLabel } from "../../../lib/teams";
+import { useDialogFocus } from "../../../lib/use-dialog-focus";
+import { useFiledDays } from "../../team/hooks/use-filed-days";
+import { useOpeningDay } from "../../team/hooks/use-opening-day";
 import { useImportPlan } from "../hooks/use-import-plan";
 
 function ErrorAlert({ message }) {
@@ -41,7 +47,10 @@ export default function ImportContiDialog({
   const teamId = fixed ? fixed.teamId : pickedTeamId;
   const weekOf = fixed ? fixed.weekOf : pickedWeekOf;
   const team = teams.find((candidate) => candidate.id === teamId);
+  const openingDayFor = useOpeningDay();
+  const filedDays = useFiledDays(fixed ? null : teamId, weekOf);
   const { status, plan, error } = useImportPlan(teamId, postId, weekOf);
+  const neighbors = neighborDays(weekOf, filedDays);
 
   // The rows are the plan's initial order until the first move; a new plan
   // (another team or week) is a new list, so an old arrangement never carries.
@@ -54,12 +63,15 @@ export default function ImportContiDialog({
   const submittingRef = useRef(false);
   const dragFromRef = useRef(null);
   const pressedOnBackdropRef = useRef(false);
+  const dialogRef = useRef(null);
+  useDialogFocus(dialogRef);
 
   // While the import is in flight nothing closes the dialog: its answer would
   // have nowhere to show.
   useEffect(() => {
     const handleKeyDown = (event) => {
-      if (event.key === "Escape" && !submitting) onClose();
+      // The calendar takes its own Escape first.
+      if (event.key === "Escape" && !event.defaultPrevented && !submitting) onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -76,13 +88,15 @@ export default function ImportContiDialog({
   };
 
   const handleSelectTeam = (event) => {
-    setPickedTeamId(event.target.value);
+    const nextTeam = teams.find((candidate) => candidate.id === event.target.value);
+    setPickedTeamId(nextTeam.id);
+    handlePickDay(openingDayFor(nextTeam));
+  };
+  const handlePickDay = (nextWeekOf) => {
+    setPickedWeekOf(nextWeekOf);
     setErrorMessage("");
   };
-  const handleStepWeek = (weeks) => {
-    setPickedWeekOf(shiftWeek(weekOf, weeks));
-    setErrorMessage("");
-  };
+  const handlePickDate = (date) => handlePickDay(todayOf(date));
   const handleMove = (from, to) => {
     const next = moveImportRow(rows, from, to);
     if (next !== rows) setArranged({ plan, rows: next });
@@ -130,10 +144,12 @@ export default function ImportContiDialog({
       onClick={handleBackdropClick}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="import-conti-title"
-        className="mx-auto w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-xl"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-md rounded-2xl border border-line bg-panel p-6 shadow-xl outline-none"
       >
         <div className="mb-4 flex items-center justify-between gap-4">
           <h2 id="import-conti-title" className="text-xl font-semibold text-ink">
@@ -169,22 +185,34 @@ export default function ImportContiDialog({
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="이전 주"
+                aria-label="이전 콘티"
                 disabled={submitting}
-                onClick={() => handleStepWeek(-1)}
+                onClick={() => handlePickDay(neighbors.previous)}
               >
                 <ChevronLeft strokeWidth={1.5} />
               </Button>
             )}
-            <span className="text-ink">{weekDayLabel(weekOf)}</span>
+            {fixed ? (
+              <span className="text-ink">{weekDayLabel(weekOf)}</span>
+            ) : (
+              // The arrows stop only where there is a conti or a Sunday.
+              <div className="min-w-0 flex-1">
+                <DatePicker
+                  value={parseISO(weekOf)}
+                  onChange={handlePickDate}
+                  disabled={{ before: startOfToday() }}
+                  locked={submitting}
+                />
+              </div>
+            )}
             {fixed ? null : (
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
-                aria-label="다음 주"
+                aria-label="다음 콘티"
                 disabled={submitting}
-                onClick={() => handleStepWeek(1)}
+                onClick={() => handlePickDay(neighbors.next)}
               >
                 <ChevronRight strokeWidth={1.5} />
               </Button>

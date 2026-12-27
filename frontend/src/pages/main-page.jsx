@@ -3,13 +3,13 @@ import { Link, Navigate } from "react-router-dom";
 import AppShell from "../components/app-shell";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
-import { useUpcomingSunday } from "../features/home/hooks/use-upcoming-sunday";
 import { useMyTeams } from "../features/team/hooks/use-my-teams";
+import { useOpeningDay } from "../features/team/hooks/use-opening-day";
 import { useWeekScores } from "../features/team/hooks/use-week-scores";
 import { alertMessageOf } from "../lib/api-error";
 import { rememberedTeamId } from "../lib/last-team";
 import { pickTabTeam } from "../lib/mobile-nav";
-import { roleLabel, teamPaths, weekDayLabel } from "../lib/teams";
+import { dayLabel, roleLabel, teamPaths } from "../lib/teams";
 import { useIsNarrow } from "../lib/use-is-narrow";
 
 // The whole card is one link and holds no button: a button inside an anchor
@@ -29,7 +29,7 @@ function TeamCard({ team, weekOf }) {
         </span>
       </div>
       <p className="mt-1 text-xs text-muted">
-        {team.churchName} · 이번 주 {weekDayLabel(weekOf)}
+        {team.churchName} · {dayLabel(weekOf)}
       </p>
       {status === "ready" && scores.length > 0 ? (
         <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-ink-2">
@@ -81,19 +81,19 @@ function NoTeam({ isNarrow }) {
 
 export default function MainPage() {
   const { status, teams, error } = useMyTeams();
-  const weekOf = useUpcomingSunday();
+  const openingDayFor = useOpeningDay();
   const isNarrow = useIsNarrow();
 
   // Below md the tabs do what the cards do, so the first screen is the conti
   // itself. Replaced, or Back would land here and be sent forward again.
   const firstTeam = isNarrow ? pickTabTeam(teams, null, rememberedTeamId()) : null;
-  if (firstTeam) return <Navigate to={teamPaths.conti(firstTeam.id, weekOf)} replace />;
+  if (firstTeam)
+    return <Navigate to={teamPaths.conti(firstTeam.id, openingDayFor(firstTeam))} replace />;
 
   return (
     <AppShell
       teams={teams}
       teamsStatus={status}
-      weekOf={weekOf}
       crumb={<span className="font-medium text-ink">메인</span>}
     >
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6">
@@ -106,7 +106,7 @@ export default function MainPage() {
         ) : null}
         {status === "ready" && teams.length === 0 ? <NoTeam isNarrow={isNarrow} /> : null}
         {teams.map((team) => (
-          <TeamCard key={team.id} team={team} weekOf={weekOf} />
+          <TeamCard key={team.id} team={team} weekOf={openingDayFor(team)} />
         ))}
       </div>
     </AppShell>

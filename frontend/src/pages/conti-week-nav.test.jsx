@@ -20,6 +20,8 @@ const WEEK = "2026-12-20";
 const NEXT = "2026-12-27";
 const TITLES = { [PREV]: "지난주곡", [WEEK]: "이번주곡", [NEXT]: "다음주곡" };
 
+const HEADINGS = { [WEEK]: "12월 20일(일) 콘티", [NEXT]: "12월 27일(일) 콘티" };
+
 const song = (weekOf, extra = {}) => ({
   score_id: `s-${weekOf}`,
   title: TITLES[weekOf],
@@ -112,7 +114,8 @@ function renderAt(Screen, week, history = []) {
 }
 
 const link = (name) => screen.queryByRole("link", { name });
-const hrefs = () => ["이전 주", "다음 주"].map((name) => link(name)?.getAttribute("href") ?? null);
+const hrefs = () =>
+  ["이전 콘티", "다음 콘티"].map((name) => link(name)?.getAttribute("href") ?? null);
 const pathOf = (week) => `/teams/t1/conti/${week}`;
 const go = (name) => fireEvent.click(link(name));
 const goBack = () => fireEvent.click(screen.getByTestId("back"));
@@ -138,7 +141,7 @@ describe.each([
   ["인도자", ContiPage],
   ["팀원", MemberRoute],
 ])("%s 화면의 주차 이동", (role, Screen) => {
-  it("제목 왼쪽에 이전 주, 오른쪽에 다음 주 링크가 있어야 한다 AC-1 AC-2", async () => {
+  it("제목 왼쪽에 이전 콘티, 오른쪽에 다음 콘티 링크가 있어야 한다 AC-1 AC-2", async () => {
     // Arrange & Act
     renderAt(Screen, WEEK);
     await findSong(WEEK);
@@ -146,16 +149,16 @@ describe.each([
     // Assert
     expect(hrefs()).toEqual([pathOf(PREV), pathOf(NEXT)]);
     const heading = screen.getByRole("heading", { level: 1 });
-    expect(heading.textContent).toBe(`${WEEK} 콘티`);
-    expect(heading.previousElementSibling).toBe(link("이전 주"));
-    expect(heading.nextElementSibling).toBe(link("다음 주"));
+    expect(heading.textContent).toBe(HEADINGS[WEEK]);
+    expect(heading.previousElementSibling).toBe(link("이전 콘티"));
+    expect(heading.nextElementSibling).toBe(link("다음 콘티"));
     if (role === "팀원") expect(screen.queryAllByRole("button")).toHaveLength(0);
   });
 
   it.each([
     ["2026-12-27", "2026-12-20", "2027-01-03"],
     ["2027-01-03", "2026-12-27", "2027-01-10"],
-    ["2026-12-23", "2026-12-13", "2026-12-27"],
+    ["2026-12-23", "2026-12-20", "2026-12-27"],
   ])("주소가 %s 이면 앞뒤 주는 %s · %s 여야 한다 AC-3 AC-5", async (week, prev, next) => {
     // Arrange & Act
     renderAt(Screen, week);
@@ -171,11 +174,11 @@ describe.each([
     await findSong(WEEK);
 
     // Act & Assert
-    go("다음 주");
+    go("다음 콘티");
     await findSong(NEXT);
     expect([address(), title(), shownSongs()]).toEqual([
       pathOf(NEXT),
-      `${NEXT} 콘티`,
+      HEADINGS[NEXT],
       [TITLES[NEXT]],
     ]);
 
@@ -183,7 +186,7 @@ describe.each([
     await findSong(WEEK);
     expect([address(), title(), shownSongs()]).toEqual([
       pathOf(WEEK),
-      `${WEEK} 콘티`,
+      HEADINGS[WEEK],
       [TITLES[WEEK]],
     ]);
   });
@@ -192,14 +195,14 @@ describe.each([
     // Arrange
     renderAt(Screen, WEEK);
     await findSong(WEEK);
-    link("다음 주").focus();
+    link("다음 콘티").focus();
 
     // Act
-    go("다음 주");
+    go("다음 콘티");
     await findSong(NEXT);
 
     // Assert
-    expect(document.activeElement).toBe(link("다음 주"));
+    expect(document.activeElement).toBe(link("다음 콘티"));
   });
 
   it.each(["abc", "2026-02-30"])(
@@ -258,14 +261,14 @@ describe("늦게 온 앞 주차 응답", () => {
     renderAt(ContiPage, PREV);
 
     // Act
-    go("다음 주");
-    go("다음 주");
+    go("다음 콘티");
+    go("다음 콘티");
     await findSong(NEXT);
     await answer(held[WEEK], replyOf(200, contiOf(WEEK)));
     await answer(held[PREV], replyOf(200, contiOf(PREV)));
 
     // Assert
-    expect([title(), shownSongs()]).toEqual([`${NEXT} 콘티`, [TITLES[NEXT]]]);
+    expect([title(), shownSongs()]).toEqual([HEADINGS[NEXT], [TITLES[NEXT]]]);
   });
 
   it("응답 본문을 읽는 사이에 옮겨도 앞 주차의 곡을 그리지 않아야 한다 AC-8", async () => {
@@ -277,12 +280,12 @@ describe("늦게 온 앞 주차 응답", () => {
     await waitFor(() => expect(json).toHaveBeenCalled());
 
     // Act
-    go("다음 주");
+    go("다음 콘티");
     await findSong(NEXT);
     await answer(body, contiOf(WEEK));
 
     // Assert
-    expect([title(), shownSongs()]).toEqual([`${NEXT} 콘티`, [TITLES[NEXT]]]);
+    expect([title(), shownSongs()]).toEqual([HEADINGS[NEXT], [TITLES[NEXT]]]);
   });
 
   it("팀원이 연속으로 옮기면 마지막 주차의 곡만 보여야 한다 AC-8", async () => {
@@ -293,15 +296,15 @@ describe("늦게 온 앞 주차 응답", () => {
     renderAt(MemberRoute, PREV);
 
     // Act
-    go("다음 주");
-    go("다음 주");
+    go("다음 콘티");
+    go("다음 콘티");
     await answer(held[2], replyOf(200, SCORES));
     await answer(held[1], replyOf(200, SCORES));
     await answer(held[0], replyOf(200, SCORES));
 
     // Assert
     expect(count).toBe(3);
-    expect([title(), shownSongs()]).toEqual([`${NEXT} 콘티`, [TITLES[NEXT]]]);
+    expect([title(), shownSongs()]).toEqual([HEADINGS[NEXT], [TITLES[NEXT]]]);
   });
 });
 
@@ -329,7 +332,7 @@ describe("악보 올리기 오류", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("이미지 파일만");
 
     // Act & Assert
-    go("다음 주");
+    go("다음 콘티");
     await findSong(NEXT);
     expect(screen.queryByRole("alert")).toBeNull();
     goBack();
@@ -346,7 +349,7 @@ describe("악보 올리기 오류", () => {
     await waitFor(() => expect(calls.some((call) => call.method === "POST")).toBe(true));
 
     // Act
-    go("다음 주");
+    go("다음 콘티");
     await findSong(NEXT);
     await answer(sign, REFUSED);
 
@@ -364,7 +367,7 @@ describe("PDF 를 만드는 중에 옮기기", () => {
     await findSong(WEEK);
     fireEvent.click(button("PDF 내려받기"));
     expect(button("PDF 만드는 중…").disabled).toBe(true);
-    go("다음 주");
+    go("다음 콘티");
     await findSong(NEXT);
     return pdf;
   }
@@ -414,7 +417,7 @@ describe("순서를 저장하는 중에 옮기기", () => {
     expect(button(`${TITLES[WEEK]} 아래로`).disabled).toBe(true);
 
     // Act
-    go("다음 주");
+    go("다음 콘티");
     await findSong(NEXT);
     expect(button(`${TITLES[NEXT]} 아래로`).disabled).toBe(false);
     fireEvent.click(button(`${TITLES[NEXT]} 아래로`));

@@ -15,8 +15,7 @@ function filenameFromResponse(response) {
   return match ? match[1] : null;
 }
 
-export function useConti(teamId, weekOfParam) {
-  const [weekOf, setWeekOf] = useState(weekOfParam);
+export function useConti(teamId, weekOfParam, { onSongRemoved } = {}) {
   const [pages, setPages] = useState(null);
   const [slotRatio, setSlotRatio] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -43,10 +42,9 @@ export function useConti(teamId, weekOfParam) {
   }, [weekKey]);
 
   // Every response that carries a whole conti lands here — the initial GET,
-  // the reorder PATCH, and refresh below. Three copies of "which three fields
+  // the reorder PATCH, and refresh below. Three copies of "which fields
   // does a conti response set" would be three places to forget one.
   const applyConti = useCallback((data) => {
-    setWeekOf(data.week_of);
     setSlotRatio(data.slot_ratio);
     setPages(data.pages);
   }, []);
@@ -60,7 +58,6 @@ export function useConti(teamId, weekOfParam) {
     // reordering week A believing it is week B.
     setPages(null);
     setSlotRatio(null);
-    setWeekOf(weekOfParam);
     setError("");
     setNotFound(false);
     apiFetch(API_PATHS.teamWeekConti(teamId, weekOfParam))
@@ -188,6 +185,14 @@ export function useConti(teamId, weekOfParam) {
     }
   }, [teamId, weekOfParam, weekKey, applyConti]);
 
+  /** `refresh` after a change that is already saved: only the re-read can fail. */
+  const refreshAfterSave = useCallback(async () => {
+    setError("");
+    const refreshed = await refresh();
+    if (refreshed || currentWeekRef.current !== weekKey) return;
+    setError("저장했지만 화면을 새로 불러오지 못했습니다.");
+  }, [refresh, weekKey]);
+
   /** Takes one song off this week. The library keeps its own copy.
    *
    * Locks the week like a save does: a reorder sent beside it would name a song
@@ -208,6 +213,7 @@ export function useConti(teamId, weekOfParam) {
           setError(alertMessageOf(apiError));
           return;
         }
+        onSongRemoved?.();
         // Read back rather than dropped from `pages`: the server decides where
         // the pages break without it.
         const refreshed = await refresh();
@@ -220,7 +226,7 @@ export function useConti(teamId, weekOfParam) {
         setSavingWeeks((weeks) => weeks.filter((key) => key !== weekKey));
       }
     },
-    [teamId, weekKey, isSaving, refresh]
+    [teamId, weekKey, isSaving, refresh, onSongRemoved]
   );
 
   const downloadPdf = useCallback(async () => {
@@ -235,24 +241,19 @@ export function useConti(teamId, weekOfParam) {
         return;
       }
       const blob = await response.blob();
-      // The server's own name first: `weekOf` starts out as the URL param and
-      // is only corrected once the conti GET succeeds, so a failed (or still
-      // pending) GET beside a successful PDF would otherwise save a Wednesday
-      // name for a Sunday file. Content-Disposition carries the normalized
-      // week (routes/conti.py:60); the state value is the fallback.
-      saveBlobAsFile(blob, filenameFromResponse(response) ?? `conti-${weekOf}.pdf`);
+      // The server's own name first; the address's day is the fallback.
+      saveBlobAsFile(blob, filenameFromResponse(response) ?? `conti-${weekOfParam}.pdf`);
     } catch {
       if (currentWeekRef.current !== weekKey) return;
       setError(alertMessageOf(toFormError(NETWORK_ERROR_MESSAGE)));
     } finally {
       setDownloadingWeeks((weeks) => weeks.filter((key) => key !== weekKey));
     }
-  }, [teamId, weekOfParam, weekKey, weekOf]);
+  }, [teamId, weekOfParam, weekKey]);
 
   const clearError = useCallback(() => setError(""), []);
 
   return {
-    weekOf,
     pages,
     slotRatio,
     isLoading,
@@ -265,6 +266,6 @@ export function useConti(teamId, weekOfParam) {
     splitPage,
     removeSong,
     downloadPdf,
-    refresh,
+    refreshAfterSave,
   };
 }

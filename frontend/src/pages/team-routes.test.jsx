@@ -11,6 +11,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 
 import App from "../App";
 import { upcomingSundayOf } from "../lib/dates";
+import { contiTitle } from "../lib/conti-title";
 import BoardPage from "./board-page";
 import { TeamContiRoute, TeamLibraryRoute, TeamManageRoute } from "./team-routes";
 
@@ -114,6 +115,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
@@ -231,7 +233,7 @@ describe("첫 사용 안내(W09) 라우트", () => {
     expect(screen.getByRole("link", { name: "보관함에서 첫 곡 올리기" }).getAttribute("href")).toBe(
       "/teams/t1/library"
     );
-    expect(await screen.findByRole("heading", { name: `${W} 콘티` })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: contiTitle(W) })).toBeTruthy();
   });
 
   it("AC-17 인도자 팀에 사용 행이 있으면(다른 주차만이어도) 안내 카드가 없어야 한다", async () => {
@@ -242,7 +244,7 @@ describe("첫 사용 안내(W09) 라우트", () => {
 
     renderRoutes(`/teams/t1/conti/${W}`);
 
-    expect(await screen.findByRole("heading", { name: `${W} 콘티` })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: contiTitle(W) })).toBeTruthy();
     await vi.waitFor(() => expect(scoresRequests(fetchMock, "t1")).toHaveLength(1));
     await settle();
     expect(screen.queryByRole("heading", GUIDE)).toBeNull();
@@ -552,26 +554,26 @@ describe("W10 게시판에 올리기", () => {
   it("AC-628 인도자가 W10 을 열면 [게시판에 올리기] 가 활성이고 팀·주차 고르는 칸 없이 대화상자가 열려야 한다", async () => {
     const fetchMock = w10Server();
     renderW10(`/teams/t1/conti/${W}`);
-    expect(await screen.findByRole("heading", { name: `${W} 콘티` })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: contiTitle(W) })).toBeTruthy();
 
     const dialog = await openFromW10();
 
     expect(within(dialog).queryByRole("combobox", { name: "팀" })).toBeNull();
-    expect(within(dialog).queryByRole("button", { name: "이전 주" })).toBeNull();
-    expect(within(dialog).queryByRole("button", { name: "다음 주" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "이전 콘티" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "다음 콘티" })).toBeNull();
     expect(within(dialog).getByLabelText("예배일").value).toBe(W);
     expect(
       paths(fetchMock).filter((r) => r.path.endsWith(`/teams/t1/weeks/${W}/conti`)).length
     ).toBeGreaterThanOrEqual(1);
   });
 
-  // AC-628 — a week in the address that is not a Sunday is posted as its Sunday.
-  it("AC-628 W10 주소의 주차가 월요일이면 그 앞 일요일 주차로 읽고 보내야 한다", async () => {
+  // AC-628 — a week in the address that is not a Sunday is posted as that very day.
+  it("AC-628 W10 주소의 주차가 월요일이면 그 날로 읽고 보내야 한다", async () => {
     const fetchMock = w10Server();
     renderW10("/teams/t1/conti/2026-12-21");
 
     const dialog = await openFromW10();
-    expect(within(dialog).getByLabelText("예배일").value).toBe("2026-12-20");
+    expect(within(dialog).getByLabelText("예배일").value).toBe("2026-12-21");
     fireEvent.click(within(dialog).getByRole("button", { name: "올리기" }));
 
     await vi.waitFor(() =>
@@ -579,8 +581,8 @@ describe("W10 게시판에 올리기", () => {
     );
     const [sent] = paths(fetchMock).filter((r) => r.method === "POST");
     expect(sent.path).toMatch(/\/teams\/t1\/conti-posts$/);
-    expect(sent.body.week_of).toBe("2026-12-20");
-    expect(paths(fetchMock).some((r) => r.path.endsWith("/teams/t1/weeks/2026-12-20/conti"))).toBe(
+    expect(sent.body.week_of).toBe("2026-12-21");
+    expect(paths(fetchMock).some((r) => r.path.endsWith("/teams/t1/weeks/2026-12-21/conti"))).toBe(
       true
     );
   });
@@ -671,8 +673,10 @@ describe("W10 다른 교회 콘티 가져오기", () => {
     expect(await screen.findByText(`게시판 /board?team=t1&week=${W}`)).toBeTruthy();
   });
 
-  // AC-34 — the week carried is the Sunday the screen shows (2026-12-23 → 2026-12-20).
-  it("AC-34 주소의 주차가 평일이면 그 주 일요일을 실어 이동해야 한다", async () => {
+  // AC-34 — the day carried is the one in the address.
+  it("AC-34 주소의 주차가 평일이면 그 날을 실어 이동해야 한다", async () => {
+    // Held in that day's own week: a past day cannot be imported into.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 23, 12) });
     fakeServer({ teams: [team("t1", "leader")] });
     renderW10("/teams/t1/conti/2026-12-23");
 
@@ -680,7 +684,7 @@ describe("W10 다른 교회 콘티 가져오기", () => {
     await vi.waitFor(() => expect(button.disabled).toBe(false));
     fireEvent.click(button);
 
-    expect(await screen.findByText("게시판 /board?team=t1&week=2026-12-20")).toBeTruthy();
+    expect(await screen.findByText("게시판 /board?team=t1&week=2026-12-23")).toBeTruthy();
   });
 
   // AC-34
@@ -706,5 +710,24 @@ describe("W10 다른 교회 콘티 가져오기", () => {
     await settle();
 
     expect(button.disabled).toBe(true);
+  });
+});
+
+describe("지난 날짜의 다른 교회 콘티 가져오기", () => {
+  // A Wednesday: this week opened on Sunday 2026-12-20.
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 23, 12) }));
+  afterEach(() => vi.useRealTimers());
+
+  it.each([
+    ["2026-12-19", true],
+    ["2026-12-20", false],
+  ])("%s 이면 비활성이 %s 이고 게시판에 올리기는 그대로여야 한다", async (day, disabled) => {
+    fakeServer({ teams: [team("t1", "leader")] });
+    renderRoutes(`/teams/t1/conti/${day}`);
+
+    const post = await screen.findByRole("button", { name: "게시판에 올리기" });
+    await vi.waitFor(() => expect(post.disabled).toBe(false));
+
+    expect(screen.getByRole("button", { name: "다른 교회 콘티 가져오기" }).disabled).toBe(disabled);
   });
 });

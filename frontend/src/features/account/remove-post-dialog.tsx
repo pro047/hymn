@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
 import { alertMessageOf } from "../../lib/api-error";
 import { isGoneOnServer, removeConfirmText } from "../../lib/my-posts";
+import { useDialogFocus } from "../../lib/use-dialog-focus";
 
 type Props = {
   post: { id: string; title: string };
@@ -19,6 +20,8 @@ export default function RemovePostDialog({ post, onClose, onRemoved, onGone }: P
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const pressedOnBackdropRef = useRef(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus(dialogRef);
 
   // While the removal is in flight nothing closes the dialog: its answer would
   // have nowhere to show.
@@ -66,10 +69,12 @@ export default function RemovePostDialog({ post, onClose, onRemoved, onGone }: P
       onClick={handleBackdropClick}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="remove-post-title"
-        className="mx-auto w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-xl"
+        tabIndex={-1}
+        className="mx-auto w-full max-w-sm space-y-4 rounded-2xl border border-line bg-panel p-6 shadow-xl outline-none"
       >
         <h2 id="remove-post-title" className="text-xl font-semibold text-ink">
           삭제

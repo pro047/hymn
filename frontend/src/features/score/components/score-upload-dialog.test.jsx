@@ -79,7 +79,7 @@ describe("교회 이름 입력칸", () => {
   });
 });
 
-const placeNowBox = () => screen.getByLabelText("업로드 후 바로 주차에 배치");
+const placeNowBox = () => screen.getByLabelText("업로드 후 바로 날짜에 배치");
 
 describe("제출 게이트", () => {
   it("제목과 파일만 있으면 주차 없이도 제출할 수 있어야 한다", () => {
@@ -201,7 +201,7 @@ describe("업로드 결과 처리", () => {
     expect(props.onUploadSubmit.mock.invocationCallOrder[0]).toBeLessThan(
       onApplySavedScore.mock.invocationCallOrder[0]
     );
-    expect(window.alert).toHaveBeenCalledWith("보관함에 올리고 주차에 배치했습니다.");
+    expect(window.alert).toHaveBeenCalledWith("보관함에 올리고 날짜에 배치했습니다.");
     expect(props.onClose).toHaveBeenCalled();
   });
 
@@ -280,5 +280,96 @@ describe("주차 달력 제한", () => {
     const now = new Date();
     const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
     expect(passed).toBe(midnight.toISOString());
+  });
+});
+
+const pending = () => {
+  let release;
+  const promise = new Promise((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+};
+const isLocked = () =>
+  ["취소", "닫기"].every((name) => screen.getByRole("button", { name }).disabled);
+
+describe("제출 중 잠금", () => {
+  it("업로드부터 배치가 끝날 때까지 취소 · 닫기 · 제출 · Esc 가 모두 막혀야 한다", async () => {
+    // Arrange — the page's own flags stay false: between the two requests both are.
+    const upload = pending();
+    const place = pending();
+    const { props } = renderDialog({
+      onUploadSubmit: vi.fn(() => upload.promise),
+      onApplySavedScore: vi.fn(() => place.promise),
+    });
+    fillTitleAndFile();
+    fireEvent.click(placeNowBox());
+    fireEvent.click(screen.getByRole("button", { name: "주차 고르기" }));
+    expect(isLocked()).toBe(false);
+
+    // Act & Assert
+    fireEvent.click(submitButton());
+    await vi.waitFor(() => expect(isLocked()).toBe(true));
+    upload.release({ ok: true, songId: "song-9" });
+    await vi.waitFor(() => expect(props.onApplySavedScore).toHaveBeenCalledTimes(1));
+    expect(isLocked()).toBe(true);
+    expect(screen.getByRole("button", { name: "업로드 중..." }).disabled).toBe(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(props.onClose).not.toHaveBeenCalled();
+
+    place.release({ ok: true });
+    await vi.waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it("업로드가 실패하면 다시 닫을 수 있어야 한다", async () => {
+    renderDialog({ onUploadSubmit: vi.fn().mockResolvedValue({ ok: false, message: "실패" }) });
+    fillTitleAndFile();
+
+    fireEvent.click(submitButton());
+
+    await vi.waitFor(() => expect(screen.getByRole("alert").textContent).toBe("실패"));
+    await vi.waitFor(() => expect(isLocked()).toBe(false));
+  });
+});
+
+it("제목이 공백뿐이면 업로드할 수 없어야 한다", () => {
+  const { onUploadSubmit } = renderDialog();
+
+  fillTitleAndFile("   ");
+  fireEvent.submit(submitButton().closest("form"));
+
+  expect(submitButton().disabled).toBe(true);
+  expect(onUploadSubmit).not.toHaveBeenCalled();
+});
+
+describe("대화상자", () => {
+  it.each([
+    ["library", "콘티에 곡 추가"],
+    ["pc", "보관함에 업로드"],
+  ])("%s 로 열면 '%s' 이름의 모달이고 Esc 로 닫혀야 한다", (initialMode, name) => {
+    const { props } = renderDialog({ initialMode });
+
+    expect(screen.getByRole("dialog", { name }).getAttribute("aria-modal")).toBe("true");
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(props.onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("보관함 목록의 상태", () => {
+  const EMPTY = "보관함이 비어 있습니다.";
+
+  it("읽는 중이면 비었다고 하지 않고 불러오는 중이어야 한다", () => {
+    renderDialog({ initialMode: "library", savedScoresStatus: "loading" });
+
+    expect(screen.getByText("불러오는 중…")).toBeTruthy();
+    expect(screen.queryByText(EMPTY)).toBeNull();
+  });
+
+  it("읽지 못했으면 비었다고 하지 않고 실패를 알려야 한다", () => {
+    renderDialog({ initialMode: "library", savedScoresStatus: "error" });
+
+    expect(screen.getByText("보관함 목록을 불러오지 못했습니다.")).toBeTruthy();
+    expect(screen.queryByText(EMPTY)).toBeNull();
   });
 });

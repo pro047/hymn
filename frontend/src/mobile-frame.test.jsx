@@ -18,7 +18,7 @@ import { forgetTeam } from "./lib/last-team";
 const W = upcomingSundayOf();
 // In the last days of December the coming Sunday can be next year's.
 const W_YEAR = Number(W.slice(0, 4)) === new Date().getFullYear() ? "" : `${W.slice(0, 4)}년 `;
-const W_TITLE = `${W_YEAR}${Number(W.slice(5, 7))}월 ${Number(W.slice(8))}일 콘티`;
+const W_TITLE = `${W_YEAR}${Number(W.slice(5, 7))}월 ${Number(W.slice(8))}일(일) 콘티`;
 const LAST_TEAM = "hymn_last_team";
 
 const team = (id, role, name, church = "작은샘골사랑의교회") => ({
@@ -386,16 +386,16 @@ describe("팀 바꾸기", () => {
   const LAST_WEEK = shiftWeek(W, -1);
   it.each([
     [
-      "콘티 → 같은 주차 콘티(D:2)",
+      "콘티 → 그 팀의 가장 가까운 예배(D:3)",
       `/teams/t1/conti/${LAST_WEEK}`,
       "큰샘교회",
-      `/teams/t2/conti/${LAST_WEEK}`,
+      `/teams/t2/conti/${W}`,
     ],
     [
-      "팀원인 팀도 같은 주차 콘티(D:2)",
+      "팀원인 팀도 그 팀의 가장 가까운 예배(D:3)",
       `/teams/t1/conti/${LAST_WEEK}`,
       "새벽교회",
-      `/teams/t3/conti/${LAST_WEEK}`,
+      `/teams/t3/conti/${W}`,
     ],
     ["보관함 → 보관함", "/teams/t1/library", "큰샘교회", "/teams/t2/library"],
     ["팀 관리 → 팀 관리", "/teams/t1/manage", "큰샘교회", "/teams/t2/manage"],

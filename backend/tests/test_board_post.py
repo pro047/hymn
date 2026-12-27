@@ -54,7 +54,7 @@ FORBIDDEN_KEYS = {"church_id", "team_id", "church", "church_name", "team_name", 
 
 TEAM_NOT_FOUND = {"detail": "팀을 찾을 수 없습니다."}
 LEADER_ONLY = {"detail": "인도자만 할 수 있는 작업입니다."}
-CONTI_EMPTY = {"detail": "그 주차에 등록된 곡이 없습니다."}
+CONTI_EMPTY = {"detail": "그 날짜에 등록된 곡이 없습니다."}
 NICKNAME_REQUIRED = {"detail": "게시판에 글을 올리려면 먼저 닉네임을 정해 주세요."}
 POST_NOT_FOUND = {"detail": "게시글을 찾을 수 없습니다."}
 
@@ -282,17 +282,27 @@ def test_a_title_with_surrounding_spaces_should_be_stored_trimmed_AC_821(board, 
 
 
 # AC-822
-def test_a_wednesday_week_of_should_copy_the_songs_of_that_weeks_sunday_AC_822(board):
+def test_a_wednesday_week_of_should_copy_the_songs_of_that_wednesday_only_AC_822(board):
+    # Arrange — the fixture's three songs are on the Sunday before it
+    file_usage(board.client, board.leader, title=SONG_B, week=WEDNESDAY)
+
+    # Act
+    response = board.post(week_of=WEDNESDAY, worship_date=WEDNESDAY)
+
+    # Assert
+    assert response.status_code == 201, response.text
+    assert response.json()["worship_date"] == WEDNESDAY
+    assert response.json()["songs"] == [{"order_no": 1, "title": SONG_B}]
+
+
+def test_a_wednesday_with_no_songs_should_be_409_though_its_sunday_has_some(board, db_session):
     # Act
     response = board.post(week_of=WEDNESDAY)
 
     # Assert
-    assert response.status_code == 201, response.text
-    assert response.json()["songs"] == [
-        {"order_no": 1, "title": SONG_A},
-        {"order_no": 2, "title": SONG_B},
-        {"order_no": 3, "title": SONG_C},
-    ]
+    assert response.status_code == 409, response.text
+    assert response.json() == CONTI_EMPTY
+    assert _count(db_session, ContiPost) == 0
 
 
 # AC-823

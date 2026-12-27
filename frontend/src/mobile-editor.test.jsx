@@ -134,6 +134,9 @@ async function openEditor(options) {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: /편집/ }));
   }
   await waitFor(() => expect(button("저장").disabled).toBe(false), { timeout: 3000 });
+  // The buttons come on a moment before the effect that hands the canvas its
+  // tool. On a busy machine a stroke drawn in between is not drawn at all.
+  await waitFor(() => expect(canvas().isDrawingMode).toBe(true), { timeout: 3000 });
 }
 
 /** The one button of that name. Read off the DOM: getByRole works out the styles
@@ -285,7 +288,7 @@ describe("화면", () => {
     expect(follows(button("저장"), sheet)).toBe(true);
     expect(follows(sheet, button("빨강"))).toBe(true);
     expect(screen.getByRole("heading", { name: "은혜" })).toBeTruthy();
-    expect(screen.getByText("이 주차에만 적용됩니다.")).toBeTruthy();
+    expect(screen.getByText("이 날짜에만 적용됩니다.")).toBeTruthy();
     expect(screen.queryByText("악보 편집")).toBeNull();
   });
 

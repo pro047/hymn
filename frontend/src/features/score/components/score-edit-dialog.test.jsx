@@ -126,7 +126,9 @@ it("저장에 실패하면 다이얼로그를 닫지 않고 이유를 보여줘�
   // Arrange — the page's own alert renders in normal flow, behind this
   // dialog's fixed backdrop, so the reason has to appear inside the dialog.
   const { onClose } = renderDialog({
-    onSubmit: vi.fn().mockResolvedValue({ ok: false, message: "S3 업로드에 실패했습니다." }),
+    onSubmit: vi
+      .fn()
+      .mockResolvedValue({ ok: false, message: "파일을 올리지 못했습니다. 다시 시도해 주세요." }),
   });
 
   // Act
@@ -135,7 +137,9 @@ it("저장에 실패하면 다이얼로그를 닫지 않고 이유를 보여줘�
 
   // Assert
   await vi.waitFor(() =>
-    expect(screen.getByRole("alert").textContent).toBe("S3 업로드에 실패했습니다.")
+    expect(screen.getByRole("alert").textContent).toBe(
+      "파일을 올리지 못했습니다. 다시 시도해 주세요."
+    )
   );
   expect(onClose).not.toHaveBeenCalled();
 });
@@ -186,4 +190,21 @@ it("미리보기가 실패해도 새 파일을 고르면 다시 보여줘야 한
 
   // Assert
   expect(screen.getByAltText("은혜").src).toBe("blob:preview");
+});
+
+it("'악보 수정' 이름의 모달이고 Esc 로 닫혀야 한다", () => {
+  const { onClose } = renderDialog();
+
+  expect(screen.getByRole("dialog", { name: "악보 수정" }).getAttribute("aria-modal")).toBe("true");
+  fireEvent.keyDown(window, { key: "Escape" });
+
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
+
+it("저장 중에는 Esc 로 닫히지 않아야 한다", () => {
+  const { onClose } = renderDialog({ loading: true });
+
+  fireEvent.keyDown(window, { key: "Escape" });
+
+  expect(onClose).not.toHaveBeenCalled();
 });

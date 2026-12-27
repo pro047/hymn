@@ -135,7 +135,7 @@ def test_placing_on_a_sunday_that_already_has_the_song_should_return_409(client)
 
     # Assert
     assert response.status_code == 409, response.text
-    assert "이미 그 주차" in response.json()["detail"]
+    assert "이미 그 날짜" in response.json()["detail"]
     assert _conti_titles(client, headers, _week(0)) == ["중복곡"]
 
 

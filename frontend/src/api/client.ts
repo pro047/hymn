@@ -1,4 +1,5 @@
 import { clearTokens, getAccessToken, getRefreshToken, setTokens } from "../lib/auth-storage";
+import { inviteCodeFromPath, withInvite } from "../lib/invite";
 import { forgetTeam } from "../lib/last-team";
 import { API_PATHS } from "./paths";
 
@@ -103,7 +104,8 @@ function refreshTokens(): Promise<RefreshResult> {
 
 function redirectToLogin(): Promise<Response> {
   endSession();
-  window.location.replace("/login");
+  // An invite is the one thing carried over: a code, never an address to return to.
+  window.location.replace(withInvite("/login", inviteCodeFromPath(window.location.pathname)));
   // The page is navigating away — never settle, so callers don't flash
   // error UI against a session that no longer exists.
   return new Promise<Response>(() => {});

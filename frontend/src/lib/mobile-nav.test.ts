@@ -35,9 +35,9 @@ describe("tabOf", () => {
 });
 
 describe("teamSwitchPath", () => {
-  it("주중 날짜 주소는 화면이 보여 주던 그 주일로 가야 한다", () => {
+  it("콘티에서는 보던 날을 버리고 넘겨받은 그 팀의 날로 가야 한다", () => {
     expect(teamSwitchPath("/teams/a/conti/2026-12-16", B, "2026-12-27")).toBe(
-      "/teams/b/conti/2026-12-13"
+      "/teams/b/conti/2026-12-27"
     );
   });
   it("날짜가 아닌 주소면 이번 주로 가야 한다", () => {

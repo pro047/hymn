@@ -19,11 +19,11 @@ const TABS = {
  * `teamId` is the team [콘티] and [보관함] lead to, null when there is none.
  * `onReselect`, when given, is what tapping the lit tab does instead.
  */
-export default function TabBar({ teamId, showLibrary, weekOf, onReselect }) {
+export default function TabBar({ teamId, showLibrary, contiDay, onReselect }) {
   const { pathname } = useLocation();
   const current = tabOf(pathname);
   const items = [
-    { key: "conti", to: teamId ? teamPaths.conti(teamId, weekOf) : "/" },
+    { key: "conti", to: teamId ? teamPaths.conti(teamId, contiDay) : "/" },
     ...(teamId && showLibrary ? [{ key: "library", to: teamPaths.library(teamId) }] : []),
     { key: "board", to: "/board" },
     { key: "my", to: "/my" },

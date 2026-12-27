@@ -28,13 +28,16 @@ export default function SeasonChips({ counts, selected, onSelect }) {
           isNarrow
             ? "h-8 border-line-2 px-3 whitespace-nowrap text-ink-2"
             : "h-7 border-line px-2.5 text-meta text-ink-2 hover:bg-hover",
-          selected === key && "bg-side-on font-medium text-accent-ink",
-          count === 0 && "opacity-45"
+          count === 0 && "text-muted",
+          selected === key && "bg-side-on font-medium text-accent-ink"
         );
         const content = (
           <>
             {dotClass ? (
-              <span aria-hidden="true" className={cn("size-2 rounded-[2px]", dotClass)} />
+              <span
+                aria-hidden="true"
+                className={cn("size-2 rounded-[2px]", dotClass, count === 0 && "opacity-45")}
+              />
             ) : null}
             <span>{label}</span>
             <span className="text-muted">{count}</span>

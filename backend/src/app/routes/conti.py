@@ -16,7 +16,6 @@ from app.services.conti import (
     set_week_order,
 )
 from app.services.conti_pdf import slot_ratio
-from app.services.song import normalize_week_date
 from app.utils.s3 import presign_score_download
 
 router = APIRouter()
@@ -35,17 +34,12 @@ def get_week_conti_pdf(
     caller: Caller = Depends(require_leader),
     read_object: ObjectReader = Depends(get_object_reader),
 ) -> Response:
-    # Every write path files a Score under the week's Sunday
-    # (routes/score.py, routes/song.py), so a raw weekday here would
-    # ask about a week that cannot exist in the table: a 404 that looks like
-    # "nothing filed" when the songs are right there under Sunday's date.
-    week_of = normalize_week_date(week_of)
     try:
         pdf_bytes = build_week_conti_pdf(
             session, team_id=caller.team_id, week_of=week_of, read_object=read_object
         )
     except ContiEmpty:
-        raise HTTPException(404, "그 주차에 등록된 곡이 없습니다.") from None
+        raise HTTPException(404, "그 날짜에 등록된 곡이 없습니다.") from None
     except ContiFileNotAnImage as exc:
         raise HTTPException(
             409, f"이미지가 아닌 악보 파일이 있어 콘티를 만들 수 없습니다: {exc.title}"
@@ -68,13 +62,12 @@ def get_week_conti(
     session: Session = Depends(get_session),
     caller: Caller = Depends(require_leader),
 ) -> ContiResponse:
-    """This week's songs in running order, for the conti editing screen.
+    """This day's songs in running order, for the conti editing screen.
 
-    An empty week is 200 with no items, not the 404 the PDF route returns:
-    the screen has to render "nothing filed yet" and a leader opening a week
+    An empty day is 200 with no items, not the 404 the PDF route returns:
+    the screen has to render "nothing filed yet" and a leader opening a day
     early has not made an error.
     """
-    week_of = normalize_week_date(week_of)
     pages = list_week_pages(session, team_id=caller.team_id, week_of=week_of)
     return ContiResponse(
         week_of=week_of,
@@ -111,7 +104,6 @@ def patch_week_conti_order(
     session: Session = Depends(get_session),
     caller: Caller = Depends(require_leader),
 ) -> ContiResponse:
-    week_of = normalize_week_date(week_of)
     try:
         set_week_order(
             session,
@@ -123,6 +115,6 @@ def patch_week_conti_order(
             ],
         )
     except ContiOrderMismatch:
-        raise HTTPException(400, "그 주차의 곡 전체를 한 번씩 보내야 합니다.") from None
+        raise HTTPException(400, "그 날짜의 곡 전체를 한 번씩 보내야 합니다.") from None
     session.commit()
     return get_week_conti(request, week_of, session=session, caller=caller)
