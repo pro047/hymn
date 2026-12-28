@@ -194,8 +194,11 @@ def render(path, count):
     assert pdf.startswith(b"%PDF")
 
 def peak():
-    value = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    return value if sys.platform == "darwin" else value * 1024
+    if sys.platform == "darwin":
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    # Not ru_maxrss: on Linux it starts at the peak of the pytest that spawned us.
+    with open("/proc/self/status") as status:
+        return next(int(line.split()[1]) * 1024 for line in status if line.startswith("VmHWM:"))
 
 render(small, 1)
 before = peak()
