@@ -23,12 +23,16 @@ resource "aws_security_group" "this" {
   description = "EC2 access"
   vpc_id      = var.vpc_id
 
-  ingress {
-    description = "SSH"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = var.allowed_ssh_cidr
+  # No rule at all when the list is empty: servers are reached through SSM.
+  dynamic "ingress" {
+    for_each = length(var.allowed_ssh_cidr) > 0 ? [1] : []
+    content {
+      description = "SSH"
+      from_port   = 22
+      to_port     = 22
+      protocol    = "tcp"
+      cidr_blocks = var.allowed_ssh_cidr
+    }
   }
 
   ingress {

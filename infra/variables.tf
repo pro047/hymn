@@ -47,9 +47,9 @@ variable "github_oidc_provider_arn" {
 }
 
 variable "allowed_ssh_cidr" {
-  description = "CIDR blocks allowed to SSH to EC2"
+  description = "CIDR blocks allowed to SSH to EC2 (empty = port 22 closed, use SSM)"
   type        = list(string)
-  default     = ["0.0.0.0/0"]
+  default     = []
 }
 
 variable "allowed_http_cidr" {

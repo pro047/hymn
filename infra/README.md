@@ -45,7 +45,7 @@ export TF_VAR_rds_password='change-me'
 - `rds_password` (required, sensitive) - inject with `TF_VAR_rds_password` (for CI, store as GitHub Secret).
 - `image_bucket_allowed_origins` – keep empty until you know the web origins; add domains for CORS.
 - `project`/`environment` – default `hymn`/`dev`; update if you want different names.
-- `allowed_ssh_cidr` – lock down SSH (default is 0.0.0.0/0; replace with your IP/32).
+- `allowed_ssh_cidr` – who may SSH (default is empty: port 22 stays closed, use SSM; set your IP/32 to open it).
 - `allowed_http_cidr` – HTTP/HTTPS exposure (default 0.0.0.0/0).
 - `rds_backup_retention`, `rds_allocated_storage` if you need overrides.
 

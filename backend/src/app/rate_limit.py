@@ -37,7 +37,7 @@ as the check itself.
 Widening the trusted set is paired with narrowing what can reach the port:
 `docker-compose.prod.yml` binds the backend to 127.0.0.1 rather than 0.0.0.0, so
 "private address" cannot mean an unrelated host on the VPC. Today the EC2
-security group also opens 22/80/443 only (`infra/modules/ec2/main.tf`).
+security group also opens 80/443 only (`infra/modules/ec2/main.tf`).
 
 Known gap: the limits below are keyed on address alone. slowapi's key function is
 synchronous and receives only the Request, so it cannot read the JSON body, which
