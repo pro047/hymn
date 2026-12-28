@@ -11,6 +11,7 @@ import {
 import { isAuthenticated } from "../../../lib/auth-storage";
 import { toStageOrderPayload } from "../../../lib/stage-order";
 import { uploadSizeError } from "../../../lib/upload-size";
+import { uploadTypeError } from "../../../lib/upload-type";
 
 // canManage defaults to true: the hook does what it is asked, and it is the
 // page that knows who is looking (library-page.jsx passes nothing: members never reach it).
@@ -94,12 +95,12 @@ export function useScores({ teamId, canManage = true }) {
       return { ok: false };
     }
 
-    // Before any request: the size is signed into the upload URL, so a file the
-    // server would refuse is better refused here without spending a round trip.
-    const sizeError = uploadSizeError(file.size);
-    if (sizeError) {
-      setError(sizeError);
-      return { ok: false, message: sizeError };
+    // Before any request: the server refuses these types and sizes too, so it
+    // is better said here without spending a round trip.
+    const fileError = uploadTypeError(file) ?? uploadSizeError(file.size);
+    if (fileError) {
+      setError(fileError);
+      return { ok: false, message: fileError };
     }
 
     setIsUploading(true);
@@ -154,9 +155,9 @@ export function useScores({ teamId, canManage = true }) {
   // signPath differs per caller (a week's score vs. a library song); the
   // sign-then-PUT sequence is the same for both.
   const uploadReplacementFile = async (signPath, file) => {
-    const sizeError = uploadSizeError(file.size);
-    if (sizeError) {
-      throw new Error(sizeError);
+    const fileError = uploadTypeError(file) ?? uploadSizeError(file.size);
+    if (fileError) {
+      throw new Error(fileError);
     }
     const issued = await apiFetch(signPath, {
       method: "POST",

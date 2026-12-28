@@ -8,6 +8,7 @@ So every entry either makes it into the PDF or the whole request fails.
 """
 
 import logging
+import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session, contains_eager, joinedload
 
 from app.deps import ObjectReader
 from app.models import Conti, Score
-from app.services.conti_pdf import blank_slot_image, chunk_pages, render_conti_pdf
+from app.services.conti_pdf import blank_slot_image, chunk_pages, fit_to_slot, render_conti_pdf
 from app.services.song import blank_score_clause
 from app.utils.s3 import ObjectNotReadable
 
@@ -33,6 +34,22 @@ logger = logging.getLogger(__name__)
 # plausibly needs (A4 at 300dpi is 8.7M) and ~34x production's largest
 # measured image (1080x1080).
 MAX_IMAGE_PIXELS = 40_000_000
+
+# The only decoders an uploaded file may reach: a TIFF or BMP renamed to .png
+# is refused instead of parsed. A phone's multi-picture JPEG (MPO) comes in
+# through "JPEG", which hands it over itself. These are the decoders behind the
+# extensions in utils/files.py.
+DECODER_FORMATS = ("JPEG", "PNG", "GIF", "WEBP")
+
+# Rows composited at a time when alpha is flattened.
+FLATTEN_STRIP_ROWS = 256
+
+# One PDF at a time: a single full-size sheet is ~140 MB decoded, so two builds
+# side by side double the peak. In-process is enough, the server runs one worker.
+# The wait ends well inside nginx's default 60s proxy_read_timeout, so the
+# caller reads our sentence rather than a bare 504.
+PDF_WAIT_SECONDS = 30
+_pdf_lock = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -49,6 +66,10 @@ class ContiEntry:
 
 class ContiEmpty(Exception):
     """No score is filed for this team in this week."""
+
+
+class ContiPdfBusy(Exception):
+    """Another PDF was still being built after PDF_WAIT_SECONDS."""
 
 
 class ContiFileUnreadable(Exception):
@@ -90,10 +111,17 @@ def _flatten_onto_white(image: Image.Image) -> Image.Image:
     today, so this is prevention, not a live bug).
     """
     if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
-        rgba = image.convert("RGBA")
-        canvas = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
-        return Image.alpha_composite(canvas, rgba).convert("RGB")
-    return image.convert("RGB")
+        # In strips: compositing the whole sheet at once holds four full-size
+        # copies of it.
+        flat = Image.new("RGB", image.size)
+        for top in range(0, image.height, FLATTEN_STRIP_ROWS):
+            bottom = min(top + FLATTEN_STRIP_ROWS, image.height)
+            strip = image.crop((0, top, image.width, bottom)).convert("RGBA")
+            white = Image.new("RGBA", strip.size, (255, 255, 255, 255))
+            flat.paste(Image.alpha_composite(white, strip).convert("RGB"), (0, top))
+        return flat
+    # convert() copies even when there is nothing to convert.
+    return image if image.mode == "RGB" else image.convert("RGB")
 
 
 def list_filed_scores(
@@ -197,87 +225,112 @@ def build_week_conti_pdf(
 ) -> bytes:
     entries = list_week_entries(session, team_id=team_id, week_of=week_of)
 
-    images: list[Image.Image] = []
-    for entry in entries:
-        if entry.is_blank:
-            images.append(blank_slot_image())
-            continue
-        key = entry.file_uri
-        # Same prefix presign_score_download signs on read (utils/s3.py).
-        # Not the tighter scores/{team_id}/ that writes use: 60 of the 85
-        # production songs still carry keys minted before ece1e92, whose
-        # literal placeholder segment makes them scores/.../{uuid}.{ext}.
-        # Requiring the team segment here would 502 27 of 32 weeks
-        # (measured 2026-09-06). Team scoping is enforced by the query
-        # above; this gate only keeps a NULL or off-bucket path out of
-        # read_object.
-        if not key or not key.startswith("scores/"):
-            logger.warning(
-                "conti pdf: refusing to read key week_of=%s team_id=%s score_id=%s "
-                "key=%s reason=missing_or_unexpected_prefix",
-                week_of,
-                team_id,
-                entry.score_id,
-                key,
-            )
-            raise ContiFileUnreadable(entry.title)
+    if not _pdf_lock.acquire(timeout=PDF_WAIT_SECONDS):
+        logger.warning("conti pdf: gave up waiting week_of=%s team_id=%s", week_of, team_id)
+        raise ContiPdfBusy()
+    try:
+        return render_entries(entries, team_id=team_id, week_of=week_of, read_object=read_object)
+    finally:
+        _pdf_lock.release()
 
-        try:
-            raw = read_object(key)
-        except ObjectNotReadable as exc:
-            logger.warning(
-                "conti pdf: object read failed week_of=%s team_id=%s score_id=%s key=%s cause=%s",
-                week_of,
-                team_id,
-                entry.score_id,
-                key,
-                exc.__cause__,
-            )
-            raise ContiFileUnreadable(entry.title) from exc
 
-        try:
-            image = Image.open(BytesIO(raw))
-        except (UnidentifiedImageError, Image.DecompressionBombError) as exc:
-            raise ContiFileNotAnImage(entry.title) from exc
-        except OSError as exc:
-            # Some plugins raise a bare OSError out of _open(); Image.open
-            # only swallows SyntaxError/IndexError/TypeError/struct.error
-            # itself. Without this a corrupt header of a recognized format
-            # escapes as a 500 instead of the 409 this path defines.
-            raise ContiFileNotAnImage(entry.title) from exc
-
-        if image.width * image.height > MAX_IMAGE_PIXELS:
-            logger.warning(
-                "conti pdf: image too large to decode week_of=%s team_id=%s score_id=%s "
-                "key=%s pixels=%d",
-                week_of,
-                team_id,
-                entry.score_id,
-                key,
-                image.width * image.height,
-            )
-            raise ContiFileUnreadable(entry.title)
-
-        try:
-            image.load()
-            images.append(_flatten_onto_white(ImageOps.exif_transpose(image)))
-        except (UnidentifiedImageError, Image.DecompressionBombError) as exc:
-            raise ContiFileNotAnImage(entry.title) from exc
-        except OSError as exc:
-            # A truncated upload raises OSError from load() on an otherwise
-            # valid image. That is "fetch it again", not "your file is wrong",
-            # so it takes the 502 path rather than the 409 one.
-            logger.warning(
-                "conti pdf: image decode failed week_of=%s team_id=%s score_id=%s key=%s cause=%s",
-                week_of,
-                team_id,
-                entry.score_id,
-                key,
-                exc,
-            )
-            raise ContiFileUnreadable(entry.title) from exc
-
+def render_entries(
+    entries: Sequence[ContiEntry], *, team_id: str, week_of: date, read_object: ObjectReader
+) -> bytes:
+    """Each sheet is shrunk to its slot before the next one is read, so only one
+    full-size image is ever in memory however many songs the day has."""
+    images = [
+        blank_slot_image()
+        if entry.is_blank
+        else _read_slot_image(entry, team_id=team_id, week_of=week_of, read_object=read_object)
+        for entry in entries
+    ]
     return render_conti_pdf(images, [entry.starts_new_page for entry in entries])
+
+
+def _read_slot_image(
+    entry: ContiEntry, *, team_id: str, week_of: date, read_object: ObjectReader
+) -> Image.Image:
+    """One entry's sheet at slot size. A function of its own so the file's bytes
+    and the full-size image are released when it returns."""
+    key = entry.file_uri
+    # Same prefix presign_score_download signs on read (utils/s3.py).
+    # Not the tighter scores/{team_id}/ that writes use: 60 of the 85
+    # production songs still carry keys minted before ece1e92, whose
+    # literal placeholder segment makes them scores/.../{uuid}.{ext}.
+    # Requiring the team segment here would 502 27 of 32 weeks
+    # (measured 2026-09-06). Team scoping is enforced by the query
+    # above; this gate only keeps a NULL or off-bucket path out of
+    # read_object.
+    if not key or not key.startswith("scores/"):
+        logger.warning(
+            "conti pdf: refusing to read key week_of=%s team_id=%s score_id=%s "
+            "key=%s reason=missing_or_unexpected_prefix",
+            week_of,
+            team_id,
+            entry.score_id,
+            key,
+        )
+        raise ContiFileUnreadable(entry.title)
+
+    try:
+        raw = read_object(key)
+    except ObjectNotReadable as exc:
+        logger.warning(
+            "conti pdf: object read failed week_of=%s team_id=%s score_id=%s key=%s cause=%s",
+            week_of,
+            team_id,
+            entry.score_id,
+            key,
+            exc.__cause__,
+        )
+        raise ContiFileUnreadable(entry.title) from exc
+
+    try:
+        image = Image.open(BytesIO(raw), formats=DECODER_FORMATS)
+    except (UnidentifiedImageError, Image.DecompressionBombError) as exc:
+        raise ContiFileNotAnImage(entry.title) from exc
+    except OSError as exc:
+        # Some plugins raise a bare OSError out of _open(); Image.open
+        # only swallows SyntaxError/IndexError/TypeError/struct.error
+        # itself. Without this a corrupt header of a recognized format
+        # escapes as a 500 instead of the 409 this path defines.
+        raise ContiFileNotAnImage(entry.title) from exc
+
+    if image.width * image.height > MAX_IMAGE_PIXELS:
+        logger.warning(
+            "conti pdf: image too large to decode week_of=%s team_id=%s score_id=%s "
+            "key=%s pixels=%d",
+            week_of,
+            team_id,
+            entry.score_id,
+            key,
+            image.width * image.height,
+        )
+        raise ContiFileUnreadable(entry.title)
+
+    try:
+        image.load()
+        # In place: the default returns a second full-size copy.
+        ImageOps.exif_transpose(image, in_place=True)
+        flat = _flatten_onto_white(image)
+    except (UnidentifiedImageError, Image.DecompressionBombError) as exc:
+        raise ContiFileNotAnImage(entry.title) from exc
+    except OSError as exc:
+        # A truncated upload raises OSError from load() on an otherwise
+        # valid image. That is "fetch it again", not "your file is wrong",
+        # so it takes the 502 path rather than the 409 one.
+        logger.warning(
+            "conti pdf: image decode failed week_of=%s team_id=%s score_id=%s key=%s cause=%s",
+            week_of,
+            team_id,
+            entry.score_id,
+            key,
+            exc,
+        )
+        raise ContiFileUnreadable(entry.title) from exc
+
+    return fit_to_slot(flat)
 
 
 @dataclass(frozen=True)

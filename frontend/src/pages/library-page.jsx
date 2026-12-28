@@ -17,6 +17,7 @@ import { useSongWeeks } from "../features/score/hooks/use-song-weeks";
 import { useRefreshTeams } from "../features/team/hooks/refresh-teams-context";
 import { useIsNarrow } from "../lib/use-is-narrow";
 import { cn } from "../lib/utils";
+import { UPLOAD_ACCEPT } from "../lib/upload-type";
 
 // The leader's half of a team's library. Who may open it is team-routes'
 // business: this page draws the content and nothing else, so it can be
@@ -163,7 +164,7 @@ export default function LibraryPage({ teamId }) {
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*"
+        accept={UPLOAD_ACCEPT}
         className="hidden"
         onChange={handleFileChange}
       />

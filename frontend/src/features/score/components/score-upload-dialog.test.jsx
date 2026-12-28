@@ -33,7 +33,7 @@ vi.mock("../../../components/DatePicker", () => ({
   ),
 }));
 
-const PDF = () => new File(["x"], "score.pdf", { type: "application/pdf" });
+const PNG = () => new File(["x"], "score.png", { type: "image/png" });
 
 function renderDialog(overrides = {}) {
   const onUploadSubmit = vi.fn().mockResolvedValue({ ok: true });
@@ -56,7 +56,7 @@ const submitButton = () => screen.getByRole("button", { name: "업로드" });
 function fillTitleAndFile(title = "은혜") {
   fireEvent.change(screen.getByLabelText("악보 제목"), { target: { value: title } });
   fireEvent.change(screen.getByLabelText("이미지 파일"), {
-    target: { files: [PDF()] },
+    target: { files: [PNG()] },
   });
 }
 
@@ -127,7 +127,7 @@ describe("제출 payload", () => {
     await vi.waitFor(() => expect(onUploadSubmit).toHaveBeenCalledTimes(1));
     const payload = onUploadSubmit.mock.calls[0][0];
     expect(payload.title).toBe("주 은혜임을");
-    expect(payload.file.name).toBe("score.pdf");
+    expect(payload.file.name).toBe("score.png");
     // The upload no longer knows about Sundays, and the church comes from the
     // caller's token; either key would look like it still did something.
     expect(Object.keys(payload).sort()).toEqual(["file", "title"]);

@@ -4,6 +4,7 @@ import ActionMenu from "../../../components/action-menu";
 import { blankUploadTarget } from "../../../lib/blank-score";
 import { SLOTS_PER_PAGE, songPositions } from "../../../lib/conti-order";
 import NarrowSong from "./narrow-song";
+import { UPLOAD_ACCEPT } from "../../../lib/upload-type";
 
 function LeaderSong({ item, number, actions, onUpload, disabled }) {
   const fileInputRef = useRef(null);
@@ -48,7 +49,7 @@ function LeaderSong({ item, number, actions, onUpload, disabled }) {
         <input
           ref={fileInputRef}
           type="file"
-          accept="image/*"
+          accept={UPLOAD_ACCEPT}
           className="hidden"
           onChange={handleFileChange}
         />

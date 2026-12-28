@@ -157,6 +157,8 @@ SCORE_EDIT_CLEAR_SCOPE = "scores:edit-clear"
 SCORE_UPDATE_SCOPE = "scores:update"
 SCORE_DELETE_SCOPE = "scores:delete"
 CONTI_POST_REPORT_SCOPE = "conti-posts:report"
+# Per URL, every date and every team mount would bring a fresh budget.
+CONTI_PDF_SCOPE = "conti:pdf"
 
 RATE_LIMIT_MESSAGE = "요청이 너무 잦습니다. 잠시 후 다시 시도해 주세요."
 

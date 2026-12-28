@@ -12,6 +12,7 @@ import { DEFAULT_SONG_SORT, SONG_SORTS, lastSungLabel, sortSongs } from "../../.
 import { cn } from "../../../lib/utils";
 import NarrowSongGrid from "./narrow-song-grid";
 import ScoreThumbnail from "./score-thumbnail";
+import { UPLOAD_ACCEPT } from "../../../lib/upload-type";
 
 // Every song the church has is here. Deleting one removes it from the library
 // only: Sundays that already placed it keep their own copy.
@@ -76,7 +77,7 @@ export default function SavedScoresCard({
               ref={fileInputRef}
               className="hidden"
               type="file"
-              accept="image/*"
+              accept={UPLOAD_ACCEPT}
               onChange={handleFileChange}
             />
             <Button type="button" size="sm" onClick={() => fileInputRef.current?.click()}>

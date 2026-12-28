@@ -4,6 +4,7 @@ import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { Label } from "../../../components/ui/label";
 import { useDialogFocus } from "../../../lib/use-dialog-focus";
+import { UPLOAD_ACCEPT } from "../../../lib/upload-type";
 
 export default function ScoreEditDialog({ open, score, onClose, onSubmit, loading }) {
   // Seeded once per mount, and the page keys this dialog on the score id — with
@@ -117,7 +118,12 @@ export default function ScoreEditDialog({ open, score, onClose, onSubmit, loadin
             <Label htmlFor="edit-score-file">악보 이미지</Label>
             {/* Optional, unlike the upload dialog: leaving it empty is how the
                 caller says "title only", and then no upload URL is requested. */}
-            <Input id="edit-score-file" type="file" accept="image/*" onChange={handleFileChange} />
+            <Input
+              id="edit-score-file"
+              type="file"
+              accept={UPLOAD_ACCEPT}
+              onChange={handleFileChange}
+            />
             <p className="text-xs text-muted">
               {file ? `새 파일: ${file.name}` : "비워두면 기존 악보를 그대로 둡니다."}
             </p>

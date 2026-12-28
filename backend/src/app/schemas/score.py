@@ -2,8 +2,9 @@ import json
 from datetime import date, datetime, timedelta
 from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, field_validator, model_validator
 
+from app.utils.files import extension_from_input
 from app.utils.s3 import validate_upload_size
 
 # Raised through ValueError, so pydantic emits it as `Value error, <text>`.
@@ -46,11 +47,24 @@ class ScoreResponse(BaseModel):
 UploadSize = Annotated[int, Field(strict=True), AfterValidator(validate_upload_size)]
 
 
-class ScoreFileUploadRequest(BaseModel):
-    # Required: this route has nothing to sign without one.
-    filename: str = Field(..., min_length=1, max_length=1024)
+class UploadFileRequest(BaseModel):
+    """What every route that signs a sheet upload is told about the file."""
+
+    filename: str
     content_type: str | None = None
     size: UploadSize
+
+    # On the model, not on one field: the answer needs both, and an error with
+    # no field in its loc reaches the screen without a field label in front.
+    @model_validator(mode="after")
+    def _reject_unsupported_type(self):
+        extension_from_input(self.filename, self.content_type)
+        return self
+
+
+class ScoreFileUploadRequest(UploadFileRequest):
+    # Required: this route has nothing to sign without one.
+    filename: str = Field(..., min_length=1, max_length=1024)
 
 
 class ScoreEditUploadRequest(BaseModel):

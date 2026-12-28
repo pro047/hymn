@@ -25,11 +25,11 @@ def test_s3_key_contains_church_scope_not_placeholder(client):
 
     response = client.post(
         "/songs",
-        json={"title": "Amazing Grace", "filename": "score.pdf", "content_type": "application/pdf", "size": 1000},
+        json={"title": "Amazing Grace", "filename": "score.png", "content_type": "image/png", "size": 1000},
         headers=headers,
     )
     assert response.status_code == 201, response.text
     s3_key = response.json()["s3_key"]
 
     assert "..." not in s3_key
-    assert re.fullmatch(r"scores/[0-9a-f-]{36}/[0-9a-f-]{36}\.pdf", s3_key), s3_key
+    assert re.fullmatch(r"scores/[0-9a-f-]{36}/[0-9a-f-]{36}\.png", s3_key), s3_key

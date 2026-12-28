@@ -178,6 +178,19 @@ describe("실패", () => {
     expect(calls).toEqual([]);
   });
 
+  // score-image-safety AC-11
+  it("받지 않는 형식이면 요청 없이 형식 문구로 실패해야 한다", async () => {
+    // Arrange
+    const file = new File(["%PDF"], "sheet.pdf", { type: "application/pdf" });
+
+    // Act
+    const { outcome } = await uploadWith(SONG_BLANK, file);
+
+    // Assert
+    expect(outcome).toEqual({ ok: false, message: "JPG, PNG, GIF, WebP만 올릴 수 있습니다." });
+    expect(calls).toEqual([]);
+  });
+
   // AC-38
   it("빈 파일이면 요청 없이 빈 파일 문구로 실패해야 한다 AC-38", async () => {
     // Arrange
