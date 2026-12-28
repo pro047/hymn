@@ -3,7 +3,13 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.deps import Caller, ObjectReader, get_object_reader, require_leader
-from app.rate_limit import CONTI_ORDER_LIMIT, CONTI_PDF_LIMIT, CONTI_READ_LIMIT, limiter
+from app.rate_limit import (
+    CONTI_ORDER_LIMIT,
+    CONTI_PDF_LIMIT,
+    CONTI_PDF_SCOPE,
+    CONTI_READ_LIMIT,
+    limiter,
+)
 from app.schemas.conti import ContiOrderRequest, ContiResponse, WeekOfPath
 from app.services.conti import (
     ContiEmpty,
@@ -11,6 +17,7 @@ from app.services.conti import (
     ContiFileUnreadable,
     ContiOrderItem,
     ContiOrderMismatch,
+    ContiPdfBusy,
     build_week_conti_pdf,
     list_week_pages,
     set_week_order,
@@ -26,7 +33,7 @@ router = APIRouter()
     response_class=Response,
     responses={200: {"content": {"application/pdf": {}}}},
 )
-@limiter.limit(CONTI_PDF_LIMIT)
+@limiter.shared_limit(CONTI_PDF_LIMIT, scope=CONTI_PDF_SCOPE)
 def get_week_conti_pdf(
     request: Request,
     week_of: WeekOfPath,
@@ -46,6 +53,10 @@ def get_week_conti_pdf(
         ) from None
     except ContiFileUnreadable as exc:
         raise HTTPException(502, f"악보 파일을 불러오지 못했습니다: {exc.title}") from None
+    except ContiPdfBusy:
+        raise HTTPException(
+            503, "다른 PDF를 만드는 중입니다. 잠시 후 다시 시도해 주세요."
+        ) from None
 
     return Response(
         content=pdf_bytes,

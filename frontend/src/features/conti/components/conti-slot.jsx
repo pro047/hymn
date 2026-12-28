@@ -1,6 +1,7 @@
 import { useRef } from "react";
 
 import { Button } from "../../../components/ui/button";
+import { UPLOAD_ACCEPT } from "../../../lib/upload-type";
 
 // The button names carry the song title (not just "위로"/"아래로") so that a
 // screen with several songs never has two buttons sharing one accessible
@@ -98,7 +99,7 @@ export default function ContiSlot({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept={UPLOAD_ACCEPT}
                 className="hidden"
                 onChange={handleFileChange}
               />

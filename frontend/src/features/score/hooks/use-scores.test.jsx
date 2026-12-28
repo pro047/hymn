@@ -1184,6 +1184,30 @@ it.each(SIGNING_CALLS)(
   }
 );
 
+// score-image-safety AC-11
+it.each(SIGNING_CALLS)(
+  "%s 에 받지 않는 형식을 주면 요청 없이 형식 문구로 실패해야 한다",
+  async (_, call) => {
+    // Arrange
+    const message = "JPG, PNG, GIF, WebP만 올릴 수 있습니다.";
+    const result = await mountedHook();
+    apiFetch.mockImplementation(apiFetchSigning());
+    apiFetch.mockClear();
+
+    // Act
+    let outcome;
+    await act(async () => {
+      outcome = await call(result.current, new File(["x"], "IMG_1.HEIC", { type: "image/heic" }));
+    });
+
+    // Assert
+    expect(outcome).toEqual({ ok: false, message });
+    expect(apiFetch).not.toHaveBeenCalled();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    await waitFor(() => expect(result.current.error).toBe(message));
+  }
+);
+
 // AC-10: the replacement path no longer swaps the server's reason for a fixed one.
 it("파일 교체 서명이 422 크기 오류로 거부되면 서버 문구를 메시지로 올려야 한다 AC-10", async () => {
   // Arrange

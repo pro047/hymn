@@ -116,7 +116,9 @@ describe("악보 올리기 버튼", () => {
     expect(buttons[0].disabled).toBe(false);
     const input = slotOf(BLANK.title).querySelector('input[type="file"]');
     expect(input).not.toBeNull();
-    expect(input.getAttribute("accept")).toBe("image/*");
+    expect(input.getAttribute("accept")).toBe(
+      "image/jpeg,image/png,image/gif,image/webp,.jpg,.jpeg,.jfif,.png,.gif,.webp"
+    );
   });
 
   // AC-36: no target means the page has no route to send the file to.

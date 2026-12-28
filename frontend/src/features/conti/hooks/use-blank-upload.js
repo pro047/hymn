@@ -5,6 +5,7 @@ import { API_PATHS } from "../../../api/paths";
 import { alertMessageOf, readApiError, UPLOAD_ERROR_MESSAGE } from "../../../lib/api-error";
 import { blankUploadTarget } from "../../../lib/blank-score";
 import { uploadSizeError } from "../../../lib/upload-size";
+import { uploadTypeError } from "../../../lib/upload-type";
 
 async function failFrom(response, fallback) {
   const apiError = await readApiError(response, fallback, []);
@@ -23,8 +24,8 @@ export function useBlankUpload(teamId) {
   const upload = async (item, file) => {
     const target = blankUploadTarget(item);
     if (target === null) return { ok: false, message: "악보를 올릴 수 없는 칸입니다." };
-    const sizeError = uploadSizeError(file.size);
-    if (sizeError) return { ok: false, message: sizeError };
+    const fileError = uploadTypeError(file) ?? uploadSizeError(file.size);
+    if (fileError) return { ok: false, message: fileError };
 
     const [signPath, patchPath] =
       target.kind === "song"

@@ -89,6 +89,17 @@ def fit_within(src: tuple[int, int], box: tuple[int, int, int, int]) -> tuple[in
     return x, y, w, h
 
 
+def fit_to_slot(image: Image.Image) -> Image.Image:
+    """Scale an image to the size it has inside a slot.
+
+    Both slots are the same size, so this needs no slot number. Fitting an
+    already fitted image changes nothing, which is why render_conti_pdf takes
+    either.
+    """
+    _, _, w, h = fit_within((image.width, image.height), slot_boxes()[0])
+    return image.resize((w, h), Image.Resampling.LANCZOS)
+
+
 def chunk_pages[T](
     items: Sequence[T],
     breaks: Sequence[bool] | None = None,

@@ -8,6 +8,7 @@ import { Label } from "../../../components/ui/label";
 import { startOfToday } from "../../../lib/dates";
 import { useDialogFocus } from "../../../lib/use-dialog-focus";
 import SavedScorePicker from "./saved-score-picker";
+import { UPLOAD_ACCEPT } from "../../../lib/upload-type";
 
 function getInitialMode(initialMode) {
   if (initialMode) return initialMode;
@@ -238,7 +239,7 @@ export default function ScoreUploadDialog({
                 <Input
                   id="score-file"
                   type="file"
-                  accept="image/*"
+                  accept={UPLOAD_ACCEPT}
                   onChange={(event) => setFile(event.target.files?.[0] || null)}
                   required={!file}
                 />
