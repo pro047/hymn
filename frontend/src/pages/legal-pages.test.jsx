@@ -246,6 +246,17 @@ describe("처리방침 · 약관의 탈퇴 안내", () => {
     expect(text).not.toContain("삭제 요청을 받으면");
   });
 
+  it("처리방침 2절은 게시판에 올리면 닉네임이 다른 교회에도 보인다고 밝혀야 한다", async () => {
+    fakeServer();
+
+    renderAt("/privacy");
+    await screen.findByRole("heading", { level: 1, name: "개인정보 처리방침" });
+
+    expect(sectionText("2. 이용 목적")).toContain(
+      "콘티를 게시판에 올리면 닉네임이 다른 교회 사용자에게도 보입니다."
+    );
+  });
+
   // AC-30
   it("AC-30 처리방침 4절은 마이페이지 [탈퇴] 버튼을 안내해야 한다", async () => {
     fakeServer();

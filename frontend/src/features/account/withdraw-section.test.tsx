@@ -113,6 +113,11 @@ describe("탈퇴 카드 — 처음 화면", () => {
     expect(screen.getByText(GUIDE)).toBeTruthy();
     expect(screen.getByText(/되돌릴 수 없습니다/)).toBeTruthy();
     expect(screen.getByText(/먼저 인도자를 넘겨야 합니다/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "게시판에 올린 콘티는 작성자 이름 없이 남습니다. 지우려면 탈퇴 전에 [내 글]에서 삭제해 주세요."
+      )
+    ).toBeTruthy();
     expect((screen.getByLabelText(CONFIRM_LABEL) as HTMLInputElement).value).toBe("");
     expect(screen.getByRole("button", { name: "취소" })).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();

@@ -25,6 +25,7 @@ export default function PrivacyPage() {
             <section className="space-y-1">
               <h2 className="font-medium text-ink">2. 이용 목적</h2>
               <p>계정 생성과 로그인, 팀 안에서 구성원을 알아보는 데 사용합니다.</p>
+              <p>콘티를 게시판에 올리면 닉네임이 다른 교회 사용자에게도 보입니다.</p>
             </section>
 
             <section className="space-y-1">
