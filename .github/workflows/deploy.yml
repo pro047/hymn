@@ -161,6 +161,12 @@ jobs:
           # sits before the nginx steps, not at the end: the invocation reports
           # the exit status of the last command, and tidying the disk must not
           # be what decides whether a deploy succeeded.
+          #
+          # A rejected nginx config also ends the script, after the previous file
+          # is put back. The old `reload || restart` turned a typo into an
+          # outage: reload refuses a bad config and leaves nginx serving, but
+          # restart stops it first and then cannot start it. reload-or-restart
+          # only starts nginx when it is not running.
           PARAMS=$(jq -n \
             --arg img_backend "${IMG_BACKEND}" \
             --arg img_frontend "${IMG_FRONTEND}" \
@@ -185,12 +191,13 @@ jobs:
                 "echo \"images before prune: $(sudo docker image ls -q | sort -u | wc -l)\"; sudo docker image prune -af --filter until=168h >/dev/null 2>&1 || echo \"IMAGE PRUNE FAILED (non-fatal)\"; echo \"images after prune: $(sudo docker image ls -q | sort -u | wc -l)\"; df -h / | tail -n 1",
                 "sudo mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled",
                 "cat > /tmp/score-hymn.nginx.conf <<\"NGINX\"\n" + $nginx_conf + "\nNGINX",
+                "if [ -f /etc/nginx/sites-available/score-hymn ]; then sudo cp -p /etc/nginx/sites-available/score-hymn /etc/nginx/sites-available/score-hymn.prev || { echo \"NGINX BACKUP FAILED - the live config is untouched\"; exit 1; }; else sudo rm -f /etc/nginx/sites-available/score-hymn.prev; fi",
                 "sudo mv /tmp/score-hymn.nginx.conf /etc/nginx/sites-available/score-hymn",
                 "if [ ! -L /etc/nginx/sites-enabled/score-hymn ]; then sudo ln -s /etc/nginx/sites-available/score-hymn /etc/nginx/sites-enabled/score-hymn; fi",
                 "if [ -e /etc/nginx/sites-enabled/default ]; then sudo rm -f /etc/nginx/sites-enabled/default; fi",
-                "sudo nginx -t",
+                "sudo nginx -t || { if [ -f /etc/nginx/sites-available/score-hymn.prev ]; then sudo mv /etc/nginx/sites-available/score-hymn.prev /etc/nginx/sites-available/score-hymn; else sudo rm -f /etc/nginx/sites-enabled/score-hymn /etc/nginx/sites-available/score-hymn; fi; echo \"NGINX CONFIG REJECTED - the previous config is back and nginx was not reloaded; the app containers are already on the new version\"; exit 1; }",
                 "sudo systemctl enable nginx",
-                "sudo systemctl reload nginx || sudo systemctl restart nginx"
+                "sudo systemctl reload-or-restart nginx"
               ]
             }')
           # send-command returns as soon as the script is *queued*, so on its own
